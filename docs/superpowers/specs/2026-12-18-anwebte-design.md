@@ -379,6 +379,12 @@ Each phase ends with a usable, released build.
    keep WHDM's accent picker (overrides Signal/OnSignal) and glass (translucency) slider on top
    of any theme. WHDM is WinUI 3, so its control templates are rebuilt in Avalonia, not reused.
 
+9. **Compatibility corpus.** The user has no Postman collections; the script compatibility
+   corpus is built from public Postman examples and documentation snippets.
+10. **Airlift.** When the first release is done, the app is added to the Airlift catalog
+    (`properties.piml` with `(airlift) true`, then the catalog commit adds only ANWEBTE).
+    The repo stays private for now.
+
 ## Left to the builder
 
 - MVVM library choice (CommunityToolkit.Mvvm is the obvious fit) and project-internal structure.
