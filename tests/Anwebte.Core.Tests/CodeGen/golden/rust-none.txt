@@ -1,0 +1,9 @@
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = reqwest::blocking::Client::new();
+    let response = client.request(reqwest::Method::from_bytes(b"GET")?, "https://api.example.com/users?q=a%20b&x='1'")
+        .header("Authorization", "Bearer t0k")
+        .header("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+        .send()?;
+    println!("{} {}", response.status(), response.text()?);
+    Ok(())
+}

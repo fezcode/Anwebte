@@ -1,0 +1,6 @@
+curl 'https://api.example.com/upload' \
+  -X 'POST' \
+  -H 'Authorization: Bearer t0k' \
+  -H 'X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  -H 'Content-Type: application/octet-stream' \
+  --data-binary '@data/blob.bin'

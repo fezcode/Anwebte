@@ -1,0 +1,11 @@
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://api.example.com/upload")!)
+request.httpMethod = "POST"
+request.addValue("Bearer t0k", forHTTPHeaderField: "Authorization")
+request.addValue("it's \"q\" $HOME #{x} \\ end", forHTTPHeaderField: "X-Quote")
+request.addValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+request.httpBody = try Data(contentsOf: URL(fileURLWithPath: "data/blob.bin"))
+
+let (data, response) = try await URLSession.shared.data(for: request)
+print((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))

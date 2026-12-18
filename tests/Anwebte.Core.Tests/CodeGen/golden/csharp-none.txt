@@ -1,0 +1,6 @@
+using var client = new HttpClient();
+using var request = new HttpRequestMessage(new HttpMethod("GET"), "https://api.example.com/users?q=a%20b&x='1'");
+request.Headers.TryAddWithoutValidation("Authorization", "Bearer t0k");
+request.Headers.TryAddWithoutValidation("X-Quote", "it's \"q\" $HOME #{x} \\ end");
+using var response = await client.SendAsync(request);
+Console.WriteLine(await response.Content.ReadAsStringAsync());

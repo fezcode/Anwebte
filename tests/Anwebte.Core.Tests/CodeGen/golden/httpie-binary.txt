@@ -1,0 +1,1 @@
+http POST 'https://api.example.com/upload' 'Authorization:Bearer t0k' 'X-Quote:it'\''s "q" $HOME #{x} \ end' 'Content-Type:application/octet-stream' < 'data/blob.bin'

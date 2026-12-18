@@ -1,0 +1,6 @@
+wget \
+  --method=GET \
+  --header='Authorization: Bearer t0k' \
+  --header='X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  --output-document=- \
+  'https://api.example.com/users?q=a%20b&x='\''1'\'''

@@ -3,6 +3,7 @@
              xmlns:vm="using:Anwebte.App.ViewModels"
              xmlns:c="using:Anwebte.App.Controls"
              xmlns:views="using:Anwebte.App.Views"
+             xmlns:cg="using:Anwebte.Core.CodeGen"
              x:Class="Anwebte.App.Views.RequestTabView"
              x:DataType="vm:RequestTabViewModel"
              Name="Root">
@@ -14,9 +15,9 @@
       <Setter Property="Padding" Value="14,6,10,6"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,52,*" Name="Layout">
+  <Grid RowDefinitions="Auto,52,*" ColumnDefinitions="*,Auto" Name="Layout">
     <!-- Notices -->
-    <StackPanel>
+    <StackPanel Grid.ColumnSpan="2">
       <Border Classes="notice" IsVisible="{Binding HasConflict}">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <TextBlock Classes="icon" Text="&#xE7BA;" Foreground="{DynamicResource SignalInk}" FontSize="14" Margin="0,0,10,0"/>
@@ -42,7 +43,7 @@
     </StackPanel>
 
     <!-- Request line -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,10,14,8">
+    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,10,14,8">
       <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="5,0,0,5">
         <ComboBox Name="MethodBox" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
@@ -66,6 +67,9 @@
       </Panel>
       <Button Grid.Column="3" Classes="text" Height="34" Content="Save" Margin="6,0,0,0" Click="SaveClick" ToolTip.Tip="Save (Ctrl+S)"
               IsEnabled="{Binding IsDirty}"/>
+      <ToggleButton Grid.Column="4" Classes="icon" Width="34" Height="34" Margin="6,0,0,0" IsChecked="{Binding ShowCode}" ToolTip.Tip="Code for this request">
+        <TextBlock Classes="icon" Text="&#xE943;" FontSize="15"/>
+      </ToggleButton>
     </Grid>
 
     <Grid Grid.Row="2" Name="Split" RowDefinitions="*,5,*">
@@ -160,5 +164,23 @@
       <TextBlock Text="Ctrl+Enter sends · Ctrl+S saves" FontSize="12" Classes="faint" HorizontalAlignment="Center"/>
     </StackPanel>
     </Grid>
+
+    <!-- Code panel -->
+    <Border Grid.Row="2" Grid.Column="1" Width="440" IsVisible="{Binding ShowCode}" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0"
+            Background="{DynamicResource HeaderFill}">
+      <Grid RowDefinitions="44,*">
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,0,8,0">
+          <ComboBox ItemsSource="{Binding CodeGenerators}" SelectedItem="{Binding CodeGenerator}" Width="200" VerticalAlignment="Center">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="cg:ICodeGenerator"><TextBlock Text="{Binding Label}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Grid.Column="1" Content="Resolve variables" IsChecked="{Binding CodeResolveVariables}" FontSize="12" Margin="10,0"/>
+          <Button Grid.Column="2" Classes="icon" Click="CopyCodeClick" ToolTip.Tip="Copy"><TextBlock Classes="icon" Text="&#xE8C8;"/></Button>
+        </Grid>
+        <c:CodeEditor Grid.Row="1" IsReadOnly="True" Text="{Binding CodeText}" Language="{Binding CodeGenerator.Language}" WordWrap="True"
+                      Background="{DynamicResource FieldFill}"/>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

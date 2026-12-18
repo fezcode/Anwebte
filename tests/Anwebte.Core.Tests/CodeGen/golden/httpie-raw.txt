@@ -1,0 +1,4 @@
+http POST 'https://api.example.com/users' 'Authorization:Bearer t0k' 'X-Quote:it'\''s "q" $HOME #{x} \ end' 'Content-Type:application/json' <<< '{
+  "name": "it'\''s \"Ada\"",
+  "price": "$5"
+}'

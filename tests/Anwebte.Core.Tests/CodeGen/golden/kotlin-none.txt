@@ -1,0 +1,8 @@
+val client = OkHttpClient()
+val request = Request.Builder()
+    .url("https://api.example.com/users?q=a%20b&x='1'")
+    .method("GET", null)
+    .addHeader("Authorization", "Bearer t0k")
+    .addHeader("X-Quote", "it's \"q\" \$HOME #{x} \\ end")
+    .build()
+client.newCall(request).execute().use { response -> println(response.body?.string()) }

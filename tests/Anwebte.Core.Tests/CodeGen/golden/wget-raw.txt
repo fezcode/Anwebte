@@ -1,0 +1,11 @@
+wget \
+  --method=POST \
+  --header='Authorization: Bearer t0k' \
+  --header='X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  --header='Content-Type: application/json' \
+  --body-data='{
+  "name": "it'\''s \"Ada\"",
+  "price": "$5"
+}' \
+  --output-document=- \
+  'https://api.example.com/users'

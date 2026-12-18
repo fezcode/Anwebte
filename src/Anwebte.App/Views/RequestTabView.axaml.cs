@@ -21,6 +21,11 @@ public partial class RequestTabView : UserControl
     void CancelClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
 
+    async void CopyCodeClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is { } vm && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(vm.CodeText);
+    }
+
     public void FocusUrl() => UrlEditor.Focus();
 
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)

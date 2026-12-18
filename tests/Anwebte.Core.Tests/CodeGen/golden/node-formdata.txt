@@ -1,0 +1,15 @@
+import https from "node:https";
+
+const request = https.request("https://api.example.com/avatar", {
+  method: "PUT",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+  },
+}, (response) => {
+  let body = "";
+  response.on("data", (chunk) => (body += chunk));
+  response.on("end", () => console.log(response.statusCode, body));
+});
+// Multipart bodies: use fetch with FormData (see the fetch snippet).
+request.end();

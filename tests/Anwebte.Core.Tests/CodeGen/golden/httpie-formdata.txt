@@ -1,0 +1,1 @@
+http --multipart PUT 'https://api.example.com/avatar' 'Authorization:Bearer t0k' 'X-Quote:it'\''s "q" $HOME #{x} \ end' 'name=Ada Byron' 'file@data/a b.png'

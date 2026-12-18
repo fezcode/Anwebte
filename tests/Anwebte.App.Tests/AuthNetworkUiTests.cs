@@ -316,3 +316,31 @@ public class ExportUiTests : IDisposable
         Assert.Contains("Authorization: Bearer t0k", curl);
     }
 }
+
+public class CodePanelTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void CodePanel_FollowsLanguageAndVariableToggle()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var env = session.Store.CreateEnvironment("E");
+        env.Variables.Add(new VariableDef("base", "https://api.test"));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "{{base}}/x" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.ShowCode = true;
+        tab.CodeGenerator = Core.CodeGen.CodeGenerators.Get("python")!;
+        Assert.Contains("url = \"https://api.test/x\"", tab.CodeText);
+        tab.CodeResolveVariables = false;
+        Assert.Contains("url = \"{{base}}/x\"", tab.CodeText);
+        tab.Url = "{{base}}/y";
+        Assert.Contains("{{base}}/y", tab.CodeText);
+    }
+}

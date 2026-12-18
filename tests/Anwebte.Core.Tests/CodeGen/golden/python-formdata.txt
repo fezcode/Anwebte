@@ -1,0 +1,16 @@
+import requests
+
+url = "https://api.example.com/avatar"
+headers = {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+}
+data = {
+    "name": "Ada Byron",
+}
+files = {
+    "file": open("data/a b.png", "rb"),
+}
+
+response = requests.request("PUT", url, headers=headers, data=data, files=files)
+print(response.status_code, response.text)

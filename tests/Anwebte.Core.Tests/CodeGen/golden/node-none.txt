@@ -1,0 +1,14 @@
+import https from "node:https";
+
+const request = https.request("https://api.example.com/users?q=a%20b&x='1'", {
+  method: "GET",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+  },
+}, (response) => {
+  let body = "";
+  response.on("data", (chunk) => (body += chunk));
+  response.on("end", () => console.log(response.statusCode, body));
+});
+request.end();

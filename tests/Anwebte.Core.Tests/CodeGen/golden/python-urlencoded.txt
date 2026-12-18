@@ -1,0 +1,15 @@
+import requests
+
+url = "https://api.example.com/login"
+headers = {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/x-www-form-urlencoded",
+}
+payload = {
+    "user": "ada",
+    "note": "a & b = c",
+}
+
+response = requests.request("POST", url, headers=headers, data=payload)
+print(response.status_code, response.text)

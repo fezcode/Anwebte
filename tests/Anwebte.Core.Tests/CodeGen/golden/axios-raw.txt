@@ -1,0 +1,14 @@
+import axios from "axios";
+
+const response = await axios({
+  method: "post",
+  url: "https://api.example.com/users",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/json",
+  },
+  data: "{\n  \"name\": \"it's \\\"Ada\\\"\",\n  \"price\": \"$5\"\n}",
+  transformResponse: (data) => data,
+});
+console.log(response.data);

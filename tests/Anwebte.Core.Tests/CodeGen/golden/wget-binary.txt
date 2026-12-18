@@ -1,0 +1,8 @@
+wget \
+  --method=POST \
+  --header='Authorization: Bearer t0k' \
+  --header='X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  --header='Content-Type: application/octet-stream' \
+  --body-file='data/blob.bin' \
+  --output-document=- \
+  'https://api.example.com/upload'

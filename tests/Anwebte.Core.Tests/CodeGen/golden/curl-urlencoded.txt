@@ -1,0 +1,6 @@
+curl 'https://api.example.com/login' \
+  -X 'POST' \
+  -H 'Authorization: Bearer t0k' \
+  -H 'X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  --data-raw 'user=ada&note=a%20%26%20b%20%3D%20c'

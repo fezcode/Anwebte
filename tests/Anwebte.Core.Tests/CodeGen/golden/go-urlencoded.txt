@@ -1,0 +1,25 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+)
+
+func main() {
+	req, err := http.NewRequest("POST", "https://api.example.com/login", strings.NewReader("user=ada&note=a%20%26%20b%20%3D%20c"))
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Add("Authorization", "Bearer t0k")
+	req.Header.Add("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+	req.Header.Add("Content-Type", "application/x-www-form-urlencoded")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	fmt.Println(res.Status, string(data))
+}

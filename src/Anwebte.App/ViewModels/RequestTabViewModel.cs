@@ -197,6 +197,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     void Touch()
     {
         if (_loading) return;
+        if (ShowCode) OnPropertyChanged(nameof(CodeText));
         IsDirty = IsDraft || Fingerprint(ToSpec()) != _savedFingerprint;
         OnPropertyChanged(nameof(HeaderCount));
     }
@@ -341,6 +342,20 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         return Core.CodeGen.RenderedRequest.From(spec, auth, owner,
             resolveVariables ? _session.ScopesFor(Item) : new Core.Variables.VariableScopes(), _session.Vault, _session.Workspace.Root);
     }
+
+    // ---- code panel ----
+
+    [ObservableProperty] bool _showCode;
+    [ObservableProperty] Core.CodeGen.ICodeGenerator _codeGenerator = Core.CodeGen.CodeGenerators.All[0];
+    [ObservableProperty] bool _codeResolveVariables = true;
+
+    public IReadOnlyList<Core.CodeGen.ICodeGenerator> CodeGenerators => Core.CodeGen.CodeGenerators.All;
+
+    public string CodeText => ShowCode ? CodeGenerator.Generate(Render(CodeResolveVariables)) : "";
+
+    partial void OnShowCodeChanged(bool value) => OnPropertyChanged(nameof(CodeText));
+    partial void OnCodeGeneratorChanged(Core.CodeGen.ICodeGenerator value) => OnPropertyChanged(nameof(CodeText));
+    partial void OnCodeResolveVariablesChanged(bool value) => OnPropertyChanged(nameof(CodeText));
 
     public string CopyAsCurl(Core.CodeGen.CurlShell shell = Core.CodeGen.CurlShell.Bash) => Core.CodeGen.CurlGenerator.Generate(Render(), shell);
 

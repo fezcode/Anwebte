@@ -1,0 +1,6 @@
+curl 'https://api.example.com/avatar' \
+  -X 'PUT' \
+  -H 'Authorization: Bearer t0k' \
+  -H 'X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  -F 'name=Ada Byron' \
+  -F 'file=@data/a b.png'

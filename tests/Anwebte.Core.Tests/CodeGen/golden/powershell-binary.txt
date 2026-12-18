@@ -1,0 +1,6 @@
+$headers = @{
+    'Authorization' = 'Bearer t0k'
+    'X-Quote' = 'it''s "q" $HOME #{x} \ end'
+}
+$response = Invoke-WebRequest -Uri 'https://api.example.com/upload' -Method POST -Headers $headers -InFile 'data/blob.bin' -ContentType 'application/octet-stream'
+$response.Content

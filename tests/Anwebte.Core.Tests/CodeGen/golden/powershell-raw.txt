@@ -1,0 +1,10 @@
+$headers = @{
+    'Authorization' = 'Bearer t0k'
+    'X-Quote' = 'it''s "q" $HOME #{x} \ end'
+}
+$body = '{
+  "name": "it''s \"Ada\"",
+  "price": "$5"
+}'
+$response = Invoke-WebRequest -Uri 'https://api.example.com/users' -Method POST -Headers $headers -Body $body -ContentType 'application/json'
+$response.Content
