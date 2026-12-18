@@ -126,18 +126,19 @@ public sealed class PipelineTests : IAsyncLifetime, IDisposable
         var env = _store.CreateEnvironment("Dev");
         env.Variables.Add(new VariableDef("base", "x"));
         _store.SaveEnvironment(env);
-        var r = Request(test: "pm.environment.set('token', 'a' + 'bc'); pm.collectionVariables.set('n', 1); pm.globals.set('g', 'x'); pm.variables.set('local', 'y');");
+        var r = Request(test: "pm.environment.set('token', 'tok-' + 'zq9w'); pm.collectionVariables.set('n', 1); pm.globals.set('g', 'x'); pm.variables.set('local', 'y');");
         var outcome = await Pipeline().RunAsync(r, r.Spec, Options(env, r), CancellationToken.None);
         var warnings = VariablePersistence.Apply(outcome.Changes, _ws, r, env, _state, _vault);
         Assert.Empty(warnings);
-        Assert.Equal("abc", _state.Current[VariableScopes.EnvStateId(env.Slug)]["token"]);
+        Assert.Equal("tok-zq9w", _state.Current[VariableScopes.EnvStateId(env.Slug)]["token"]);
         Assert.Equal("1", _state.Current[VariableScopes.VarsStateId(_collection.RelativePath)]["n"]);
         Assert.Equal("x", _state.Current[VariableScopes.GlobalsStateId]["g"]);
         Assert.DoesNotContain(_state.Current.Values, d => d.ContainsKey("local"));
-        foreach (var f in Directory.EnumerateFiles(_ws.Root, "*", SearchOption.AllDirectories)) Assert.DoesNotContain("abc", File.ReadAllText(f));
+        // A distinctive value: the workspace id is random hex and may contain short strings like "abc".
+        foreach (var f in Directory.EnumerateFiles(_ws.Root, "*", SearchOption.AllDirectories)) Assert.DoesNotContain("tok-zq9w", File.ReadAllText(f));
         // The next send sees them.
         var scopes = VariableScopes.Build(_ws, r, env, _state, _vault);
-        Assert.Equal("abc", scopes.Environment["token"]);
+        Assert.Equal("tok-zq9w", scopes.Environment["token"]);
     }
 
     [Fact]
