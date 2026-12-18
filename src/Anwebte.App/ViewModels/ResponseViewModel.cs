@@ -18,6 +18,19 @@ public sealed record CookieRow(string Name, string Value, string Domain, string 
 /// <summary>One bar of the timing breakdown: offset and width as fractions of the total.</summary>
 public sealed record TimelineBar(string Label, double Start, double Width, string Text, string BrushKey);
 
+/// <summary>One exchange in the Timeline tab: a redirect step or the final response.</summary>
+public sealed record HopRow(int Index, string Method, string Url, string StatusText, string StatusBrushKey, IReadOnlyList<TimelineBar> Bars,
+    string TimeText, CertificateInfo? Certificate)
+{
+    public bool HasCertificate => Certificate is not null;
+    public string CertificateExpiry => Certificate is null ? "" : Certificate.NotAfter < DateTimeOffset.UtcNow
+        ? "expired " + Certificate.NotAfter.LocalDateTime.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)
+        : $"expires in {(int)(Certificate.NotAfter - DateTimeOffset.UtcNow).TotalDays} days ({Certificate.NotAfter.LocalDateTime.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)})";
+    public string Names => Certificate is null ? "" : string.Join(", ", Certificate.SubjectAltNames);
+    public string ChainText => Certificate is null ? "" : string.Join("  →  ", Certificate.Chain);
+    public bool HasPolicyErrors => Certificate is { PolicyErrors: not "None" };
+}
+
 public sealed class JsonTreeNode(string key, string preview, string kind, IReadOnlyList<JsonTreeNode> children)
 {
     public string Key { get; } = key;
@@ -43,6 +56,10 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
         Headers = result.Headers;
         Cookies = result.Headers.Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)).Select(h => ParseCookie(h.Value)).ToList();
         TimelineBars = BuildTimeline(result.Timings);
+        HopRows = result.Hops.Select((h, i) => new HopRow(i + 1, h.Method, h.Url,
+            h.Status is { } st ? $"{st} {h.Reason}".Trim() : "No response",
+            h.Status switch { null => "StatusServerError", < 300 => "StatusOk", < 400 => "StatusRedirect", < 500 => "StatusClientError", _ => "StatusServerError" },
+            BuildTimeline(h.Timings), FormatTime(h.Timings.Total), h.Certificate)).ToList();
         var ct = result.Body?.ContentType?.ToLowerInvariant() ?? "";
         Language = ct.Contains("json") ? "json" : ct.Contains("xml") ? "xml" : ct.Contains("html") ? "html" : ct.Contains("javascript") ? "javascript" : "text";
         IsBinary = result.Body?.IsBinary == true;
@@ -52,6 +69,8 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     public IReadOnlyList<KeyValuePair<string, string>> Headers { get; }
     public IReadOnlyList<CookieRow> Cookies { get; }
     public IReadOnlyList<TimelineBar> TimelineBars { get; }
+    public IReadOnlyList<HopRow> HopRows { get; }
+    public bool HasRedirects => HopRows.Count > 1;
     public IReadOnlyList<KeyValuePair<string, string>> RequestHeaders => Result.RequestHeaders;
     public IReadOnlyList<HeaderRow> HeaderRows => Headers.Select(h => new HeaderRow(h.Key, h.Value)).ToList();
     public IReadOnlyList<HeaderRow> RequestHeaderRows => RequestHeaders.Select(h => new HeaderRow(h.Key, h.Value)).ToList();

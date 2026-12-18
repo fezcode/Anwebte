@@ -19,6 +19,9 @@ public sealed class ResponseResult
 
     public bool IsError => ErrorKind != ErrorKind.None;
 
+    /// <summary>Every exchange of the send in order: redirects, an answered challenge, then the final response.</summary>
+    public IReadOnlyList<Hop> Hops { get; init; } = [];
+
     /// <summary>How many redirects were followed to get this response.</summary>
     public int Redirects { get; init; }
 }

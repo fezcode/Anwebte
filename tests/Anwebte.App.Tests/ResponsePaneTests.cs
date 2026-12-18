@@ -157,3 +157,32 @@ public class ResponsePaneTests
         Assert.Equal("Wait", vm.TimelineBars[3].Label);
     }
 }
+
+public class WaterfallViewTests
+{
+    [Fact]
+    public void Hops_BecomeTimelineGroups_WithCertificateCard()
+    {
+        var t = new Timings(TimeSpan.FromMilliseconds(2), TimeSpan.FromMilliseconds(3), TimeSpan.FromMilliseconds(5), TimeSpan.FromMilliseconds(10), default, TimeSpan.FromMilliseconds(20));
+        var cert = new CertificateInfo("CN=api.example.com", "CN=Example CA", DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30),
+            ["api.example.com"], "ABCD", ["CN=api.example.com", "CN=Example CA"], "None");
+        var result = new ResponseResult
+        {
+            Status = 200, Reason = "OK", Body = ResponseBody.FromText("ok"), Timings = t, Method = "GET", ResolvedUrl = "https://api.example.com/b",
+            Hops =
+            [
+                new Hop("GET", "http://api.example.com/a", 301, "Moved Permanently", [new("Location", "https://api.example.com/b")], t, null),
+                new Hop("GET", "https://api.example.com/b", 200, "OK", [], t, cert),
+            ],
+        };
+        var vm = new ResponseViewModel(result);
+        Assert.Equal(2, vm.HopRows.Count);
+        Assert.Equal("301 Moved Permanently", vm.HopRows[0].StatusText);
+        Assert.Equal("StatusRedirect", vm.HopRows[0].StatusBrushKey);
+        Assert.Equal(5, vm.HopRows[0].Bars.Count);
+        Assert.Null(vm.HopRows[0].Certificate);
+        Assert.Equal("CN=api.example.com", vm.HopRows[1].Certificate!.Subject);
+        Assert.Contains("expires in", vm.HopRows[1].CertificateExpiry);
+        Assert.True(vm.HasRedirects);
+    }
+}

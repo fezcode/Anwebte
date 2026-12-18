@@ -15,6 +15,7 @@ internal sealed class TimingRecorder
     public TimeSpan Connect;
     public long TlsStart;
     public long TlsStop;
+    public CertificateInfo? Certificate;
 
     public TimeSpan Tls => TlsStart > 0 && TlsStop > TlsStart ? System.Diagnostics.Stopwatch.GetElapsedTime(TlsStart, TlsStop) : TimeSpan.Zero;
 }
