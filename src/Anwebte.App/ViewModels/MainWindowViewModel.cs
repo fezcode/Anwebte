@@ -52,7 +52,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SidebarVm.OpenPerformance += folder =>
         {
             ActiveTab = null;
-            Editor = new PerfPageViewModel(Session, folder);
+            // One page per folder for the workspace's life: a run started there can be watched and stopped later.
+            if (!Session.PerfPages.TryGetValue(folder.RelativePath, out var page))
+                Session.PerfPages[folder.RelativePath] = page = new PerfPageViewModel(Session, folder);
+            Editor = page;
         };
         SidebarVm.OpenFolder += folder =>
         {
@@ -107,6 +110,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;
+
+    // A page that is left lets go of what it follows (mock logs, scheduler events); perf pages live on the session.
+    partial void OnEditorChanged(object? oldValue, object? newValue)
+    {
+        if (!ReferenceEquals(oldValue, newValue) && oldValue is not PerfPageViewModel && oldValue is IDisposable gone) gone.Dispose();
+    }
     [ObservableProperty] RequestTabViewModel? _activeTab;
     /// <summary>A second request shown to the right of the active one.</summary>
     [ObservableProperty] RequestTabViewModel? _splitTab;

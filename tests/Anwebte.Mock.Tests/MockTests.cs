@@ -120,7 +120,7 @@ public sealed class MockTests : IDisposable
         var (store, c) = Workspace();
         var mask = new Anwebte.Core.Run.SecretMask();
         mask.Add("t0k-xyz");
-        await using var server = new MockServer(new MockDef("m", c.Slug, FreePort()), () => MockCandidate.FromCollection(c, store), mask);
+        await using var server = new MockServer(new MockDef("m", c.Slug, FreePort()), () => MockCandidate.FromCollection(c, store), () => mask);
         await server.StartAsync();
         using var http = new HttpClient();
         for (var i = 0; i < MockLog.Capacity + 20; i++) await http.PostAsync(server.Url + "/users/1", new StringContent(new string('a', 100_000)));

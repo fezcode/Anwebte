@@ -16,6 +16,9 @@ public sealed class SchedulerService(WorkspaceSession session) : IDisposable
     readonly Dictionary<string, Task> _running = new(StringComparer.Ordinal);
     readonly object _gate = new();
     Timer? _timer;
+    // Runs in flight stop with the workspace, and nothing is written after it closed.
+    readonly CancellationTokenSource _shutdown = new();
+    bool _disposed;
 
     public event Action<string>? Notice;
     public event Action? Completed;
@@ -26,6 +29,7 @@ public sealed class SchedulerService(WorkspaceSession session) : IDisposable
 
     public Task TickAsync(DateTimeOffset now)
     {
+        if (_disposed) return Task.CompletedTask;
         var started = new List<Task>();
         foreach (var def in session.State.Schedules.ToList())
         {
@@ -93,7 +97,9 @@ public sealed class SchedulerService(WorkspaceSession session) : IDisposable
             // A scheduled run reads a copy of the stored values and changes nothing (as a monitor would).
             var runner = new CollectionRunner(pipeline, session.Workspace, session.State.Clone(), session.Vault,
                 streams: new StreamStepRunner(session.Engine, session.Scripts, session.Vault, session.Cookies, session.Workspace.Root, session.Grpc));
-            var result = await Task.Run(() => runner.RunAsync(new RunOptions(paths, Environment: env), null, CancellationToken.None));
+            var token = _shutdown.Token;
+            var result = await Task.Run(() => runner.RunAsync(new RunOptions(paths, Environment: env), null, token));
+            if (_disposed || result.Cancelled) return;
             var kept = mask.Mask(result);
             try { await Task.Run(() => new RunStore(Path.Combine(session.StateDir, "runs")).Save(kept)); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { session.ReportError("Could not keep the scheduled run: " + ex.Message); }
@@ -101,9 +107,22 @@ public sealed class SchedulerService(WorkspaceSession session) : IDisposable
                 + (result.RequestsFailed > 0 ? $" · {result.RequestsFailed} failed" : "");
             session.Post(() =>
             {
+                if (_disposed) return;
                 session.State.ScheduleRuns[def.Name] = new ScheduleRun(now, result.Passed, summary);
                 session.SaveState();
                 if (!result.Passed) Notice?.Invoke($"Scheduled run \"{def.Name}\" failed: {summary}");
+            });
+        }
+        catch (OperationCanceledException) when (_disposed) { }
+        catch (Exception e) when (e is not OutOfMemoryException && !_disposed)
+        {
+            // A run that could not finish is recorded (so it waits for its next time) and reported.
+            session.Post(() =>
+            {
+                if (_disposed) return;
+                session.State.ScheduleRuns[def.Name] = new ScheduleRun(now, false, "The run failed: " + e.Message);
+                session.SaveState();
+                Notice?.Invoke($"Scheduled run \"{def.Name}\" failed: {e.Message}");
             });
         }
         finally
@@ -115,7 +134,9 @@ public sealed class SchedulerService(WorkspaceSession session) : IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _timer?.Dispose();
         _timer = null;
+        _shutdown.Cancel();
     }
 }

@@ -103,11 +103,12 @@ public class SocketPaneLimitTests : IDisposable
         await tab.Socket.ConnectAsync();
         tab.Socket.Composer = "flood:30000";
         await tab.Socket.SendAsync();
-        await Until(() => tab.Socket.Messages.Any(m => m.Data == "m29999"));
+        await Until(() => tab.Socket.Messages.Any(m => m.Data == "m29999"), 60_000);
         await Task.Delay(300);
         Assert.True(tab.Socket.Messages.Count <= 10_000, $"{tab.Socket.Messages.Count} rows");
         Assert.True(changes < 1000, $"{changes} change notifications for 30000 messages");
-        await Until(() => tab.Socket.Tests.Count >= SocketPaneViewModel.MaxTestRows);
+        // 1000 on-message scripts, one after another: slow when other test assemblies load the machine.
+        await Until(() => tab.Socket.Tests.Count >= SocketPaneViewModel.MaxTestRows, 60_000);
         await Task.Delay(500);
         Assert.True(tab.Socket.Tests.Count <= SocketPaneViewModel.MaxTestRows, $"{tab.Socket.Tests.Count} test rows");
         await tab.Socket.DisconnectAsync();

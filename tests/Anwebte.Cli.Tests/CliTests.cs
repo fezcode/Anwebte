@@ -491,5 +491,10 @@ public sealed class CliPerfTests : IAsyncLifetime, IDisposable
         Assert.Contains("<svg", File.ReadAllText(report));
         Assert.Equal(1, Program.Run(["perf", root, "--collection", "Bad", "--users", "1", "--duration", "1s"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
         Assert.Equal(2, Program.Run(["perf", root, "--collection", "Load", "--duration", "soon"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
+        // Streaming requests are not load tested (as in the app): a WebSocket to nowhere does not fail the run.
+        var mixed = store.CreateCollection("Mixed");
+        store.CreateRequest(mixed, "ok", new RequestSpec { Url = _app.Urls.First() + "/ok" });
+        store.CreateRequest(mixed, "socket", new RequestSpec { Kind = RequestKinds.WebSocket, Url = "ws://127.0.0.1:1/x" });
+        Assert.Equal(0, Program.Run(["perf", root, "--collection", "Mixed", "--users", "1", "--duration", "1s"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
     }
 }

@@ -9,9 +9,11 @@ using CommunityToolkit.Mvvm.ComponentModel;
 namespace Anwebte.App.ViewModels;
 
 /// <summary>One mock server definition and, while it runs, its server and calls.</summary>
-public sealed partial class MockRowViewModel : ObservableObject
+public sealed partial class MockRowViewModel : ObservableObject, IDisposable
 {
     readonly WorkspaceSession _session;
+    MockServer? _attached;
+    bool _starting;
     public MockDef Def { get; private set; }
     public ObservableCollection<MockCall> Calls { get; } = new();
 
@@ -32,26 +34,42 @@ public sealed partial class MockRowViewModel : ObservableObject
 
     void Attach(MockServer server)
     {
+        Detach();
         foreach (var c in server.Log.Snapshot()) Calls.Add(c);
-        server.Log.Added += c => _session.Post(() =>
-        {
-            Calls.Add(c);
-            while (Calls.Count > MockLog.Capacity) Calls.RemoveAt(0);
-        });
+        server.Log.Added += OnCall;
+        _attached = server;
         IsRunning = true;
         Status = "Running on " + Url;
     }
 
+    void OnCall(MockCall c) => _session.Post(() =>
+    {
+        Calls.Add(c);
+        while (Calls.Count > MockLog.Capacity) Calls.RemoveAt(0);
+    });
+
+    void Detach()
+    {
+        if (_attached is not null) _attached.Log.Added -= OnCall;
+        _attached = null;
+    }
+
+    /// <summary>The page is left: stop following the server's log (the server keeps running).</summary>
+    public void Dispose() => Detach();
+
     public async Task StartAsync()
     {
-        if (IsRunning) return;
+        // One start at a time: a second click while the first is binding does nothing.
+        if (IsRunning || _starting) return;
+        _starting = true;
+        Status = "Starting…";
         var session = _session;
         var slug = Def.Collection;
         var server = new MockServer(Def, () =>
         {
             var c = session.Store.Workspace.Collections.FirstOrDefault(x => x.Slug == slug);
             return c is null ? [] : MockCandidate.FromCollection(c, session.Store);
-        }, SecretMask.FromVault(session.Vault));
+        }, () => SecretMask.FromVault(session.Vault));
         try
         {
             await Task.Run(server.StartAsync);
@@ -65,10 +83,12 @@ public sealed partial class MockRowViewModel : ObservableObject
             IsRunning = false;
             Status = e.Message;
         }
+        finally { _starting = false; }
     }
 
     public async Task StopAsync()
     {
+        Detach();
         if (_session.MockServers.Remove(Def.Name, out var server)) await server.StopAsync();
         IsRunning = false;
         Status = "Stopped";
@@ -76,7 +96,7 @@ public sealed partial class MockRowViewModel : ObservableObject
 }
 
 /// <summary>Mock servers of this workspace: define (name, collection, port, delay), start, stop, and watch their calls.</summary>
-public sealed partial class MocksPageViewModel : ObservableObject
+public sealed partial class MocksPageViewModel : ObservableObject, IDisposable
 {
     readonly WorkspaceSession _session;
     public ObservableCollection<MockRowViewModel> Mocks { get; } = new();
@@ -115,6 +135,11 @@ public sealed partial class MocksPageViewModel : ObservableObject
         Message = NewPublic ? "This mock will be reachable from other machines on your network." : "";
         NewName = "";
         NewPort = (port + 1).ToString(CultureInfo.InvariantCulture);
+    }
+
+    public void Dispose()
+    {
+        foreach (var row in Mocks) row.Dispose();
     }
 
     public async Task RemoveAsync(MockRowViewModel row)

@@ -217,6 +217,9 @@ public static class Program
         EnvironmentDef? environment, CollectionItem collection, SecretMask mask, Action<string> say, CancellationToken ct)
     {
         var shape = p.SpikeUsers > 0 && p.SpikeFor > TimeSpan.Zero ? LoadShape.Spike : p.Ramp > TimeSpan.Zero ? LoadShape.RampUp : LoadShape.Fixed;
+        // As in the app: streaming requests (sockets, SSE, MQTT) are not load tested.
+        requests = requests.Where(r => r.Spec.Kind is RequestKinds.Http or RequestKinds.Soap).ToList();
+        if (requests.Count == 0) throw new UsageException("There are no HTTP requests here to load test.");
         var options = PerformanceRun.Clamp(new PerfOptions(requests.Select(r => r.RelativePath).ToList(), p.Users, p.Duration, shape, p.Ramp, p.SpikeAt, p.SpikeUsers, p.SpikeFor, p.Think, environment));
         say($"Load: {options.Users} users · {shape} · {options.Duration.TotalSeconds:0} s · {requests.Count} request(s)");
         var run = new PerformanceRun(pipeline, ws, new LocalState(), vault);

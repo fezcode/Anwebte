@@ -47,7 +47,8 @@ public sealed class MockLog
 /// A local HTTP server answering with a collection's saved examples (see <see cref="MockMatcher"/>). It listens on
 /// 127.0.0.1 unless the definition is public; it never reads anything but the examples it is given.
 /// </summary>
-public sealed class MockServer(MockDef def, Func<IReadOnlyList<MockCandidate>> candidates, SecretMask? mask = null) : IAsyncDisposable
+/// <param name="mask">The secrets to hide in the call log, asked for on every call (so secrets added meanwhile are hidden too).</param>
+public sealed class MockServer(MockDef def, Func<IReadOnlyList<MockCandidate>> candidates, Func<SecretMask?>? mask = null) : IAsyncDisposable
 {
     WebApplication? _app;
     public MockDef Definition { get; } = def;
@@ -124,8 +125,9 @@ public sealed class MockServer(MockDef def, Func<IReadOnlyList<MockCandidate>> c
             ctx.Response.Headers["X-Anwebte-Mock"] = match.Candidate.Name;
         }
         await ctx.Response.WriteAsync(responseBody, ctx.RequestAborted).ConfigureAwait(false);
-        string M(string s) => mask?.Mask(s) ?? s;
-        Log.Add(new MockCall(DateTimeOffset.Now, call.Method, ctx.Request.Path.Value + ctx.Request.QueryString.Value, status, match?.Candidate.Name,
+        var masker = mask?.Invoke();
+        string M(string s) => masker?.Mask(s) ?? s;
+        Log.Add(new MockCall(DateTimeOffset.Now, call.Method, M(ctx.Request.Path.Value + ctx.Request.QueryString.Value), status, match?.Candidate.Name,
             sw.Elapsed.TotalMilliseconds, call.Headers.Select(h => new KeyValuePair<string, string>(h.Key, M(h.Value))).ToList(),
             M(MockLog.Cut(body)), M(MockLog.Cut(responseBody))));
     }
