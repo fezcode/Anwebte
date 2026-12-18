@@ -182,6 +182,7 @@ public static partial class RequestPreparer
                     {
                         w.WriteStartObject();
                         w.WriteString("query", R(body.GraphQLQuery));
+                        if (body.GraphQLOperation.Trim().Length > 0) w.WriteString("operationName", body.GraphQLOperation.Trim());
                         var vars = R(body.GraphQLVariables).Trim();
                         if (vars.Length > 0)
                         {

@@ -14,11 +14,13 @@ public sealed class RequestBody
     public string? BinaryFile { get; set; }
     public string GraphQLQuery { get; set; } = "";
     public string GraphQLVariables { get; set; } = "";
+    /// <summary>The operation to run when the query document defines several (sent as operationName).</summary>
+    public string GraphQLOperation { get; set; } = "";
 
     public RequestBody Clone() => new()
     {
         Mode = Mode, Language = Language, Raw = Raw,
         UrlEncoded = new(UrlEncoded), FormData = new(FormData),
-        BinaryFile = BinaryFile, GraphQLQuery = GraphQLQuery, GraphQLVariables = GraphQLVariables,
+        BinaryFile = BinaryFile, GraphQLQuery = GraphQLQuery, GraphQLVariables = GraphQLVariables, GraphQLOperation = GraphQLOperation,
     };
 }

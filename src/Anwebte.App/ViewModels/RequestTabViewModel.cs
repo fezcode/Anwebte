@@ -35,6 +35,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Auth.Changed += Touch;
         Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
         LoadSpec(item.Spec);
+        Body.FetchSchema = FetchSchemaAsync;
+        LoadCachedSchema();
+        Body.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BodyEditorViewModel.Mode) && Body.Schema is null) LoadCachedSchema(); };
         _ = ReloadExamplesAsync();
         LoadSnapshotState();
     }
@@ -290,6 +293,42 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public ChecksEditorViewModel Checks { get; } = new();
+
+    // ---- GraphQL schema ----
+
+    /// <summary>The GraphQL endpoint: the URL with variables resolved, without its query string.</summary>
+    string SchemaKey()
+    {
+        var url = Core.Variables.VariableResolver.Resolve(Url, _session.ScopesFor(Item)).Text;
+        var q = url.IndexOfAny(['?', '#']);
+        return q < 0 ? url : url[..q];
+    }
+
+    void LoadCachedSchema()
+    {
+        if (Body.Mode != BodyMode.GraphQL || Url.Trim().Length == 0) return;
+        if (_session.GraphQLSchemas.Load(SchemaKey()) is { } cached) Body.Schema = cached;
+    }
+
+    /// <summary>Asks the endpoint for its schema (introspection) and keeps it in local state for this URL.</summary>
+    public async Task FetchSchemaAsync()
+    {
+        if (Body.IsFetchingSchema) return;
+        Body.IsFetchingSchema = true;
+        Body.SchemaStatus = "Fetching the schema…";
+        try
+        {
+            var key = SchemaKey();
+            var result = await Core.GraphQL.Introspection.FetchAsync((spec, ct) => _session.SendRawAsync(Item, spec, ct), ToSpec(), CancellationToken.None);
+            if (result.Schema is { } schema)
+            {
+                try { _session.GraphQLSchemas.Save(key, result.Json!); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                Body.Schema = schema;
+            }
+            else Body.SchemaStatus = result.Error ?? "No schema.";
+        }
+        finally { Body.IsFetchingSchema = false; }
+    }
 
     /// <summary>Raised to open the benchmark page for this request as it is now.</summary>
     public event Action<RequestTabViewModel>? BenchmarkRequested;

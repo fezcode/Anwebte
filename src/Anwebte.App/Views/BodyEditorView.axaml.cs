@@ -23,4 +23,9 @@ public partial class BodyEditorView : UserControl
         var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions { AllowMultiple = false, Title = "Choose the body file" });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) vm.BinaryFile = FilePaths.ForWorkspace(path, WorkspaceRoot);
     }
+
+    async void FetchSchemaClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is Anwebte.App.ViewModels.BodyEditorViewModel { FetchSchema: { } fetch }) await fetch();
+    }
 }

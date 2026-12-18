@@ -157,6 +157,7 @@ public static class RequestFileCodec
             case BodyMode.GraphQL:
                 PutText(o, "query", b.GraphQLQuery, slug + ".query.graphql", sidecars);
                 PutText(o, "variables", b.GraphQLVariables, slug + ".variables.json", sidecars);
+                if (b.GraphQLOperation.Length > 0) o.Add("operation", new Piml.PimlString(b.GraphQLOperation));
                 break;
         }
         return o;
@@ -177,6 +178,7 @@ public static class RequestFileCodec
         b.BinaryFile = Str(o, "file");
         b.GraphQLQuery = ReadText(o, "query", readSidecar);
         b.GraphQLVariables = ReadText(o, "variables", readSidecar);
+        b.GraphQLOperation = Str(o, "operation") ?? "";
         return b;
     }
 

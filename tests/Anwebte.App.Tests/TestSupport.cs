@@ -27,6 +27,18 @@ public sealed class FakeProtector : ISecretProtector
 /// <summary>A tiny local HTTP server for app tests.</summary>
 public sealed class LocalServer : IAsyncDisposable
 {
+    public const string GraphQLSchema = """
+        {"data":{"__schema":{"queryType":{"name":"Query"},"mutationType":null,"subscriptionType":null,"types":[
+          {"kind":"OBJECT","name":"Query","description":null,"fields":[
+            {"name":"user","description":"One user","args":[{"name":"id","description":null,"type":{"kind":"NON_NULL","name":null,"ofType":{"kind":"SCALAR","name":"ID","ofType":null}},"defaultValue":null}],"type":{"kind":"OBJECT","name":"User","ofType":null},"isDeprecated":false},
+            {"name":"users","description":null,"args":[],"type":{"kind":"LIST","name":null,"ofType":{"kind":"OBJECT","name":"User","ofType":null}},"isDeprecated":false}],"inputFields":null,"enumValues":null},
+          {"kind":"OBJECT","name":"User","description":null,"fields":[
+            {"name":"id","description":null,"args":[],"type":{"kind":"SCALAR","name":"ID","ofType":null},"isDeprecated":false},
+            {"name":"name","description":null,"args":[],"type":{"kind":"SCALAR","name":"String","ofType":null},"isDeprecated":false}],"inputFields":null,"enumValues":null},
+          {"kind":"SCALAR","name":"ID","description":null,"fields":null,"inputFields":null,"enumValues":null},
+          {"kind":"SCALAR","name":"String","description":null,"fields":null,"inputFields":null,"enumValues":null}]}}}
+        """;
+
     readonly WebApplication _app;
     public string Url { get; }
 
@@ -51,6 +63,7 @@ public sealed class LocalServer : IAsyncDisposable
         app.Map("/slow", async (CancellationToken ct) => { await Task.Delay(5000, ct); return "late"; });
         app.MapPost("/oauth/token", () => Results.Json(new { access_token = "cc-token", token_type = "Bearer", expires_in = 3600 }));
         app.Map("/xml", () => Results.Text("<a><b>1</b><b>2</b></a>", "application/xml"));
+        app.MapPost("/graphql", () => Results.Text(GraphQLSchema, "application/json"));
         app.Map("/binary", () => Results.Bytes(new byte[] { 0, 1, 2, 0xFF }, "application/octet-stream"));
         await app.StartAsync();
         return new LocalServer(app, app.Urls.First());
