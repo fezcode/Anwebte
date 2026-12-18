@@ -136,8 +136,10 @@ public class ProtoImportUiTests : IDisposable
         // catalog.proto imports "shop/shapes.proto": the import folder is protos, two levels above the file.
         await vm.ImportFilesAsync([Path.Combine(copy, "shop", "catalog.proto")]);
         Assert.True(vm.ErrorText is null or "", vm.ErrorText);
-        var c = s.Store.Workspace.Collections.SingleOrDefault(x => x.Name == "shop.Catalog");
-        Assert.True(c is not null, vm.InfoText + " | " + string.Join(", ", s.Store.Workspace.Collections.Select(x => x.Name)));
+        // Read back from disk: the session reloads its workspace object when the file watcher notices the import.
+        var onDisk = WorkspaceStore.Open(root);
+        var c = onDisk.Collections.SingleOrDefault(x => x.Name == "shop.Catalog");
+        Assert.True(c is not null, vm.InfoText + " | " + string.Join(", ", onDisk.Collections.Select(x => x.Name)));
         var get = c.Children.OfType<RequestItem>().Single(r => r.Name == "GetItem");
         Assert.Equal(["protos"], get.Spec.Grpc.ImportDirs);
         Assert.Contains("6 requests", vm.InfoText);
