@@ -1,0 +1,194 @@
+<p align="center">
+  <img src="docs/images/banner.svg" width="100%" alt="ANWEBTE: another web testing tool. Every Postman feature, no account, no cloud.">
+</p>
+
+<p align="center">
+  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
+  <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
+  <img alt="Avalonia 11" src="https://img.shields.io/badge/Avalonia-11-A1A694?labelColor=23271F&style=flat-square">
+  <img alt="Collections in PIML" src="https://img.shields.io/badge/collections-PIML-A1A694?labelColor=23271F&style=flat-square">
+  <img alt="No account, no telemetry" src="https://img.shields.io/badge/account-none-A1A694?labelColor=23271F&style=flat-square">
+</p>
+
+<p align="center">
+  <a href="#what-it-does"><b>What it does</b></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#beyond-postman"><b>Beyond Postman</b></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#your-collections-are-files">Collections as files</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<br>
+
+**ANWEBTE** (ANother WEB TEsting tool) is a desktop API client that does everything Postman does, and
+more, without an account. There is no sign-in, no sync and no telemetry. Your collections,
+environments and themes are plain [PIML](https://github.com/fezcode/piml) files in a folder you
+choose, so they live in your git repository next to the code they test, show up in diffs and
+code review, and never leave your machine unless you push them.
+
+It is built to be fast and dense: it starts in well under a second, handles 100 MB responses
+without freezing, and fits a lot on one screen.
+
+<p align="center">
+  <img src="docs/images/concept-main.svg" width="100%" alt="Design concept of the ANWEBTE main window: a collections sidebar with method tags, a request editor with params, and a JSON response beside a timing waterfall">
+</p>
+<p align="center"><sub>Design concept. ANWEBTE is in development; screenshots replace this once the first build ships.</sub></p>
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## What it does
+
+**Every kind of request.** REST with every body type (form-data with files, URL-encoded, raw JSON,
+XML, text, binary), GraphQL with schema autocomplete, WebSocket and Socket.IO, Server-Sent
+Events, gRPC (unary and streaming, by server reflection or `.proto` files), MQTT, and SOAP with
+WSDL import.
+
+**Every auth scheme.** Basic, Bearer, API key, Digest, OAuth 1.0, OAuth 2.0 (authorization code
+with PKCE, client credentials, password, implicit, refresh), Hawk, AWS Signature v4, NTLM, Akamai
+EdgeGrid, JWT and ASAP, inherited from collection to folder to request.
+
+**Your Postman scripts keep working.** Pre-request and post-response scripts at every level, the
+full `pm` API (`pm.test`, `pm.expect`, `pm.sendRequest`, `pm.environment`, `pm.visualizer` and the
+rest), `async`/`await` and timers, and the libraries Postman bundles: chai, lodash, moment,
+crypto-js, ajv, cheerio, xml2js and more. Scripts run in an embedded JavaScript engine: no Node,
+no extra process.
+
+**Runs without limits.** The collection runner takes CSV and JSON data files, iterations, delays
+and ordering, and exports JSON, JUnit and HTML reports. Performance runs add virtual users and
+latency percentiles. `anwebte run` runs the same collections from the command line for CI.
+
+**Mocks, docs and code.** Local mock servers that answer from your saved examples. Static API
+documentation generated from a collection. Code generation for cURL, PowerShell, C#, JavaScript,
+Python, Go, Java, Kotlin, PHP, Ruby, Rust, Swift and more.
+
+**Moves in and out freely.** Import Postman collections and environments, OpenAPI and Swagger,
+cURL, HAR, Insomnia and Bruno. Export back to Postman v2.1, OpenAPI or cURL at any time.
+
+**Secrets stay secret.** Passwords, tokens and keys never land in your collection files. They are
+kept in an encrypted vault on your machine, and the files hold a placeholder, so committing a
+collection never leaks a credential.
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## Beyond Postman
+
+| | |
+|---|---|
+| **No limits** | Unlimited runs, iterations, mock calls and performance tests. Nothing is metered, because nothing is counted. |
+| **Assertions without code** | A table of checks per request: status, header, JSONPath or XPath value, schema, response time. Stored in the request file, run everywhere. |
+| **Captures without code** | Pull a value out of a response into a variable with JSONPath, a header name or a regex. Request chaining without writing a script. |
+| **Request waterfall** | Every redirect hop with its own timing and headers, and the TLS certificate chain with expiry and names. |
+| **Response diff** | Compare any two responses structurally: now against history, staging against production, a response against its saved example. |
+| **Snapshot tests** | Approve a response once; later runs diff against it and ignore the fields you mark, such as ids and timestamps. |
+| **Contract checking** | Link a collection to its OpenAPI file and every response is validated against its schema. |
+| **Variable trace** | For any `{{variable}}`: the value it resolved to, the scope it came from, and every script line that changed it. |
+| **One-request benchmark** | Send a request N times at a chosen concurrency and get a latency histogram, without setting up a run. |
+| **Every protocol in the runner** | WebSocket, gRPC, GraphQL, SSE and MQTT steps run in collections, the runner and the CLI, with the same assertions. |
+| **OpenAPI sync** | Re-import a changed spec and the generated requests update in place, keeping your edits, scripts and examples. |
+| **Paste anything** | Paste a cURL command, a HAR entry or a raw HTTP request into the URL bar and it becomes a request. |
+| **Environment compare** | Environments side by side, with missing and differing keys highlighted. |
+| **Split view** | Two requests or two responses side by side in one window. |
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## Your collections are files
+
+A workspace is a folder, usually inside the repository of the API it tests. One request is one
+file, so moving, renaming and reviewing are small, readable diffs.
+
+```
+my-apis/
+  anwebte.piml               workspace marker
+  globals.piml
+  environments/
+    local.env.piml
+    staging.env.piml
+  collections/
+    users-api/
+      collection.piml        auth, variables, scripts, order
+      get-user.req.piml
+      admin/
+        folder.piml
+        delete-user.req.piml
+  data/                      runner data files
+  packages/                  shared script modules
+```
+
+A request, as it sits on disk:
+
+```piml
+(anwebte) 1
+(name) Get user
+(method) GET
+(url) {{base}}/users/:id
+(params)
+  > (param)
+    (key) id
+    (value) 42
+(headers)
+  > (header)
+    (key) Accept
+    (value) application/json
+(auth)
+  (type) inherit
+(assert)
+  > (check)
+    (target) status
+    (equals) 200
+(capture)
+  > (var)
+    (name) userEmail
+    (jsonpath) $.email
+(scripts)
+  (test)
+    pm.test("has a profile", () => pm.expect(pm.response.json().profile).to.be.an("object"));
+```
+
+Everything that should not be committed (current variable values, secrets, OAuth tokens,
+cookies, history and run results) lives outside the workspace, in `%APPDATA%\fezcode\Anwebte`.
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## Looks
+
+ANWEBTE shares its look with [WHDM](https://github.com/fezcode/WarHeadDownloadManager): olive-drab
+surfaces, one yellow signal color, 36 px rows with a marker on the selection, Bahnschrift for every
+number, and a translucent window over Mica. Requests carry colored method tags the way WHDM's
+downloads carry file-type tags.
+
+The olive theme comes in dark and light, with more themes built in. A theme is a short `.piml`
+file of colors: drop your own into `%APPDATA%\fezcode\Anwebte\themes` and it reloads live while
+you edit it. Any theme can take your own accent color and glass level.
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## Roadmap
+
+ANWEBTE ships in phases. Each one is a complete, usable release.
+
+| Phase | Scope |
+|---|---|
+| **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, captures, Postman import and export, cURL paste, code generation, themes. |
+| **2. Scripts and runs** | The `pm` script API and libraries, console, assertions, snapshots, variable trace, collection runner with data files, the `anwebte run` CLI, single-request benchmark. |
+| **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, gRPC, MQTT, SOAP. |
+| **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
+| **5. Flows** | Visual, node-based request chaining. |
+
+The full design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-18-anwebte-design.md).
+
+## Built with
+
+C# and .NET 10, [Avalonia](https://avaloniaui.net) 11, [Jint](https://github.com/sebastienros/jint)
+for scripts, [AvaloniaEdit](https://github.com/AvaloniaUI/AvaloniaEdit) for editors, and
+[piml.net](https://github.com/fezcode/piml.net) for files. Installers are built with Forge.
+
+<br>
+
+<p align="center">
+  <img src="docs/images/mark.svg" width="56" alt="ANWEBTE mark">
+  <br>
+  <sub>ANWEBTE by fezcode. Nothing leaves your machine unless you send it.</sub>
+</p>

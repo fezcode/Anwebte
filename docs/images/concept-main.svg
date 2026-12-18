@@ -1,0 +1,167 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" role="img" aria-label="Design concept of the ANWEBTE main window: collections sidebar, request editor and response pane">
+  <defs>
+    <clipPath id="win"><rect width="1180" height="720" rx="8"/></clipPath>
+    <style>
+      .n { font-family: Bahnschrift, 'DIN Alternate', 'Segoe UI', Arial, sans-serif; }
+      .t { font-family: 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      .m { font-family: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace; }
+    </style>
+  </defs>
+  <g clip-path="url(#win)">
+    <rect width="1180" height="720" fill="#23271F"/>
+
+    <!-- title bar -->
+    <rect width="1180" height="40" fill="#1E221B"/>
+    <line x1="0" y1="39.5" x2="1180" y2="39.5" stroke="#343A2D"/>
+    <g transform="translate(14 11) scale(0.28)">
+      <g transform="translate(4 0) rotate(-90 32 32)">
+        <path fill="#E9EBE1" d="M 24,11 C 24,7 26,6 28,6 L 36,6 C 38,6 40,7 40,11 L 40,36 C 40,46 36,52 32,58 C 28,52 24,46 24,36 Z"/>
+        <path fill="#E9EBE1" d="M 23,9 L 14,17 L 14,25 L 23,21 Z M 41,9 L 50,17 L 50,25 L 41,21 Z"/>
+        <path fill="#F2C230" d="M 24,27 L 40,27 L 40,33 L 24,33 Z"/>
+      </g>
+    </g>
+    <text x="40" y="26" class="n" font-size="15" font-weight="600" fill="#E9EBE1">ANWEBTE</text>
+    <rect x="224" y="7" width="92" height="27" rx="5" fill="#F2C230"/>
+    <text x="270" y="25" class="t" font-size="13" font-weight="600" fill="#1A1A12" text-anchor="middle">+ New</text>
+    <g stroke="#A1A694" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M 344 14 L 354 20.5 L 344 27 Z"/>
+      <rect x="374" y="14" width="13" height="13" rx="2"/><path d="M 377 18 L 384 18 M 377 21 L 384 21 M 377 24 L 381 24"/>
+      <path d="M 408 20.5 a 6.5 6.5 0 1 1 3 5.5 M 408 15 L 408 20.5 L 413 20.5"/>
+    </g>
+    <rect x="436" y="12" width="1" height="16" fill="#343A2D"/>
+    <g fill="#A1A694"><circle cx="458" cy="20.5" r="1.6"/><circle cx="464" cy="20.5" r="1.6"/><circle cx="470" cy="20.5" r="1.6"/></g>
+    <rect x="766" y="8" width="220" height="26" rx="5" fill="#1A1D17" stroke="#343A2D"/>
+    <text x="777" y="26" class="t" font-size="13" fill="#737866">Search  Ctrl+K</text>
+    <g stroke="#A1A694" stroke-width="1.4" fill="none">
+      <circle cx="1014" cy="20.5" r="6.5"/><circle cx="1014" cy="20.5" r="2.4"/>
+      <path d="M 1050 20.5 L 1060 20.5"/><rect x="1098" y="15.5" width="10" height="10"/>
+      <path d="M 1143 15.5 L 1153 25.5 M 1153 15.5 L 1143 25.5"/>
+    </g>
+
+    <!-- sidebar -->
+    <rect x="0" y="40" width="208" height="654" fill="#1E221B"/>
+    <line x1="207.5" y1="40" x2="207.5" y2="694" stroke="#343A2D"/>
+    <g class="n" font-size="12" fill="#737866">
+      <text x="26" y="64">Collections</text>
+      <text x="26" y="404">Environments</text>
+      <text x="26" y="498">History</text>
+    </g>
+    <g class="t" font-size="13">
+      <text x="22" y="89" fill="#737866">&#8250;</text><text x="34" y="89" fill="#E9EBE1">Billing API</text><text x="192" y="89" class="n" font-size="12" fill="#737866" text-anchor="end">4</text>
+      <text x="22" y="121" fill="#737866">&#8964;</text><text x="34" y="121" fill="#E9EBE1">Users API</text><text x="192" y="121" class="n" font-size="12" fill="#737866" text-anchor="end">7</text>
+    </g>
+    <!-- tree rows -->
+    <g class="t" font-size="13">
+      <rect x="34" y="139" width="34" height="15" rx="3" fill="#7FB069" fill-opacity="0.18"/><text x="51" y="150.5" class="n" font-size="10" font-weight="600" fill="#9FCF86" text-anchor="middle">GET</text><text x="76" y="151" fill="#E9EBE1">List users</text>
+      <rect x="16" y="163" width="184" height="30" rx="5" fill="#E9EBE1" fill-opacity="0.25"/><rect x="16" y="171" width="3" height="14" rx="1.5" fill="#F2C230"/>
+      <rect x="34" y="171" width="34" height="15" rx="3" fill="#7FB069" fill-opacity="0.18"/><text x="51" y="182.5" class="n" font-size="10" font-weight="600" fill="#9FCF86" text-anchor="middle">GET</text><text x="76" y="183" fill="#E9EBE1">Get user</text>
+      <rect x="34" y="203" width="34" height="15" rx="3" fill="#F2C230" fill-opacity="0.18"/><text x="51" y="214.5" class="n" font-size="10" font-weight="600" fill="#F2C230" text-anchor="middle">POST</text><text x="76" y="215" fill="#E9EBE1">Create user</text>
+      <rect x="34" y="235" width="34" height="15" rx="3" fill="#6CA6D9" fill-opacity="0.18"/><text x="51" y="246.5" class="n" font-size="10" font-weight="600" fill="#8DBDE8" text-anchor="middle">PUT</text><text x="76" y="247" fill="#E9EBE1">Set roles</text>
+      <rect x="34" y="267" width="34" height="15" rx="3" fill="#E46A4E" fill-opacity="0.18"/><text x="51" y="278.5" class="n" font-size="10" font-weight="600" fill="#EE8A72" text-anchor="middle">DEL</text><text x="76" y="279" fill="#E9EBE1">Delete user</text>
+      <rect x="34" y="299" width="34" height="15" rx="3" fill="#B58BD6" fill-opacity="0.18"/><text x="51" y="310.5" class="n" font-size="10" font-weight="600" fill="#C9A6E4" text-anchor="middle">WS</text><text x="76" y="311" fill="#E9EBE1">Live events</text>
+      <rect x="34" y="331" width="34" height="15" rx="3" fill="#5FB3A6" fill-opacity="0.18"/><text x="51" y="342.5" class="n" font-size="10" font-weight="600" fill="#7FCDBF" text-anchor="middle">gRPC</text><text x="76" y="343" fill="#E9EBE1">Charge</text>
+      <text x="22" y="375" fill="#737866">&#8250;</text><text x="34" y="375" fill="#E9EBE1">Auth service</text><text x="192" y="375" class="n" font-size="12" fill="#737866" text-anchor="end">3</text>
+
+      <circle cx="30" cy="421" r="4" fill="#9FCF86"/><text x="44" y="425" fill="#E9EBE1">local</text>
+      <circle cx="30" cy="453" r="4" fill="#737866"/><text x="44" y="457" fill="#E9EBE1">staging</text>
+
+      <text x="26" y="523" fill="#A1A694">Today</text><text x="192" y="523" class="n" font-size="12" fill="#737866" text-anchor="end">31</text>
+      <text x="26" y="555" fill="#A1A694">Yesterday</text><text x="192" y="555" class="n" font-size="12" fill="#737866" text-anchor="end">58</text>
+    </g>
+
+    <!-- tabs -->
+    <rect x="208" y="40" width="972" height="34" fill="#262B22"/>
+    <line x1="208" y1="73.5" x2="1180" y2="73.5" stroke="#343A2D"/>
+    <rect x="208" y="40" width="168" height="34" fill="#23271F"/><rect x="208" y="71" width="168" height="3" fill="#F2C230"/>
+    <text x="222" y="61" class="n" font-size="10" font-weight="600" fill="#9FCF86">GET</text><text x="250" y="61" class="t" font-size="13" fill="#E9EBE1">Get user</text>
+    <text x="388" y="61" class="n" font-size="10" font-weight="600" fill="#F2C230">POST</text><text x="420" y="61" class="t" font-size="13" fill="#A1A694">Create user</text><circle cx="516" cy="57" r="3" fill="#A1A694"/>
+    <text x="544" y="61" class="n" font-size="10" font-weight="600" fill="#7FCDBF">gRPC</text><text x="578" y="61" class="t" font-size="13" fill="#A1A694">Charge</text>
+
+    <!-- request line -->
+    <rect x="224" y="86" width="826" height="32" rx="5" fill="#1A1D17" stroke="#343A2D"/>
+    <text x="238" y="107" class="n" font-size="13" font-weight="600" fill="#9FCF86">GET</text>
+    <text x="290" y="107" class="n" font-size="12" fill="#737866">&#8964;</text>
+    <line x1="308" y1="92" x2="308" y2="112" stroke="#343A2D"/>
+    <text x="320" y="107" class="m" font-size="13"><tspan fill="#F2C230">{{base}}</tspan><tspan fill="#E9EBE1">/users/</tspan><tspan fill="#C9A6E4">:id</tspan><tspan fill="#E9EBE1">?include=profile</tspan></text>
+    <rect x="1060" y="86" width="96" height="32" rx="5" fill="#F2C230"/>
+    <text x="1108" y="107" class="t" font-size="13" font-weight="600" fill="#1A1A12" text-anchor="middle">Send</text>
+
+    <!-- request sub-tabs -->
+    <g class="t" font-size="13">
+      <text x="226" y="146" fill="#E9EBE1">Params</text><rect x="224" y="153" width="46" height="2" fill="#F2C230"/>
+      <text x="290" y="146" fill="#A1A694">Headers <tspan class="n" font-size="12" fill="#737866">3</tspan></text>
+      <text x="374" y="146" fill="#A1A694">Auth</text>
+      <text x="420" y="146" fill="#A1A694">Body</text>
+      <text x="468" y="146" fill="#A1A694">Scripts</text>
+      <text x="534" y="146" fill="#A1A694">Assert <tspan class="n" font-size="12" fill="#737866">2</tspan></text>
+      <text x="604" y="146" fill="#A1A694">Capture <tspan class="n" font-size="12" fill="#737866">1</tspan></text>
+      <text x="684" y="146" fill="#A1A694">Settings</text>
+    </g>
+    <line x1="208" y1="155.5" x2="1180" y2="155.5" stroke="#343A2D"/>
+    <!-- params table -->
+    <rect x="208" y="156" width="972" height="28" fill="#262B22"/>
+    <g class="n" font-size="12" fill="#737866"><text x="252" y="175">Key</text><text x="480" y="175">Value</text><text x="760" y="175">Description</text></g>
+    <line x1="208" y1="184.5" x2="1180" y2="184.5" stroke="#343A2D"/>
+    <g class="t" font-size="13">
+      <rect x="228" y="196" width="12" height="12" rx="2.5" fill="#F2C230"/><path d="M 230.5 202 L 233 204.5 L 237.5 199.5" stroke="#1A1A12" stroke-width="1.6" fill="none"/>
+      <text x="252" y="207" fill="#E9EBE1">include</text><text x="480" y="207" fill="#E9EBE1">profile</text><text x="760" y="207" fill="#737866">Expand nested objects</text>
+      <line x1="208" y1="220.5" x2="1180" y2="220.5" stroke="#343A2D"/>
+      <text x="236" y="234" class="n" font-size="11" fill="#737866">PATH</text>
+      <text x="252" y="257" fill="#C9A6E4">id</text><text x="480" y="257" fill="#E9EBE1">42</text>
+      <line x1="208" y1="270.5" x2="1180" y2="270.5" stroke="#343A2D"/>
+      <text x="252" y="293" fill="#737866">Key</text><text x="480" y="293" fill="#737866">Value</text>
+    </g>
+
+    <!-- splitter -->
+    <rect x="208" y="320" width="972" height="1" fill="#343A2D"/>
+    <rect x="678" y="318" width="32" height="5" rx="2.5" fill="#3A4032"/>
+
+    <!-- response header -->
+    <rect x="208" y="321" width="972" height="40" fill="#262B22"/>
+    <rect x="224" y="331" width="62" height="20" rx="4" fill="#7FB069" fill-opacity="0.18"/>
+    <text x="255" y="345.5" class="n" font-size="12" font-weight="600" fill="#9FCF86" text-anchor="middle">200 OK</text>
+    <g class="n" font-size="13"><text x="302" y="346" fill="#F2C230">84 ms</text><text x="358" y="346" fill="#A1A694">1.2 KB</text><text x="414" y="346" fill="#9FCF86">2 of 2 passed</text></g>
+    <g class="t" font-size="13">
+      <text x="760" y="346" fill="#E9EBE1">Body</text><rect x="758" y="356" width="32" height="2" fill="#F2C230"/>
+      <text x="808" y="346" fill="#A1A694">Headers</text><text x="874" y="346" fill="#A1A694">Cookies</text><text x="938" y="346" fill="#A1A694">Tests</text><text x="988" y="346" fill="#A1A694">Timeline</text><text x="1060" y="346" fill="#A1A694">Diff</text>
+    </g>
+    <line x1="208" y1="361.5" x2="1180" y2="361.5" stroke="#343A2D"/>
+
+    <!-- json body -->
+    <g class="m" font-size="13">
+      <g fill="#737866" text-anchor="end"><text x="244" y="390">1</text><text x="244" y="410">2</text><text x="244" y="430">3</text><text x="244" y="450">4</text><text x="244" y="470">5</text><text x="244" y="490">6</text><text x="244" y="510">7</text><text x="244" y="530">8</text><text x="244" y="550">9</text><text x="244" y="570">10</text></g>
+      <text x="262" y="390" fill="#A1A694">{</text>
+      <text x="278" y="410"><tspan fill="#8DBDE8">"id"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#F2C230">42</tspan><tspan fill="#A1A694">,</tspan></text>
+      <text x="278" y="430"><tspan fill="#8DBDE8">"name"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#9FCF86">"Ada Byron"</tspan><tspan fill="#A1A694">,</tspan></text>
+      <text x="278" y="450"><tspan fill="#8DBDE8">"email"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#9FCF86">"ada@example.com"</tspan><tspan fill="#A1A694">,</tspan></text>
+      <text x="278" y="470"><tspan fill="#8DBDE8">"active"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#C9A6E4">true</tspan><tspan fill="#A1A694">,</tspan></text>
+      <text x="278" y="490"><tspan fill="#8DBDE8">"profile"</tspan><tspan fill="#A1A694">: {</tspan></text>
+      <text x="294" y="510"><tspan fill="#8DBDE8">"role"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#9FCF86">"admin"</tspan><tspan fill="#A1A694">,</tspan></text>
+      <text x="294" y="530"><tspan fill="#8DBDE8">"since"</tspan><tspan fill="#A1A694">: </tspan><tspan fill="#9FCF86">"2024-03-11"</tspan></text>
+      <text x="278" y="550" fill="#A1A694">}</text>
+      <text x="262" y="570" fill="#A1A694">}</text>
+    </g>
+    <!-- timing waterfall -->
+    <g transform="translate(820 380)">
+      <rect width="340" height="196" rx="8" fill="#1E221B" stroke="#343A2D"/>
+      <text x="16" y="26" class="n" font-size="12" fill="#737866">Timeline</text>
+      <g class="n" font-size="12">
+        <text x="16" y="56" fill="#A1A694">DNS</text><rect x="96" y="46" width="22" height="12" rx="2" fill="#8DBDE8"/><text x="324" y="56" fill="#A1A694" text-anchor="end">4 ms</text>
+        <text x="16" y="84" fill="#A1A694">Connect</text><rect x="118" y="74" width="30" height="12" rx="2" fill="#7FCDBF"/><text x="324" y="84" fill="#A1A694" text-anchor="end">7 ms</text>
+        <text x="16" y="112" fill="#A1A694">TLS</text><rect x="148" y="102" width="48" height="12" rx="2" fill="#C9A6E4"/><text x="324" y="112" fill="#A1A694" text-anchor="end">12 ms</text>
+        <text x="16" y="140" fill="#A1A694">Wait</text><rect x="196" y="130" width="80" height="12" rx="2" fill="#F2C230"/><text x="324" y="140" fill="#F2C230" text-anchor="end">58 ms</text>
+        <text x="16" y="168" fill="#A1A694">Download</text><rect x="276" y="158" width="6" height="12" rx="2" fill="#9FCF86"/><text x="324" y="168" fill="#A1A694" text-anchor="end">3 ms</text>
+      </g>
+    </g>
+
+    <!-- status bar -->
+    <rect x="0" y="694" width="1180" height="26" fill="#1E221B"/>
+    <line x1="0" y1="694.5" x2="1180" y2="694.5" stroke="#343A2D"/>
+    <g class="t" font-size="12">
+      <circle cx="20" cy="707" r="3.5" fill="#9FCF86"/><text x="30" y="711" fill="#E9EBE1">local</text>
+      <text x="80" y="711" fill="#A1A694">31 sent today</text>
+      <text x="190" y="711" fill="#A1A694">mock :4010 running</text>
+      <text x="1164" y="711" fill="#A1A694" text-anchor="end">D:\api-workspace  /  main</text>
+    </g>
+  </g>
+</svg>
