@@ -1,0 +1,20 @@
+<?php
+
+$curl = curl_init();
+
+curl_setopt_array($curl, [
+    CURLOPT_URL => 'https://api.example.com/login',
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_FOLLOWLOCATION => true,
+    CURLOPT_CUSTOMREQUEST => 'POST',
+    CURLOPT_POSTFIELDS => 'user=ada&note=a%20%26%20b%20%3D%20c',
+    CURLOPT_HTTPHEADER => [
+        'Authorization: Bearer t0k',
+        'X-Quote: it\'s "q" $HOME #{x} \\ end',
+        'Content-Type: application/x-www-form-urlencoded',
+    ],
+]);
+
+$response = curl_exec($curl);
+curl_close($curl);
+echo $response;

@@ -1,0 +1,8 @@
+wget \
+  --method=POST \
+  --header='Authorization: Bearer t0k' \
+  --header='X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  --header='Content-Type: application/x-www-form-urlencoded' \
+  --body-data='user=ada&note=a%20%26%20b%20%3D%20c' \
+  --output-document=- \
+  'https://api.example.com/login'

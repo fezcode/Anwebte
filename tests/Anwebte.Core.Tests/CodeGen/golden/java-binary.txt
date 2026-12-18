@@ -1,0 +1,11 @@
+OkHttpClient client = new OkHttpClient();
+RequestBody body = RequestBody.create(new java.io.File("data/blob.bin"), MediaType.parse("application/octet-stream"));
+Request request = new Request.Builder()
+    .url("https://api.example.com/upload")
+    .method("POST", body)
+    .addHeader("Authorization", "Bearer t0k")
+    .addHeader("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+    .addHeader("Content-Type", "application/octet-stream")
+    .build();
+Response response = client.newCall(request).execute();
+System.out.println(response.body().string());

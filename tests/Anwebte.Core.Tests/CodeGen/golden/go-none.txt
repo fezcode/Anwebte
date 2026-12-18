@@ -1,0 +1,23 @@
+package main
+
+import (
+	"fmt"
+	"io"
+	"net/http"
+)
+
+func main() {
+	req, err := http.NewRequest("GET", "https://api.example.com/users?q=a%20b&x='1'", nil)
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Add("Authorization", "Bearer t0k")
+	req.Header.Add("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	fmt.Println(res.Status, string(data))
+}

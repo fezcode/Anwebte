@@ -1,0 +1,22 @@
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://api.example.com/avatar")!)
+request.httpMethod = "PUT"
+request.addValue("Bearer t0k", forHTTPHeaderField: "Authorization")
+request.addValue("it's \"q\" $HOME #{x} \\ end", forHTTPHeaderField: "X-Quote")
+let boundary = UUID().uuidString
+request.addValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+var body = Data()
+body.append("--\(boundary)\r\n".data(using: .utf8)!)
+body.append("Content-Disposition: form-data; name=\"name\"\r\n\r\n".data(using: .utf8)!)
+body.append("Ada Byron".data(using: .utf8)!)
+body.append("\r\n".data(using: .utf8)!)
+body.append("--\(boundary)\r\n".data(using: .utf8)!)
+body.append("Content-Disposition: form-data; name=\"file\"; filename=\"a b.png\"\r\n\r\n".data(using: .utf8)!)
+body.append(try Data(contentsOf: URL(fileURLWithPath: "data/a b.png")))
+body.append("\r\n".data(using: .utf8)!)
+body.append("--\(boundary)--\r\n".data(using: .utf8)!)
+request.httpBody = body
+
+let (data, response) = try await URLSession.shared.data(for: request)
+print((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))

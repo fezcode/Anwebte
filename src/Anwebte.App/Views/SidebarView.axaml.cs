@@ -1,3 +1,4 @@
+using Avalonia.Platform.Storage;
 using Anwebte.App.ViewModels;
 using Avalonia;
 using Avalonia.Controls;
@@ -116,6 +117,29 @@ public partial class SidebarView : UserControl
 
     void MenuNewFolder(object? sender, RoutedEventArgs e) { if (MenuNode(sender) is { } n) { Vm.Selected = n; Vm.NewFolder(); } }
 
+    async void MenuExport(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is not { } n || TopLevel.GetTopLevel(this) is not Window owner || owner.DataContext is not MainWindowViewModel main) return;
+        var choice = await Dialogs.ChooseAsync(owner, "Export collection",
+            "Include secret values (passwords, tokens, secret variables) in the file? Anyone with the file can read them.",
+            "Without secrets", "Include secrets", "Cancel");
+        if (choice == 2) return;
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Export as Postman v2.1", SuggestedFileName = n.Name + ".postman_collection.json", DefaultExtension = "json",
+        });
+        if (file?.TryGetLocalPath() is { } path) main.ExportCollection(n, path, includeSecrets: choice == 1);
+    }
+
+    async void MenuCopyCurl(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is not { Item: Anwebte.Core.Model.RequestItem r } || TopLevel.GetTopLevel(this) is not Window owner
+            || owner.DataContext is not MainWindowViewModel main) return;
+        var tab = main.Open(r);
+        if (owner.Clipboard is { } clipboard && tab.CopyAsCurl() is { } curl) await clipboard.SetTextAsync(curl);
+        main.InfoText = "Copied the request as a cURL command.";
+    }
+
     void MenuSettings(object? sender, RoutedEventArgs e) { if (MenuNode(sender) is { } n) Vm.ShowFolderSettings(n); }
 
     void MenuRename(object? sender, RoutedEventArgs e) { if (MenuNode(sender) is { } n) Vm.StartRename(n); }
@@ -131,6 +155,7 @@ public partial class SidebarView : UserControl
     void GlobalsClick(object? sender, RoutedEventArgs e) => Vm.ActivateGlobals();
 
     void CookiesClick(object? sender, RoutedEventArgs e) => Vm.ActivateCookies();
+    void CompareEnvironmentsClick(object? sender, RoutedEventArgs e) => Vm.ActivateCompareEnvironments();
 
     void EnvTapped(object? sender, TappedEventArgs e)
     {

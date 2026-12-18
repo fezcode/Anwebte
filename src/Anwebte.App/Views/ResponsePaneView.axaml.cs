@@ -7,9 +7,46 @@ namespace Anwebte.App.Views;
 
 public partial class ResponsePaneView : UserControl
 {
-    public ResponsePaneView() => InitializeComponent();
+    ResponseViewModel? _vm;
+
+    public ResponsePaneView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (_vm is not null) _vm.PropertyChanged -= VmChanged;
+            _vm = Vm;
+            if (_vm is not null) _vm.PropertyChanged += VmChanged;
+            UpdatePreview();
+        };
+        DetachedFromVisualTree += (_, _) => PreviewHost.Content = null;
+    }
 
     ResponseViewModel? Vm => DataContext as ResponseViewModel;
+
+    void VmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ResponseViewModel.View) or nameof(ResponseViewModel.RawText)) UpdatePreview();
+    }
+
+    /// <summary>The native preview exists only while the Preview view is showing; leaving it tears the browser down.</summary>
+    void UpdatePreview()
+    {
+        if (Vm is not { IsPreviewView: true, CanPreview: true } vm)
+        {
+            PreviewHost.Content = null;
+            return;
+        }
+        var preview = Services.HtmlPreview.Current;
+        PreviewHost.Content = preview.IsAvailable
+            ? preview.Create(vm.RawText!)
+            : new TextBlock
+            {
+                Text = "The preview needs the Microsoft Edge WebView2 runtime, which is not installed on this computer.",
+                Margin = new Avalonia.Thickness(18, 16), TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+                Foreground = Avalonia.Media.Brushes.Black,
+            };
+    }
 
     void ViewClick(object? sender, RoutedEventArgs e)
     {

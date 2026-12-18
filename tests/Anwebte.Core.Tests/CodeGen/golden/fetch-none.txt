@@ -1,0 +1,8 @@
+const response = await fetch("https://api.example.com/users?q=a%20b&x='1'", {
+  method: "GET",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+  },
+});
+console.log(await response.text());

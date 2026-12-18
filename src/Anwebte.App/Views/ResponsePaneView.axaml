@@ -36,13 +36,20 @@
         </Border>
         <TextBlock Grid.Column="1" Classes="numeric" Text="{Binding TimeText}" Foreground="{DynamicResource SignalInk}" Margin="16,2,0,0" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="2" Classes="numeric muted" Text="{Binding SizeText}" Margin="16,2,0,0" VerticalAlignment="Center" IsVisible="{Binding !IsError}"/>
-        <TextBlock Grid.Column="3" Classes="numeric faint" Text="{Binding HttpVersionText}" Margin="16,2,0,0" VerticalAlignment="Center" FontSize="12"/>
+        <StackPanel Grid.Column="3" Orientation="Horizontal">
+          <TextBlock Classes="numeric faint" Text="{Binding HttpVersionText}" Margin="16,2,0,0" VerticalAlignment="Center" FontSize="12" IsVisible="{Binding !IsExample}"/>
+          <Border IsVisible="{Binding IsExample}" Margin="12,0,0,0" Height="18" CornerRadius="3" Padding="7,0" VerticalAlignment="Center"
+                  BorderBrush="{DynamicResource SignalFill}" BorderThickness="1">
+            <TextBlock Text="EXAMPLE" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource SignalInk}"/>
+          </Border>
+        </StackPanel>
         <TabControl Grid.Column="4" Classes="strip" Name="Sections" HorizontalAlignment="Right" Margin="0,3,0,0">
           <TabItem Header="Body"/>
           <TabItem Header="Headers"/>
           <TabItem Header="Cookies"/>
           <TabItem Header="Timeline"/>
           <TabItem Header="Tests"/>
+          <TabItem Header="Diff"/>
         </TabControl>
       </Grid>
     </Border>
@@ -69,6 +76,8 @@
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=raw}" Click="ViewClick" Tag="raw"/>
           <RadioButton Classes="seg" GroupName="view" Content="Tree" IsVisible="{Binding HasTree}"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=tree}" Click="ViewClick" Tag="tree"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Preview" IsVisible="{Binding CanPreview}" ToolTip.Tip="Rendered offline: scripts off, nothing fetched"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=preview}" Click="ViewClick" Tag="preview"/>
           <RadioButton Classes="seg" GroupName="view" Content="Hex" IsVisible="{Binding IsBinary}"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=hex}" Click="ViewClick" Tag="hex"/>
         </StackPanel>
@@ -87,6 +96,7 @@
       <Border Grid.Row="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0">
         <Panel>
           <c:CodeEditor IsReadOnly="True" Text="{Binding DisplayText}" Language="{Binding Language}" IsVisible="{Binding IsTextView}"/>
+          <ContentControl Name="PreviewHost" IsVisible="{Binding IsPreviewView}" Background="White"/>
           <TreeView Classes="nav" ItemsSource="{Binding Tree}" IsVisible="{Binding IsTreeView}" Margin="6,4">
             <TreeView.ItemTemplate>
               <TreeDataTemplate DataType="vm:JsonTreeNode" ItemsSource="{Binding Children}">
@@ -166,29 +176,127 @@
       </ItemsControl>
     </Grid>
 
-    <!-- Timeline -->
-    <StackPanel Grid.Row="1" Margin="18,14" Spacing="4" MaxWidth="720" HorizontalAlignment="Left"
-                IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=3}">
-      <ItemsControl ItemsSource="{Binding TimelineBars}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate DataType="vm:TimelineBar">
-            <Grid ColumnDefinitions="90,*,80" Height="28">
-              <TextBlock Text="{Binding Label}" Classes="numeric muted" VerticalAlignment="Center"/>
-              <c:FractionBar Grid.Column="1" Start="{Binding Start}" Fraction="{Binding Width}" BrushKey="{Binding BrushKey}" Width="480" HorizontalAlignment="Left"/>
-              <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="numeric muted" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <Grid ColumnDefinitions="90,*,80" Height="28">
-        <TextBlock Text="Total" Classes="numeric" VerticalAlignment="Center"/>
-        <TextBlock Grid.Column="2" Text="{Binding TimeText}" Classes="numeric" Foreground="{DynamicResource SignalInk}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
-      </Grid>
-    </StackPanel>
+    <!-- Timeline: every redirect step and the final response, each with its timing and certificate -->
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=3}">
+      <StackPanel Margin="18,12" Spacing="14" MaxWidth="820" HorizontalAlignment="Left">
+        <ItemsControl ItemsSource="{Binding HopRows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:HopRow">
+              <StackPanel Spacing="4" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                  <TextBlock Text="{Binding Index}" Classes="numeric faint" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                  <Border Grid.Column="1" Height="20" CornerRadius="4" Padding="8,0" VerticalAlignment="Center" Margin="0,0,10,0"
+                          Background="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}, ConverterParameter=fill}">
+                    <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource Numeric}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Margin="0,1,0,0" Foreground="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                  </Border>
+                  <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run Text="{Binding Method}" FontFamily="{StaticResource Numeric}" Foreground="{DynamicResource MutedInk}"/>
+                    <Run Text=" "/>
+                    <Run Text="{Binding Url}"/>
+                  </TextBlock>
+                  <TextBlock Grid.Column="3" Text="{Binding TimeText}" Classes="numeric" Foreground="{DynamicResource SignalInk}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                </Grid>
+                <ItemsControl ItemsSource="{Binding Bars}" Margin="24,2,0,0">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="vm:TimelineBar">
+                      <Grid ColumnDefinitions="90,*,80" Height="24">
+                        <TextBlock Text="{Binding Label}" Classes="numeric muted" VerticalAlignment="Center" FontSize="12"/>
+                        <c:FractionBar Grid.Column="1" Start="{Binding Start}" Fraction="{Binding Width}" BrushKey="{Binding BrushKey}" Width="460" HorizontalAlignment="Left"/>
+                        <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="numeric muted" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border IsVisible="{Binding HasCertificate}" Margin="24,4,0,0" Padding="12,8" CornerRadius="5" Background="{DynamicResource HeaderFill}"
+                        BorderBrush="{DynamicResource Rule}" BorderThickness="1">
+                  <Grid ColumnDefinitions="90,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                    <TextBlock Text="Certificate" Classes="faint" FontSize="12"/>
+                    <SelectableTextBlock Grid.Column="1" Text="{Binding Certificate.Subject}" FontSize="12"/>
+                    <TextBlock Grid.Row="1" Text="Issuer" Classes="faint" FontSize="12"/>
+                    <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Certificate.Issuer}" FontSize="12"/>
+                    <TextBlock Grid.Row="2" Text="Valid" Classes="faint" FontSize="12"/>
+                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CertificateExpiry}" FontSize="12"/>
+                    <TextBlock Grid.Row="3" Text="Names" Classes="faint" FontSize="12"/>
+                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Names}" FontSize="12" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Row="4" Text="Chain" Classes="faint" FontSize="12"/>
+                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ChainText}" FontSize="12" TextWrapping="Wrap"/>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Grid ColumnDefinitions="*,80">
+          <TextBlock Text="Total" Classes="numeric" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Text="{Binding TimeText}" Classes="numeric" Foreground="{DynamicResource SignalInk}" HorizontalAlignment="Right"/>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
 
     <!-- Tests -->
     <TextBlock Grid.Row="1" Margin="18,16" Classes="muted" TextWrapping="Wrap"
                IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=4}"
-               Text="Scripts and tests run from ANWEBTE 0.2. Your post-response scripts are already saved with the request."/>
+               Text="Scripts and tests run from ANWEBTE 0.4. Your post-response scripts are already saved with the request."/>
+
+    <!-- Diff -->
+    <Grid Grid.Row="1" RowDefinitions="38,*" DataContext="{Binding Diff}" x:DataType="vm:ResponseDiffViewModel"
+          IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=5}">
+      <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="Auto,240,Auto,*,Auto" Margin="14,0" ColumnSpacing="8">
+          <TextBlock Classes="muted" Text="Against" VerticalAlignment="Center"/>
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" IsEnabled="{Binding HasSources}"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Center" Name="DiffSource">
+            <ComboBox.ItemTemplate>
+              <DataTemplate DataType="vm:DiffSource"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Grid.Column="2" Classes="muted" Text="Ignore" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          <TextBox Grid.Column="3" Classes="cell" Text="{Binding IgnorePaths}" VerticalAlignment="Center" Name="DiffIgnore"
+                   Watermark="$.id, $..updatedAt, /root/stamp" ToolTip.Tip="Paths to skip, separated by commas"/>
+          <TextBlock Grid.Column="4" Classes="numeric" Text="{Binding Summary}" VerticalAlignment="Center" Foreground="{DynamicResource SignalInk}"/>
+        </Grid>
+      </Border>
+      <Grid Grid.Row="1" RowDefinitions="30,*" IsVisible="{Binding !IsLineMode}">
+        <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="22,2*,3*,3*" Margin="14,0">
+            <TextBlock Grid.Column="1" Classes="columnHeader" Text="Path"/>
+            <TextBlock Grid.Column="2" Classes="columnHeader" Text="Then"/>
+            <TextBlock Grid.Column="3" Classes="columnHeader" Text="Now"/>
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:DiffRow">
+                <Border MinHeight="28" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="22,2*,3*,3*" Margin="14,3" ColumnSpacing="8">
+                    <TextBlock Text="{Binding Marker}" FontFamily="{StaticResource Mono}" FontWeight="Bold" VerticalAlignment="Center"
+                               Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Path}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <SelectableTextBlock Grid.Column="2" Text="{Binding Left}" FontFamily="{StaticResource Mono}" FontSize="12" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <SelectableTextBlock Grid.Column="3" Text="{Binding Right}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+      <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLineMode}">
+        <ItemsControl ItemsSource="{Binding LineRows}" Margin="14,6">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:DiffLineRow">
+              <Grid ColumnDefinitions="18,*">
+                <TextBlock Text="{Binding Marker}" FontFamily="{StaticResource Mono}" FontSize="12"
+                           Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Text}" FontFamily="{StaticResource Mono}" FontSize="12"
+                           Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Grid>
   </Grid>
 </UserControl>

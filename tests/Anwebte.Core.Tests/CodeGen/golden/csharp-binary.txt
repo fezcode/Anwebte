@@ -1,0 +1,7 @@
+using var client = new HttpClient();
+using var request = new HttpRequestMessage(new HttpMethod("POST"), "https://api.example.com/upload");
+request.Headers.TryAddWithoutValidation("Authorization", "Bearer t0k");
+request.Headers.TryAddWithoutValidation("X-Quote", "it's \"q\" $HOME #{x} \\ end");
+request.Content = new StreamContent(File.OpenRead("data/blob.bin"));
+using var response = await client.SendAsync(request);
+Console.WriteLine(await response.Content.ReadAsStringAsync());

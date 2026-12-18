@@ -1,0 +1,10 @@
+val client = OkHttpClient()
+val body = "user=ada&note=a%20%26%20b%20%3D%20c".toRequestBody("application/x-www-form-urlencoded".toMediaType())
+val request = Request.Builder()
+    .url("https://api.example.com/login")
+    .method("POST", body)
+    .addHeader("Authorization", "Bearer t0k")
+    .addHeader("X-Quote", "it's \"q\" \$HOME #{x} \\ end")
+    .addHeader("Content-Type", "application/x-www-form-urlencoded")
+    .build()
+client.newCall(request).execute().use { response -> println(response.body?.string()) }

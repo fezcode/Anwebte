@@ -1,0 +1,11 @@
+require "uri"
+require "net/http"
+
+url = URI("https://api.example.com/users?q=a%20b&x='1'")
+http = Net::HTTP.new(url.host, url.port)
+http.use_ssl = url.scheme == "https"
+request = Net::HTTPGenericRequest.new("GET", false, true, url)
+request["Authorization"] = "Bearer t0k"
+request["X-Quote"] = "it's \"q\" $HOME \#{x} \\ end"
+response = http.request(request)
+puts response.code, response.read_body

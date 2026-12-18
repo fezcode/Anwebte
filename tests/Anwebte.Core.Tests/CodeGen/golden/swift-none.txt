@@ -1,0 +1,9 @@
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://api.example.com/users?q=a%20b&x='1'")!)
+request.httpMethod = "GET"
+request.addValue("Bearer t0k", forHTTPHeaderField: "Authorization")
+request.addValue("it's \"q\" $HOME #{x} \\ end", forHTTPHeaderField: "X-Quote")
+
+let (data, response) = try await URLSession.shared.data(for: request)
+print((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))

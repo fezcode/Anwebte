@@ -1,0 +1,16 @@
+import https from "node:https";
+
+const request = https.request("https://api.example.com/users", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/json",
+  },
+}, (response) => {
+  let body = "";
+  response.on("data", (chunk) => (body += chunk));
+  response.on("end", () => console.log(response.statusCode, body));
+});
+request.write("{\n  \"name\": \"it's \\\"Ada\\\"\",\n  \"price\": \"$5\"\n}");
+request.end();

@@ -1,0 +1,36 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"mime/multipart"
+	"net/http"
+	"os"
+)
+
+func main() {
+	payload := &bytes.Buffer{}
+	writer := multipart.NewWriter(payload)
+	writer.WriteField("name", "Ada Byron")
+	if f, err := os.Open("data/a b.png"); err == nil {
+		part, _ := writer.CreateFormFile("file", "a b.png")
+		io.Copy(part, f)
+		f.Close()
+	}
+	writer.Close()
+	req, err := http.NewRequest("PUT", "https://api.example.com/avatar", payload)
+	if err != nil {
+		panic(err)
+	}
+	req.Header.Add("Authorization", "Bearer t0k")
+	req.Header.Add("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		panic(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	fmt.Println(res.Status, string(data))
+}

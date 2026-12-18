@@ -1,0 +1,12 @@
+require "uri"
+require "net/http"
+
+url = URI("https://api.example.com/avatar")
+http = Net::HTTP.new(url.host, url.port)
+http.use_ssl = url.scheme == "https"
+request = Net::HTTPGenericRequest.new("PUT", true, true, url)
+request["Authorization"] = "Bearer t0k"
+request["X-Quote"] = "it's \"q\" $HOME \#{x} \\ end"
+request.set_form([["name", "Ada Byron"], ["file", File.open("data/a b.png")]], "multipart/form-data")
+response = http.request(request)
+puts response.code, response.read_body

@@ -1,0 +1,3 @@
+curl 'https://api.example.com/users?q=a%20b&x='\''1'\''' \
+  -H 'Authorization: Bearer t0k' \
+  -H 'X-Quote: it'\''s "q" $HOME #{x} \ end'

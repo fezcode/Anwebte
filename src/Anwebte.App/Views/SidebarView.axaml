@@ -51,6 +51,8 @@
                   <MenuItem Header="New request" Click="MenuNewRequest" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="New folder" Click="MenuNewFolder" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="Settings…" Click="MenuSettings" IsVisible="{Binding IsFolder}"/>
+                  <MenuItem Header="Export as Postman v2.1…" Click="MenuExport" IsVisible="{Binding IsCollection}"/>
+                  <MenuItem Header="Copy as cURL" Click="MenuCopyCurl" IsVisible="{Binding IsRequest}"/>
                   <Separator/>
                   <MenuItem Header="Rename" InputGesture="F2" Click="MenuRename"/>
                   <MenuItem Header="Duplicate" InputGesture="Ctrl+D" Click="MenuDuplicate" IsVisible="{Binding IsRequest}"/>
@@ -70,9 +72,14 @@
 
       <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
         <TextBlock Classes="groupLabel" Text="Environments"/>
-        <Button Grid.Column="1" Classes="icon add" Click="NewEnvironmentClick" ToolTip.Tip="New environment">
+        <StackPanel Grid.Column="1" Orientation="Horizontal">
+        <Button Classes="icon add" Click="CompareEnvironmentsClick" ToolTip.Tip="Compare environments side by side">
+          <TextBlock Classes="icon" Text="&#xE8F4;" FontSize="10"/>
+        </Button>
+        <Button Classes="icon add" Click="NewEnvironmentClick" ToolTip.Tip="New environment">
           <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
         </Button>
+        </StackPanel>
       </Grid>
       <Button Classes="navrow" Click="GlobalsClick" ToolTip.Tip="Variables shared by every environment">
         <Grid ColumnDefinitions="Auto,*">

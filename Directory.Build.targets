@@ -1,0 +1,8 @@
+<Project>
+  <!-- WebView2's package also references its WPF and WinForms controls; only the Core API is used (in a native child window). -->
+  <Target Name="DropWebView2UiAssemblies" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Filename)' == 'Microsoft.Web.WebView2.Wpf' Or '%(Filename)' == 'Microsoft.Web.WebView2.WinForms'" />
+    </ItemGroup>
+  </Target>
+</Project>

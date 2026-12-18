@@ -1,0 +1,12 @@
+OkHttpClient client = new OkHttpClient();
+MediaType mediaType = MediaType.parse("application/x-www-form-urlencoded");
+RequestBody body = RequestBody.create("user=ada&note=a%20%26%20b%20%3D%20c", mediaType);
+Request request = new Request.Builder()
+    .url("https://api.example.com/login")
+    .method("POST", body)
+    .addHeader("Authorization", "Bearer t0k")
+    .addHeader("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+    .addHeader("Content-Type", "application/x-www-form-urlencoded")
+    .build();
+Response response = client.newCall(request).execute();
+System.out.println(response.body().string());

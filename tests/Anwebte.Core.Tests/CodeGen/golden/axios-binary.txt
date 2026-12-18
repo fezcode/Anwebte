@@ -1,0 +1,15 @@
+import axios from "axios";
+import fs from "node:fs";
+
+const response = await axios({
+  method: "post",
+  url: "https://api.example.com/upload",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/octet-stream",
+  },
+  data: fs.readFileSync("data/blob.bin"),
+  transformResponse: (data) => data,
+});
+console.log(response.data);

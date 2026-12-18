@@ -1,0 +1,11 @@
+import requests
+
+url = "https://api.example.com/upload"
+headers = {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/octet-stream",
+}
+
+response = requests.request("POST", url, headers=headers, data=open("data/blob.bin", "rb"))
+print(response.status_code, response.text)

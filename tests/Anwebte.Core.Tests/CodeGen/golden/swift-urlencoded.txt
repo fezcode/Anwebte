@@ -1,0 +1,11 @@
+import Foundation
+
+var request = URLRequest(url: URL(string: "https://api.example.com/login")!)
+request.httpMethod = "POST"
+request.addValue("Bearer t0k", forHTTPHeaderField: "Authorization")
+request.addValue("it's \"q\" $HOME #{x} \\ end", forHTTPHeaderField: "X-Quote")
+request.addValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+request.httpBody = "user=ada&note=a%20%26%20b%20%3D%20c".data(using: .utf8)
+
+let (data, response) = try await URLSession.shared.data(for: request)
+print((response as? HTTPURLResponse)?.statusCode ?? 0, String(decoding: data, as: UTF8.self))

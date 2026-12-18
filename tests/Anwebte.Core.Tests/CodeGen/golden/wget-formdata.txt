@@ -1,0 +1,7 @@
+wget \
+  --method=PUT \
+  --header='Authorization: Bearer t0k' \
+  --header='X-Quote: it'\''s "q" $HOME #{x} \ end' \
+  --output-document=- \
+  'https://api.example.com/avatar'
+# wget cannot build multipart bodies; use the cURL snippet for form-data.

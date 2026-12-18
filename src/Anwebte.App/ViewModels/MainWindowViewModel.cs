@@ -36,6 +36,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ActiveTab = null;
             Editor = new CookieManagerViewModel(Session);
         };
+        SidebarVm.OpenCompareEnvironments += () =>
+        {
+            ActiveTab = null;
+            Editor = new EnvironmentCompareViewModel(Session);
+        };
         SidebarVm.OpenFolder += folder =>
         {
             ActiveTab = null;
@@ -86,9 +91,65 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;
     [ObservableProperty] RequestTabViewModel? _activeTab;
+    /// <summary>A second request shown to the right of the active one.</summary>
+    [ObservableProperty] RequestTabViewModel? _splitTab;
     [ObservableProperty] string? _errorText;
+    [ObservableProperty] string? _infoText;
 
-    public void DismissError() => ErrorText = null;
+    public void DismissError()
+    {
+        ErrorText = null;
+        InfoText = null;
+    }
+
+    public void ExportCollection(TreeNodeViewModel node, string path, bool includeSecrets)
+    {
+        if (node.Item is not CollectionItem c) return;
+        if (Session.Try(() => File.WriteAllText(path, Core.Interop.PostmanExporter.ExportCollection(c, Session.Store, includeSecrets)), "Could not export"))
+            InfoText = $"Exported \"{c.Name}\" as a Postman v2.1 collection{(includeSecrets ? " with its secrets" : "; secrets were left out")}.";
+    }
+
+    public void ExportEnvironment(EnvironmentDef env, string path, bool includeSecrets)
+    {
+        if (Session.Try(() => File.WriteAllText(path, Core.Interop.PostmanExporter.ExportEnvironment(env, Session.Store, includeSecrets)), "Could not export"))
+            InfoText = $"Exported \"{env.Name}\" as a Postman environment.";
+    }
+
+    /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened. File reading and writing run off the UI thread.</summary>
+    public async Task ImportFilesAsync(IEnumerable<string> paths)
+    {
+        var list = paths.ToList();
+        var store = Session.Store;
+        var (report, errors) = await Task.Run(() =>
+        {
+            var report = new Core.Interop.ImportReport();
+            var errors = new List<string>();
+            foreach (var path in list)
+            {
+                try
+                {
+                    var r = Core.Interop.Importers.Import(File.ReadAllText(path), store);
+                    report.Collections += r.Collections;
+                    report.Folders += r.Folders;
+                    report.Requests += r.Requests;
+                    report.Examples += r.Examples;
+                    report.Environments += r.Environments;
+                    report.SecretsMoved += r.SecretsMoved;
+                    report.Warnings.AddRange(r.Warnings);
+                }
+                catch (Exception e) when (e is Core.Interop.ImportException or IOException or UnauthorizedAccessException)
+                {
+                    errors.Add($"{Path.GetFileName(path)}: {e.Message}");
+                }
+            }
+            return (report, errors);
+        });
+        if (errors.Count > 0) ErrorText = string.Join(" ", errors);
+        SidebarVm.Rebuild();
+        OnPropertyChanged(nameof(EnvironmentChoices));
+        if (report.Collections + report.Environments + report.Requests > 0 || report.Warnings.Count > 0)
+            InfoText = report.Summary() + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Distinct()) : "");
+    }
 
     /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>
     public IReadOnlyList<string> UnsavedItems()
@@ -119,6 +180,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnActiveTabChanged(RequestTabViewModel? value)
     {
+        // A tab is never shown twice: picking the split tab brings it back to the main pane.
+        if (value is not null && value == SplitTab) SplitTab = null;
         if (value is not null || Editor is RequestTabViewModel) Editor = value;
         if (value is not null && SidebarVm.Find(value.RelativePath) is { } node) SidebarVm.Selected = node;
         PersistTabs();
@@ -186,10 +249,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return tab;
     }
 
+    public bool CanSplit => Tabs.Count > 1;
+
+    /// <summary>Shows <paramref name="tab"/> beside the active request; if it was the active one, its neighbor takes the main pane.</summary>
+    public void SplitRight(RequestTabViewModel tab)
+    {
+        if (!Tabs.Contains(tab) || Tabs.Count < 2) return;
+        if (ActiveTab == tab || ActiveTab is null)
+        {
+            var index = Tabs.IndexOf(tab);
+            ActiveTab = Tabs[index > 0 ? index - 1 : 1];
+        }
+        SplitTab = tab;
+    }
+
+    public void CloseSplit() => SplitTab = null;
+
     public void Close(RequestTabViewModel tab)
     {
         var index = Tabs.IndexOf(tab);
         if (index < 0) return;
+        if (SplitTab == tab) SplitTab = null;
         Session.Untrack(tab);
         Tabs.RemoveAt(index);
         tab.Dispose();

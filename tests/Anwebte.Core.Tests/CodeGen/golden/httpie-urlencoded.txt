@@ -1,0 +1,1 @@
+http --form POST 'https://api.example.com/login' 'Authorization:Bearer t0k' 'X-Quote:it'\''s "q" $HOME #{x} \ end' 'user=ada' 'note=a & b = c'

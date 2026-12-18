@@ -1,0 +1,14 @@
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let client = reqwest::blocking::Client::new();
+    let form = reqwest::blocking::multipart::Form::new()
+        .text("name", "Ada Byron")
+        .file("file", "data/a b.png")?
+        ;
+    let response = client.request(reqwest::Method::from_bytes(b"PUT")?, "https://api.example.com/avatar")
+        .header("Authorization", "Bearer t0k")
+        .header("X-Quote", "it's \"q\" $HOME #{x} \\ end")
+        .multipart(form)
+        .send()?;
+    println!("{} {}", response.status(), response.text()?);
+    Ok(())
+}

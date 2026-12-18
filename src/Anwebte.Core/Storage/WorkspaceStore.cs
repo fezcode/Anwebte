@@ -105,7 +105,7 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
             Guard(ws, file, () => order = FolderFileCodec.Read(folder, File.ReadAllText(file), Sidecar(dir)));
 
         var children = new List<WorkspaceItem>();
-        foreach (var sub in Directory.EnumerateDirectories(dir))
+        foreach (var sub in Directory.EnumerateDirectories(dir).Where(d => !d.EndsWith(ExampleFiles.FolderSuffix, StringComparison.OrdinalIgnoreCase)))
         {
             var f = new FolderItem { Slug = Path.GetFileName(sub), Name = Path.GetFileName(sub), Parent = folder };
             LoadFolder(ws, f, sub, FolderFileCodec.FolderFile);
@@ -306,6 +306,35 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
         NoteOwn(path);
     }
 
+    // ---------------- examples ----------------
+
+    public string ExamplesDirOf(RequestItem r) => Path.Combine(DirOf(r.Parent!), r.Slug + ExampleFiles.FolderSuffix);
+
+    public IReadOnlyList<ExampleSpec> Examples(RequestItem r)
+    {
+        var dir = ExamplesDirOf(r);
+        if (!Directory.Exists(dir)) return [];
+        var list = new List<ExampleSpec>();
+        foreach (var file in Directory.EnumerateFiles(dir, "*.piml").Order(StringComparer.OrdinalIgnoreCase))
+        {
+            try { list.Add(ExampleFiles.Read(Path.GetFileNameWithoutExtension(file), File.ReadAllText(file))); }
+            catch (Exception e) when (e is PimlException or IOException) { }
+        }
+        return list;
+    }
+
+    public ExampleSpec SaveExample(RequestItem r, ExampleSpec example)
+    {
+        var dir = ExamplesDirOf(r);
+        Directory.CreateDirectory(dir);
+        if (example.Slug.Length == 0)
+            example.Slug = Slug.Unique(Slug.From(example.Name), s => File.Exists(Path.Combine(dir, s + ".piml")));
+        Write(Path.Combine(dir, example.Slug + ".piml"), ExampleFiles.Write(example));
+        return example;
+    }
+
+    public void DeleteExample(RequestItem r, ExampleSpec example) => DeleteFile(Path.Combine(ExamplesDirOf(r), example.Slug + ".piml"));
+
     // ---------------- rename / move / duplicate / delete ----------------
 
     public void Rename(WorkspaceItem item, string newName)
@@ -365,6 +394,7 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
             case RequestItem r:
                 DeleteFile(FileOf(r));
                 WriteSidecars(DirOf(r.Parent!), r.Slug, new Dictionary<string, string>());
+                if (Directory.Exists(ExamplesDirOf(r))) Directory.Delete(ExamplesDirOf(r), recursive: true);
                 break;
             case FolderItem f:
                 if (Directory.Exists(DirOf(f))) Directory.Delete(DirOf(f), recursive: true);
@@ -398,6 +428,8 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
                     var from = Path.Combine(oldDir, r.Slug + suffix);
                     if (File.Exists(from)) MoveFile(from, Path.Combine(newDir, newSlug + suffix));
                 }
+                var examples = Path.Combine(oldDir, r.Slug + ExampleFiles.FolderSuffix);
+                if (Directory.Exists(examples)) Directory.Move(examples, Path.Combine(newDir, newSlug + ExampleFiles.FolderSuffix));
                 break;
             }
             case FolderItem f:

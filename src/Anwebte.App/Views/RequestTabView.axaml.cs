@@ -21,6 +21,11 @@ public partial class RequestTabView : UserControl
     void CancelClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
 
+    async void CopyCodeClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is { } vm && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard) await clipboard.SetTextAsync(vm.CodeText);
+    }
+
     public void FocusUrl() => UrlEditor.Focus();
 
     protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
@@ -71,5 +76,31 @@ public partial class RequestTabView : UserControl
             Splitter.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
             Splitter.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         }
+    }
+
+    async void SaveExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not RequestTabViewModel tab || TopLevel.GetTopLevel(this) is not Window owner) return;
+        ExamplesButton.Flyout?.Hide();
+        var status = tab.Response?.StatusText ?? "";
+        var name = await Dialogs.PromptAsync(owner, "Save example", "Name", status.Length > 0 ? status : "Example", "Save");
+        if (name is not null) await tab.SaveAsExampleAsync(name);
+    }
+
+    void ShowExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is RequestTabViewModel tab && (sender as Control)?.DataContext is Anwebte.Core.Model.ExampleSpec ex)
+        {
+            ExamplesButton.Flyout?.Hide();
+            tab.ShowExample(ex);
+        }
+    }
+
+    async void DeleteExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not RequestTabViewModel tab || (sender as Control)?.DataContext is not Anwebte.Core.Model.ExampleSpec ex
+            || TopLevel.GetTopLevel(this) is not Window owner) return;
+        ExamplesButton.Flyout?.Hide();
+        if (await Dialogs.ConfirmAsync(owner, "Delete example", $"Delete the example \"{ex.Name}\"?", "Delete")) await tab.DeleteExampleAsync(ex);
     }
 }

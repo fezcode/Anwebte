@@ -140,5 +140,5 @@ public class CodeEditor : UserControl
         _editor.TextArea.TextView.Redraw();
     }
 
-    public new void Focus() => _editor.TextArea.Focus();
+    public void Focus() => _editor.TextArea.Focus();
 }

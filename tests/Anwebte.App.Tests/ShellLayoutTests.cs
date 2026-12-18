@@ -252,7 +252,7 @@ public class ResponseRenderTests : IDisposable
         Avalonia.Threading.Dispatcher.UIThread.RunJobs();
         var frame = w.CaptureRenderedFrame()!;
         frame.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "response-olive-dark.png"));
-        var editor = w.GetVisualDescendants().OfType<CodeEditor>().Single(e => e.IsReadOnly && e.IsVisible);
+        var editor = w.GetVisualDescendants().OfType<CodeEditor>().Single(e => e.IsReadOnly && e.IsEffectivelyVisible);
         Assert.StartsWith("{\n  \"id\": 42,", editor.Text);
         w.Close();
     }

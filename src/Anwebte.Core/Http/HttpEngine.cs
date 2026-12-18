@@ -75,13 +75,31 @@ public sealed class HttpEngine : IDisposable
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var start = Stopwatch.GetTimestamp();
         IReadOnlySet<string> authQueryKeys = new HashSet<string>();
+        var hopList = new List<Hop>();
+        var current = msg;
+        var hopStart = start;
 
-        ResponseResult Fail(ErrorKind kind, string message) => new()
+        Hop MakeHop(HttpRequestMessage req, HttpResponseMessage? resp, long headersAt, TimeSpan download)
         {
-            ErrorKind = kind, ErrorMessage = message, ResolvedUrl = prepared.ResolvedUrl, Method = msg.Method.Method,
-            RequestHeaders = requestHeaders,
-            Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, default, default, Stopwatch.GetElapsedTime(start)),
-        };
+            var toHeaders = Stopwatch.GetElapsedTime(hopStart, headersAt);
+            var wait = toHeaders - recorder.Dns - recorder.Connect - recorder.Tls;
+            var headers = resp is null ? [] : resp.Headers.Concat(resp.Content.Headers)
+                .SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
+            return new Hop(req.Method.Method, Redact(req.RequestUri!, authQueryKeys), resp is null ? null : (int)resp.StatusCode, resp?.ReasonPhrase ?? "",
+                headers, new Timings(recorder.Dns, recorder.Connect, recorder.Tls, wait < TimeSpan.Zero ? TimeSpan.Zero : wait, download, toHeaders + download),
+                recorder.Certificate);
+        }
+
+        ResponseResult Fail(ErrorKind kind, string message)
+        {
+            hopList.Add(MakeHop(current, null, Stopwatch.GetTimestamp(), default));
+            return new()
+            {
+                ErrorKind = kind, ErrorMessage = message, ResolvedUrl = prepared.ResolvedUrl, Method = msg.Method.Method,
+                RequestHeaders = requestHeaders, Hops = hopList,
+                Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, default, default, Stopwatch.GetElapsedTime(start)),
+            };
+        }
 
         try
         {
@@ -95,9 +113,7 @@ public sealed class HttpEngine : IDisposable
             if (msg.Content is not null && (settings.FollowRedirects || prepared.AuthApplier is Auth.IAuthHandshake))
                 await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
             var credential = prepared.AuthApplier is Auth.ICredentialAuth ca ? ca.Credentials(prepared.AuthFields) : ((System.Net.ICredentials, string)?)null;
-            var current = msg;
             var hops = 0;
-            var hopStart = start;
             HttpResponseMessage response;
             while (true)
             {
@@ -114,6 +130,7 @@ public sealed class HttpEngine : IDisposable
                     return Fail(ErrorKind.Protocol, $"Stopped after {MaxRedirects} redirects; the server may be redirecting in a loop.");
                 }
                 var next = Redirected(current, response.StatusCode, new Uri(current.RequestUri!, location), prepared.SensitiveHeaders, settings, userCookie);
+                hopList.Add(MakeHop(current, response, Stopwatch.GetTimestamp(), default));
                 response.Dispose();
                 recorder = new TimingRecorder();
                 next.Options.Set(TimingRecorder.Key, recorder);
@@ -130,6 +147,7 @@ public sealed class HttpEngine : IDisposable
                 foreach (var h in current.Headers)
                     if (!retry.Headers.Contains(h.Key) && !h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
                         retry.Headers.TryAddWithoutValidation(h.Key, h.Value);
+                hopList.Add(MakeHop(current, response, Stopwatch.GetTimestamp(), default));
                 response.Dispose();
                 recorder = new TimingRecorder();
                 retry.Options.Set(TimingRecorder.Key, recorder);
@@ -144,6 +162,7 @@ public sealed class HttpEngine : IDisposable
             var end = Stopwatch.GetTimestamp();
             var toHeaders = Stopwatch.GetElapsedTime(hopStart, headersAt);
             var wait = toHeaders - recorder.Dns - recorder.Connect - recorder.Tls;
+            hopList.Add(MakeHop(current, response, headersAt, Stopwatch.GetElapsedTime(headersAt, end)));
             return new ResponseResult
             {
                 Status = (int)response.StatusCode,
@@ -154,6 +173,7 @@ public sealed class HttpEngine : IDisposable
                 Body = body,
                 ResolvedUrl = Redact(current.RequestUri!, authQueryKeys),
                 Redirects = hops,
+                Hops = hopList,
                 Method = msg.Method.Method,
                 RequestHeaders = requestHeaders,
                 Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, wait < TimeSpan.Zero ? TimeSpan.Zero : wait,
@@ -185,6 +205,21 @@ public sealed class HttpEngine : IDisposable
         {
             return Fail(ErrorKind.Protocol, e.Message);
         }
+    }
+
+    static CertificateInfo Describe(System.Security.Cryptography.X509Certificates.X509Certificate certificate,
+        System.Security.Cryptography.X509Certificates.X509Chain? chain, SslPolicyErrors errors)
+    {
+        using var c = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
+        var sans = new List<string>();
+        foreach (var ext in c.Extensions.OfType<System.Security.Cryptography.X509Certificates.X509SubjectAlternativeNameExtension>())
+        {
+            sans.AddRange(ext.EnumerateDnsNames());
+            sans.AddRange(ext.EnumerateIPAddresses().Select(ip => ip.ToString()));
+        }
+        var path = chain?.ChainElements.Select(e => e.Certificate.Subject).ToList() ?? [c.Subject];
+        return new CertificateInfo(c.Subject, c.Issuer, new DateTimeOffset(c.NotBefore.ToUniversalTime()), new DateTimeOffset(c.NotAfter.ToUniversalTime()),
+            sans, c.Thumbprint, path, errors == SslPolicyErrors.None ? "None" : errors.ToString());
     }
 
     static bool SameOrigin(Uri a, Uri b) =>
@@ -295,11 +330,12 @@ public sealed class HttpEngine : IDisposable
             };
             handler.SslOptions = new SslClientAuthenticationOptions();
             if (cert is not null) handler.SslOptions.ClientCertificates = [cert.Load()];
-            if (!s.VerifyTls) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+            RemoteCertificateValidationCallback decide = (_, _, _, errors) => errors == SslPolicyErrors.None;
+            if (!s.VerifyTls) decide = (_, _, _, _) => true;
             else if (!string.IsNullOrEmpty(_network.CaBundlePath))
             {
                 var bundle = _caBundle ??= _network.LoadCaBundle();
-                handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, serverChain, errors) =>
+                decide = (_, certificate, serverChain, errors) =>
                 {
                     if (errors == SslPolicyErrors.None) return true;
                     if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0 || certificate is null) return false;
@@ -313,6 +349,13 @@ public sealed class HttpEngine : IDisposable
                     return chain.Build(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
                 };
             }
+            var policy = decide;
+            // Every handshake records the server's certificate for the waterfall, whatever the decision.
+            handler.SslOptions.RemoteCertificateValidationCallback = (sender, certificate, serverChain, errors) =>
+            {
+                if (TimingRecorder.Current.Value is { } rec && certificate is not null) rec.Certificate = Describe(certificate, serverChain, errors);
+                return policy(sender, certificate, serverChain, errors);
+            };
             global::Anwebte.Core.Network.ProxyConfig.Apply(handler, _network.Proxy, s.UseProxy);
             inv = new HttpMessageInvoker(handler, disposeHandler: true);
             _invokers[key] = inv;

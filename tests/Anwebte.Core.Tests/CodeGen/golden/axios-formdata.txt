@@ -1,0 +1,18 @@
+import axios from "axios";
+import fs from "node:fs";
+
+const form = new FormData();
+form.append("name", "Ada Byron");
+form.append("file", await fs.openAsBlob("data/a b.png"), "a b.png");
+
+const response = await axios({
+  method: "put",
+  url: "https://api.example.com/avatar",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+  },
+  data: form,
+  transformResponse: (data) => data,
+});
+console.log(response.data);

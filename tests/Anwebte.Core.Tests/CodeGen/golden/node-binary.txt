@@ -1,0 +1,17 @@
+import https from "node:https";
+import fs from "node:fs";
+
+const request = https.request("https://api.example.com/upload", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/octet-stream",
+  },
+}, (response) => {
+  let body = "";
+  response.on("data", (chunk) => (body += chunk));
+  response.on("end", () => console.log(response.statusCode, body));
+});
+request.write(fs.readFileSync("data/blob.bin"));
+request.end();

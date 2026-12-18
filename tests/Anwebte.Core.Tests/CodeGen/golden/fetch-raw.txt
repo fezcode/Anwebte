@@ -1,0 +1,10 @@
+const response = await fetch("https://api.example.com/users", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer t0k",
+    "X-Quote": "it's \"q\" $HOME #{x} \\ end",
+    "Content-Type": "application/json",
+  },
+  body: "{\n  \"name\": \"it's \\\"Ada\\\"\",\n  \"price\": \"$5\"\n}",
+});
+console.log(await response.text());

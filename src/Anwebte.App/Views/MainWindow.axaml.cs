@@ -39,6 +39,20 @@ public partial class MainWindow : Window
             await Dialogs.ConfirmAsync(this, "Not a workspace", $"{path} has no anwebte.piml. Use New workspace to make one there.", "OK", destructive: false);
     }
 
+    async void ImportClick(object? sender, RoutedEventArgs e) => await ImportAsync();
+
+    async Task ImportAsync()
+    {
+        if (Vm is null) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import a Postman collection, environment, globals or data dump",
+            AllowMultiple = true,
+            FileTypeFilter = [new FilePickerFileType("Postman exports") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
+        });
+        await Vm.ImportFilesAsync(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
+    }
+
     async void NewWorkspaceClick(object? sender, RoutedEventArgs e) =>
         await NewWorkspaceFlow.RunAsync(this, (folder, name) => WorkspaceManager?.CreateWorkspace(folder, name) is not null);
 
@@ -53,6 +67,7 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.N) { e.Handled = true; Vm.SidebarVm.NewRequest(); }
         else if (ctrl && e.Key == Key.K) { e.Handled = true; SearchBox.Focus(); }
         else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; OpenSettings(); }
+        else if (ctrl && e.Key == Key.O) { e.Handled = true; await ImportAsync(); }
         else if (e.Key == Key.Escape && SettingsLayer.IsVisible) { e.Handled = true; SettingsLayer.IsVisible = false; }
     }
 

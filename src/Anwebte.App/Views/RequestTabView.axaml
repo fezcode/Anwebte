@@ -1,8 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:m="using:Anwebte.Core.Model"
              xmlns:c="using:Anwebte.App.Controls"
              xmlns:views="using:Anwebte.App.Views"
+             xmlns:cg="using:Anwebte.Core.CodeGen"
              x:Class="Anwebte.App.Views.RequestTabView"
              x:DataType="vm:RequestTabViewModel"
              Name="Root">
@@ -14,9 +16,9 @@
       <Setter Property="Padding" Value="14,6,10,6"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,52,*" Name="Layout">
+  <Grid RowDefinitions="Auto,52,*" ColumnDefinitions="*,Auto" Name="Layout">
     <!-- Notices -->
-    <StackPanel>
+    <StackPanel Grid.ColumnSpan="2">
       <Border Classes="notice" IsVisible="{Binding HasConflict}">
         <Grid ColumnDefinitions="Auto,*,Auto">
           <TextBlock Classes="icon" Text="&#xE7BA;" Foreground="{DynamicResource SignalInk}" FontSize="14" Margin="0,0,10,0"/>
@@ -42,7 +44,7 @@
     </StackPanel>
 
     <!-- Request line -->
-    <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,10,14,8">
+    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="14,10,14,8">
       <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="5,0,0,5">
         <ComboBox Name="MethodBox" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
@@ -66,6 +68,43 @@
       </Panel>
       <Button Grid.Column="3" Classes="text" Height="34" Content="Save" Margin="6,0,0,0" Click="SaveClick" ToolTip.Tip="Save (Ctrl+S)"
               IsEnabled="{Binding IsDirty}"/>
+      <ToggleButton Grid.Column="4" Classes="icon" Width="34" Height="34" Margin="6,0,0,0" IsChecked="{Binding ShowCode}" ToolTip.Tip="Code for this request">
+        <TextBlock Classes="icon" Text="&#xE943;" FontSize="15"/>
+      </ToggleButton>
+      <Button Grid.Column="5" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Name="ExamplesButton" ToolTip.Tip="Saved examples">
+        <Panel>
+          <TextBlock Classes="icon" Text="&#xE7C3;" FontSize="15"/>
+          <Border IsVisible="{Binding HasExamples}" Width="6" Height="6" CornerRadius="3" Background="{DynamicResource SignalFill}"
+                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"/>
+        </Panel>
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedRight">
+            <StackPanel Width="300" Spacing="4" Margin="4">
+              <TextBlock Classes="groupLabel" Text="Examples"/>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasExamples}"
+                         Text="No examples yet. Send the request, then keep the response here as an example."/>
+              <ItemsControl ItemsSource="{Binding Examples}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="m:ExampleSpec">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                      <TextBlock Classes="numeric" FontSize="12" Text="{Binding Status}" VerticalAlignment="Center" Margin="2,0,10,0"
+                                 Foreground="{DynamicResource SignalInk}"/>
+                      <Button Grid.Column="1" Classes="text" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                              Click="ShowExampleClick" ToolTip.Tip="Show in the response pane"/>
+                      <Button Grid.Column="2" Classes="icon" Width="22" Height="22" Click="DeleteExampleClick" ToolTip.Tip="Delete example">
+                        <TextBlock Classes="icon" Text="&#xE74D;" FontSize="10"/>
+                      </Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Separator/>
+              <Button Classes="text" Content="Save response as example…" IsEnabled="{Binding CanSaveExample}" Click="SaveExampleClick"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
     </Grid>
 
     <Grid Grid.Row="2" Name="Split" RowDefinitions="*,5,*">
@@ -160,5 +199,23 @@
       <TextBlock Text="Ctrl+Enter sends · Ctrl+S saves" FontSize="12" Classes="faint" HorizontalAlignment="Center"/>
     </StackPanel>
     </Grid>
+
+    <!-- Code panel -->
+    <Border Grid.Row="2" Grid.Column="1" Width="440" IsVisible="{Binding ShowCode}" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0"
+            Background="{DynamicResource HeaderFill}">
+      <Grid RowDefinitions="44,*">
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="12,0,8,0">
+          <ComboBox ItemsSource="{Binding CodeGenerators}" SelectedItem="{Binding CodeGenerator}" Width="200" VerticalAlignment="Center">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="cg:ICodeGenerator"><TextBlock Text="{Binding Label}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <CheckBox Grid.Column="1" Content="Resolve variables" IsChecked="{Binding CodeResolveVariables}" FontSize="12" Margin="10,0"/>
+          <Button Grid.Column="2" Classes="icon" Click="CopyCodeClick" ToolTip.Tip="Copy"><TextBlock Classes="icon" Text="&#xE8C8;"/></Button>
+        </Grid>
+        <c:CodeEditor Grid.Row="1" IsReadOnly="True" Text="{Binding CodeText}" Language="{Binding CodeGenerator.Language}" WordWrap="True"
+                      Background="{DynamicResource FieldFill}"/>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

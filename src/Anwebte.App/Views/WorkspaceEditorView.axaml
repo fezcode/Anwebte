@@ -56,7 +56,15 @@
           </ListBox.ItemsPanel>
           <ListBox.ItemTemplate>
             <DataTemplate DataType="vm:RequestTabViewModel">
-              <Grid ColumnDefinitions="Auto,*,Auto" MinWidth="140" MaxWidth="220" Margin="14,0,4,0" PointerReleased="TabPointerReleased">
+              <Grid ColumnDefinitions="Auto,*,Auto" MinWidth="140" MaxWidth="220" Margin="14,0,4,0" PointerReleased="TabPointerReleased" Background="Transparent">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="Split right" Click="SplitRightClick"/>
+                    <MenuItem Header="Close split" Click="CloseSplitClick"/>
+                    <Separator/>
+                    <MenuItem Header="Close" Click="CloseTabClick"/>
+                  </ContextMenu>
+                </Grid.ContextMenu>
                 <TextBlock Text="{Binding Method}" FontFamily="{StaticResource Numeric}" FontSize="10" FontWeight="SemiBold" Margin="0,2,8,0"
                            VerticalAlignment="Center" Foreground="{Binding Method, Converter={x:Static c:MethodBrushConverter.Instance}}"/>
                 <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -74,6 +82,14 @@
       </ScrollViewer>
     </Border>
 
+    <Border Grid.Row="1" IsVisible="{Binding InfoText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
+            BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6" VerticalAlignment="Top">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Classes="icon" Text="&#xE930;" FontSize="14" Foreground="{DynamicResource StatusOk}" Margin="0,0,10,0"/>
+        <TextBlock Grid.Column="1" Text="{Binding InfoText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+      </Grid>
+    </Border>
     <Border Grid.Row="1" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
             BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6">
       <Grid ColumnDefinitions="Auto,*,Auto">
@@ -83,15 +99,35 @@
       </Grid>
     </Border>
 
-    <ContentControl Grid.Row="2" Content="{Binding Editor}" Name="EditorContent">
+    <Grid Grid.Row="2" Name="EditorArea" ColumnDefinitions="*,0,0">
+    <ContentControl Content="{Binding Editor}" Name="EditorContent">
       <ContentControl.DataTemplates>
         <DataTemplate DataType="vm:RequestTabViewModel"><views:RequestTabView/></DataTemplate>
         <DataTemplate DataType="vm:EnvironmentEditorViewModel"><views:EnvironmentEditorView/></DataTemplate>
         <DataTemplate DataType="vm:FolderEditorViewModel"><views:FolderEditorView/></DataTemplate>
         <DataTemplate DataType="vm:HistoryDayPageViewModel"><views:HistoryDayView/></DataTemplate>
         <DataTemplate DataType="vm:CookieManagerViewModel"><views:CookieManagerView/></DataTemplate>
+        <DataTemplate DataType="vm:EnvironmentCompareViewModel"><views:EnvironmentCompareView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
+    <GridSplitter Grid.Column="1" Name="SplitSplitter" Classes="rule" ResizeDirection="Columns" Background="{DynamicResource Rule}" Width="1"
+                  IsVisible="{Binding SplitTab, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    <Grid Grid.Column="2" RowDefinitions="26,*" IsVisible="{Binding SplitTab, Converter={x:Static ObjectConverters.IsNotNull}}">
+      <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+        <Grid ColumnDefinitions="*,Auto" Margin="12,0,4,0">
+          <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SplitTab.Title, FallbackValue=''}"/>
+          <Button Grid.Column="1" Classes="icon" Width="22" Height="22" Click="CloseSplitClick" ToolTip.Tip="Close the split">
+            <TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/>
+          </Button>
+        </Grid>
+      </Border>
+      <ContentControl Grid.Row="1" Content="{Binding SplitTab}" Name="SplitContent">
+        <ContentControl.DataTemplates>
+          <DataTemplate DataType="vm:RequestTabViewModel"><views:RequestTabView/></DataTemplate>
+        </ContentControl.DataTemplates>
+      </ContentControl>
+    </Grid>
+    </Grid>
 
     <StackPanel Grid.Row="2" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
                 HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,40">

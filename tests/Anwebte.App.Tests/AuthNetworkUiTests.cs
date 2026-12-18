@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Headless;
 using Anwebte.App.Theming;
 using Anwebte.App.ViewModels;
@@ -256,5 +258,491 @@ public class ReviewFix02AppTests : IDisposable
         }));
         Assert.DoesNotContain("secret-token-value", history);
         Assert.DoesNotContain("secret-token-value", decoded);
+    }
+}
+
+public class ImportUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task ImportFile_ShowsReportAndRebuildsSidebar()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var vm = new MainWindowViewModel(session, new ThemeManager());
+        var file = _dir.File("c.postman_collection.json");
+        File.WriteAllText(file, """{"info":{"name":"Imported","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"Ping","request":{"method":"GET","url":"https://x.test/ping"}}]}""");
+        var import = vm.ImportFilesAsync([file]);
+        Assert.False(import.IsCompleted, "the import should run off the calling thread");
+        await import;
+        Assert.Equal("Imported 1 collection, 1 request.", vm.InfoText);
+        Assert.Equal("Imported", Assert.Single(vm.SidebarVm.Collections).Name);
+        File.WriteAllText(file, "{}");
+        await vm.ImportFilesAsync([file]);
+        Assert.Contains("not a Postman", vm.ErrorText);
+    }
+}
+
+public class ExportUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void ExportCollection_And_CopyAsCurl()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var c = session.Store.CreateCollection("C");
+        var spec = new RequestSpec { Method = "POST", Url = "{{base}}/x" };
+        spec.Auth.Type = "bearer";
+        spec.Auth.Fields["token"] = "t0k";
+        var r = session.Store.CreateRequest(c, "R", spec);
+        var env = session.Store.CreateEnvironment("E");
+        env.Variables.Add(new VariableDef("base", "https://api.test"));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var vm = new MainWindowViewModel(session, new ThemeManager());
+        vm.SidebarVm.Rebuild();
+        var file = _dir.File("out.json");
+        vm.ExportCollection(vm.SidebarVm.Collections[0], file, includeSecrets: false);
+        Assert.Equal(Core.Interop.ImportKind.PostmanCollection, Core.Interop.PostmanImporter.Detect(File.ReadAllText(file)));
+        Assert.DoesNotContain("t0k", File.ReadAllText(file));
+        var tab = vm.Open(r);
+        var curl = tab.CopyAsCurl(Core.CodeGen.CurlShell.Bash);
+        Assert.StartsWith("curl 'https://api.test/x'", curl);
+        Assert.Contains("Authorization: Bearer t0k", curl);
+    }
+}
+
+public class CodePanelTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void CodePanel_FollowsLanguageAndVariableToggle()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var env = session.Store.CreateEnvironment("E");
+        env.Variables.Add(new VariableDef("base", "https://api.test"));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "{{base}}/x" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.ShowCode = true;
+        tab.CodeGenerator = Core.CodeGen.CodeGenerators.Get("python")!;
+        Assert.Contains("url = \"https://api.test/x\"", tab.CodeText);
+        tab.CodeResolveVariables = false;
+        Assert.Contains("url = \"{{base}}/x\"", tab.CodeText);
+        tab.Url = "{{base}}/y";
+        Assert.Contains("{{base}}/y", tab.CodeText);
+    }
+}
+
+public class DiffAndCompareTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task ResponseDiff_AgainstPreviousResponseAndExample()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = server.Url + "/echo?v=1" });
+        session.Store.SaveExample(r, new ExampleSpec { Name = "Golden", Status = 200, Body = "{\"method\":\"POST\"}", Language = "json" });
+        var tab = new RequestTabViewModel(session, r);
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.DoesNotContain(tab.Response!.Diff!.Sources, s => s.Label == "Previous response");
+        tab.Url = server.Url + "/echo?v=2";
+        await tab.SendCommand.ExecuteAsync(null);
+        var diff = tab.Response!.Diff!;
+        diff.SelectedSource = diff.Sources.First(s => s.Label == "Previous response");
+        await diff.Settled;
+        Assert.Contains(diff.Entries, e => e.Path == "$.query" && e.Kind == Core.Query.DiffKind.Changed);
+        diff.IgnorePaths = "$.query";
+        await diff.Settled;
+        Assert.Equal("No differences", diff.Summary);
+        diff.SelectedSource = diff.Sources.First(s => s.Label == "Example: Golden");
+        await diff.Settled;
+        Assert.Contains(diff.Entries, e => e.Path == "$.method");
+    }
+
+    [Fact]
+    public async Task ResponseDiff_Typing_DoesNotBlock()
+    {
+        static string Big(int seed) => "[" + string.Join(",", Enumerable.Range(0, 60_000).Select(i =>
+            $"{{\"id\":{i},\"name\":\"user {i}\",\"updatedAt\":\"2026-12-{(i + seed) % 28 + 1:00}\",\"tags\":[\"a\",\"b\"]}}")) + "]";
+        var diff = new ResponseDiffViewModel(Big(1), "json", [new DiffSource("Previous response", Big(2), "json")]);
+        Assert.NotEqual("No differences", diff.Summary);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var partial in new[] { "$", "$..", "$..up", "$..updatedAt" }) diff.IgnorePaths = partial;
+        Assert.True(sw.ElapsedMilliseconds < 100, $"typing took {sw.ElapsedMilliseconds} ms on the calling thread");
+        await diff.Settled;
+        Assert.Equal("No differences", diff.Summary);
+    }
+
+    [Fact]
+    public void EnvironmentCompare_MissingAndDifferentKeys()
+    {
+        var root = _dir.File("ws2");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home2")), new FakeProtector(), a => a());
+        var a = session.Store.CreateEnvironment("Dev");
+        a.Variables.AddRange([new VariableDef("base", "http://dev"), new VariableDef("same", "1"), new VariableDef("only_dev", "x"), new VariableDef("tok", "s1", Secret: true)]);
+        session.Store.SaveEnvironment(a);
+        var b = session.Store.CreateEnvironment("Prod");
+        b.Variables.AddRange([new VariableDef("base", "http://prod"), new VariableDef("same", "1"), new VariableDef("tok", "s2", Secret: true)]);
+        session.Store.SaveEnvironment(b);
+        session.Vault.Set(Core.State.SecretKeys.Env(a.Slug, "tok"), "s1");
+        session.Vault.Set(Core.State.SecretKeys.Env(b.Slug, "tok"), "s2");
+        var vm = new EnvironmentCompareViewModel(session);
+        Assert.Equal(["Dev", "Prod"], vm.Columns);
+        var rows = vm.Rows.ToDictionary(r => r.Key);
+        Assert.Equal(CompareStatus.Different, rows["base"].Status);
+        Assert.Equal(CompareStatus.Same, rows["same"].Status);
+        Assert.Equal(CompareStatus.Missing, rows["only_dev"].Status);
+        Assert.Equal(["x", "—"], rows["only_dev"].Values);
+        Assert.Equal(["••••", "••••"], rows["tok"].Values);
+        Assert.Equal(CompareStatus.Different, rows["tok"].Status);
+        vm.OnlyDifferences = true;
+        Assert.DoesNotContain(vm.Rows, r => r.Key == "same");
+    }
+}
+
+public class DiffAndCompareRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public async Task DiffTabAndEnvironmentCompare_Render()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var c = session.Store.CreateCollection("Users API");
+        var r = session.Store.CreateRequest(c, "Get user", new RequestSpec { Url = "https://api.example.com/users/42" });
+        var dev = session.Store.CreateEnvironment("Dev");
+        dev.Variables.AddRange([new VariableDef("base", "https://dev.example.com"), new VariableDef("debug", "true")]);
+        session.Store.SaveEnvironment(dev);
+        var prod = session.Store.CreateEnvironment("Prod");
+        prod.Variables.Add(new VariableDef("base", "https://api.example.com"));
+        session.Store.SaveEnvironment(prod);
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        var tab = vm.Open(r);
+        var result = new Anwebte.Core.Http.ResponseResult
+        {
+            Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = r.Spec.Url,
+            Body = Anwebte.Core.Http.ResponseBody.FromText("{\"id\":42,\"name\":\"Ada\",\"role\":\"admin\"}", "application/json"),
+        };
+        tab.Response = new ResponseViewModel(result);
+        await tab.Response.LoadAsync();
+        tab.Response.Diff = ResponseDiffViewModel.For(tab.Response, ("{\"id\":42,\"name\":\"Ada Byron\",\"team\":\"core\"}", "json"), [], []);
+        var w = new Views.MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        w.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "Sections").SelectedIndex = 5;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "response-diff-olive-dark.png"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "$.team");
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "1 changed, 1 added, 1 removed");
+
+        vm.SidebarVm.ActivateCompareEnvironments();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "env-compare-olive-dark.png"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "missing");
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "different");
+        w.Close();
+    }
+}
+
+public class SplitExamplesBulkTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    WorkspaceSession Open(string name)
+    {
+        var root = _dir.File(name);
+        WorkspaceStore.Create(root, "W");
+        return WorkspaceSession.Open(root, new AppPaths(_dir.File(name + "-home")), new FakeProtector(), a => a());
+    }
+
+    [Fact]
+    public async Task Examples_SaveAndList()
+    {
+        await using var server = await LocalServer.StartAsync();
+        using var session = Open("ws");
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = server.Url + "/echo?x=1" });
+        var tab = new RequestTabViewModel(session, r);
+        Assert.False(tab.CanSaveExample);
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.True(tab.CanSaveExample);
+        var saving = tab.SaveAsExampleAsync("Happy path");
+        Assert.False(saving.IsCompleted, "the example should be written off the calling thread");
+        var saved = (await saving)!;
+        Assert.Equal("Happy path", Assert.Single(tab.Examples).Name);
+        var stored = Assert.Single(session.Store.Examples(r));
+        Assert.Equal(200, stored.Status);
+        Assert.Equal("json", stored.Language);
+        Assert.Contains("\"method\"", stored.Body);
+        Assert.Contains(stored.Headers, h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(server.Url + "/echo?x=1", stored.Request!.Url);
+        // Showing an example puts it in the response pane without sending.
+        tab.ShowExample(saved);
+        Assert.Equal("200 OK", tab.Response!.StatusText);
+        Assert.True(tab.Response.IsExample);
+        await tab.DeleteExampleAsync(saved);
+        Assert.Empty(tab.Examples);
+        Assert.Empty(session.Store.Examples(r));
+    }
+
+    [Fact]
+    public async Task Examples_LargeResponse_NotOffered()
+    {
+        using var session = Open("ws-large");
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://x.example" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.Response = new ResponseViewModel(new Anwebte.Core.Http.ResponseResult
+        {
+            Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = "https://x.example",
+            Body = Anwebte.Core.Http.ResponseBody.FromText(new string('a', ResponseViewModel.MaxDisplayChars + 10), "text/plain"),
+        });
+        await tab.Response.LoadAsync();
+        Assert.True(tab.Response.IsLarge);
+        Assert.False(tab.CanSaveExample);
+        Assert.Null(await tab.SaveAsExampleAsync("too big"));
+    }
+
+    [Fact]
+    public void BulkEdit_RoundTrip()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("a", "1", true, "first"), new KeyValueRow("b", "x: y", false, null), new KeyValueRow("c", "", true, null)]);
+        var changes = 0;
+        t.Changed += () => changes++;
+        t.IsBulk = true;
+        Assert.Equal("a: 1\n// b: x: y\nc:", t.BulkText);
+        t.BulkText = "a: 2\n// b: x: y\n\nd: 4\n//e:5";
+        t.IsBulk = false;
+        var rows = t.ToRows();
+        Assert.Equal(["a", "b", "d", "e"], rows.Select(r => r.Key));
+        Assert.Equal("2", rows[0].Value);
+        Assert.Equal("first", rows[0].Description);
+        Assert.False(rows[1].Enabled);
+        Assert.Equal("x: y", rows[1].Value);
+        Assert.False(rows[3].Enabled);
+        Assert.Equal("5", rows[3].Value);
+        Assert.True(changes > 0);
+        Assert.True(t.Rows.Last().IsPlaceholder);
+    }
+
+    [AvaloniaFact]
+    public void Split_TwoTabsVisible()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var session = Open("ws3");
+        var c = session.Store.CreateCollection("Users API");
+        var a = session.Store.CreateRequest(c, "List users", new RequestSpec { Url = "https://api.example.com/users" });
+        var b = session.Store.CreateRequest(c, "Create user", new RequestSpec { Method = "POST", Url = "https://api.example.com/users" });
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        var ta = vm.Open(a);
+        var tb = vm.Open(b);
+        vm.SplitRight(tb);
+        ta.Params.Load([new KeyValueRow("page", "2"), new KeyValueRow("limit", "50", false)]);
+        ta.Params.IsBulk = true;
+        Assert.Equal(tb, vm.SplitTab);
+        Assert.Equal(ta, vm.ActiveTab);
+        var w = new Views.MainWindow { DataContext = vm, Width = 1400, Height = 760 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "split-olive-dark.png"));
+        var views = w.GetVisualDescendants().OfType<Views.RequestTabView>().Where(v => v.IsEffectivelyVisible).ToList();
+        Assert.Equal(2, views.Count);
+        Assert.Equal([ta, tb], views.Select(v => v.DataContext));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBox>(), t => t.Name == "BulkBox" && t.IsEffectivelyVisible && t.Text == "page: 2\n// limit: 50");
+        // Activating the split tab in the strip swaps it back into the main pane.
+        vm.ActiveTab = tb;
+        Assert.Null(vm.SplitTab);
+        vm.SplitRight(ta);
+        vm.Close(ta);
+        Assert.Null(vm.SplitTab);
+        w.Close();
+    }
+}
+
+public class PasteAndPreviewTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose()
+    {
+        Services.HtmlPreview.Current = Services.HtmlPreview.Default;
+        _dir.Dispose();
+    }
+
+    sealed class FakePreview(bool available) : Services.IHtmlPreview
+    {
+        public string? Html;
+        public bool IsAvailable => available;
+        public Control Create(string html)
+        {
+            Html = html;
+            return new Border { Name = "FakePreview" };
+        }
+    }
+
+    static ResponseViewModel Html(string body, string contentType = "text/html; charset=utf-8") => new(new Anwebte.Core.Http.ResponseResult
+    {
+        Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = "https://example.com/",
+        Body = Anwebte.Core.Http.ResponseBody.FromText(body, contentType),
+    });
+
+    [Fact]
+    public async Task Preview_AvailableForHtml()
+    {
+        var html = Html("<html><body><h1>Hi</h1></body></html>");
+        await html.LoadAsync();
+        Assert.True(html.CanPreview);
+        html.View = "preview";
+        Assert.True(html.IsPreviewView);
+        Assert.False(html.IsTextView);
+        var json = Html("{\"a\":1}", "application/json");
+        await json.LoadAsync();
+        Assert.False(json.CanPreview);
+    }
+
+    [AvaloniaFact]
+    public async Task Preview_HostShowsPreviewOrFallback()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var fake = new FakePreview(true);
+        Services.HtmlPreview.Current = fake;
+        var vm = Html("<h1>Hello</h1>");
+        await vm.LoadAsync();
+        var w = new Window { Content = new Views.ResponsePaneView { DataContext = vm }, Width = 900, Height = 500 };
+        w.Show();
+        vm.View = "preview";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("<h1>Hello</h1>", fake.Html);
+        Assert.Contains(w.GetVisualDescendants().OfType<Border>(), b => b.Name == "FakePreview" && b.IsEffectivelyVisible);
+        vm.View = "raw";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Border>(), b => b.Name == "FakePreview");
+
+        Services.HtmlPreview.Current = new FakePreview(false);
+        vm.View = "preview";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text!.Contains("WebView2"));
+        w.Close();
+    }
+
+    [Fact]
+    public void Paste_HarIntoUrlBox_FillsRequest()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://old.example" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.Url = "PATCH /v2/items/9 HTTP/1.1\nHost: api.example.com\nContent-Type: application/json\nAuthorization: Bearer t0k\n\n{\"done\":true}";
+        Assert.Equal("PATCH", tab.Method);
+        Assert.Equal("https://api.example.com/v2/items/9", tab.Url);
+        Assert.Equal("bearer", tab.Auth.Type);
+        Assert.Contains("raw HTTP request", tab.CurlNotice);
+        Assert.DoesNotContain("t0k", File.ReadAllText(session.Store.FileOf(r)));
+        tab.UndoCurlPaste();
+        Assert.Equal("https://old.example", tab.Url);
+    }
+}
+
+public class CodePanelSafetyTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void InvalidMethod_ShowsMessageInsteadOfCrashing()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://x.example" });
+        var tab = new RequestTabViewModel(session, r) { Method = "GET; Start-Process calc" };
+        tab.ShowCode = true;
+        Assert.Contains("not a valid HTTP method", tab.CodeText);
+        Assert.DoesNotContain("Start-Process calc\n", tab.CodeText.Replace("\r", ""));
+        Assert.Null(tab.CopyAsCurl());
+    }
+}
+
+public class BulkEditSafetyTests
+{
+    [Fact]
+    public void BulkEdit_TypingAKeyFix_KeepsDescriptionAndFile()
+    {
+        var t = new KeyValueTableViewModel();
+        t.LoadForm([new FormRow("avatr", "img/a.png", FormRowKind.File, true, "the picture"), new FormRow("name", "Ada", FormRowKind.Text, true, "who")]);
+        t.IsBulk = true;
+        // Typed one character at a time: "avatr" → "avata" → "avat" → … → "avatar".
+        foreach (var k in new[] { "avat", "avata", "avatar" }) t.BulkText = $"{k}: img/a.png\nname: Ada";
+        t.IsBulk = false;
+        var rows = t.ToFormRows();
+        Assert.Equal(("avatar", "img/a.png", FormRowKind.File, "the picture"), (rows[0].Key, rows[0].Value, rows[0].Kind, rows[0].Description));
+        Assert.Equal("who", rows[1].Description);
+    }
+
+    [Fact]
+    public void BulkEdit_ColonInKey_AndSpacesInValue()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("filter[date:gte]", "2026"), new KeyValueRow("pad", "  two spaces  ")]);
+        t.IsBulk = true;
+        t.BulkText = t.BulkText + "\n";
+        t.IsBulk = false;
+        var rows = t.ToRows();
+        Assert.Equal([("filter[date:gte]", "2026"), ("pad", "  two spaces  ")], rows.Select(r => (r.Key, r.Value)));
+    }
+
+    [Fact]
+    public void BulkEdit_MultilineValue_BlocksBulkMode()
+    {
+        var t = new KeyValueTableViewModel();
+        t.LoadForm([new FormRow("json", "{\n  \"a\": 1\n}")]);
+        t.IsBulk = true;
+        Assert.False(t.IsBulk);
+        Assert.Contains("more than one line", t.BulkUnavailable);
+        Assert.Equal("{\n  \"a\": 1\n}", t.ToFormRows()[0].Value);
+    }
+
+    [Fact]
+    public void BulkEdit_LoadWhileBulk_RefreshesText()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("a", "1")]);
+        t.IsBulk = true;
+        t.Load([new KeyValueRow("a", "1"), new KeyValueRow("b", "2")]);
+        Assert.Equal("a: 1\nb: 2", t.BulkText);
+        t.BulkText = "a: 1\nb: 3";
+        Assert.Equal("3", t.ToRows()[1].Value);
     }
 }
