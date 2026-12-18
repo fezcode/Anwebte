@@ -140,6 +140,13 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     public void ActivateEnvironment(EnvironmentRowViewModel row) => OpenEnvironment?.Invoke(row.Environment);
 
+    public event Action? OpenGlobals;
+    public event Action? NewEnvironmentRequested;
+
+    public void ActivateGlobals() => OpenGlobals?.Invoke();
+
+    public void RequestNewEnvironment() => NewEnvironmentRequested?.Invoke();
+
     public void ActivateHistory(HistoryDayViewModel day) => OpenHistoryDay?.Invoke(day.Day);
 
     public void ShowFolderSettings(TreeNodeViewModel node)

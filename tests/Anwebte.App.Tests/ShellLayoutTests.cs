@@ -257,3 +257,50 @@ public class ResponseRenderTests : IDisposable
         w.Close();
     }
 }
+
+public class SettingsAndEnvRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    (MainWindow w, MainWindowViewModel vm) Window()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "Demo APIs");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var env = session.Store.CreateEnvironment("Local");
+        env.Variables.Add(new Anwebte.Core.Model.VariableDef("base", "https://api.example.com"));
+        env.Variables.Add(new Anwebte.Core.Model.VariableDef("token", "s3cret", Secret: true));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        var w = new MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        return (w, vm);
+    }
+
+    [AvaloniaFact]
+    public void SettingsOverlay_Renders()
+    {
+        var (w, _) = Window();
+        w.OpenSettings();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "settings-olive-dark.png"));
+        Assert.True(w.FindControl<SettingsOverlay>("SettingsLayer")!.IsVisible);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void EnvironmentPage_Renders_SecretMasked()
+    {
+        var (w, vm) = Window();
+        vm.OpenEnvironment(vm.Session.Workspace.Environments[0]);
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "environment-olive-dark.png"));
+        var secretBox = w.GetVisualDescendants().OfType<TextBox>().First(t => t.Text == "s3cret");
+        Assert.Equal('•', secretBox.PasswordChar);
+        w.Close();
+    }
+}

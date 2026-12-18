@@ -22,8 +22,6 @@ public partial class SidebarView : UserControl
 
     SidebarViewModel Vm => (SidebarViewModel)DataContext!;
 
-    public event Action? NewEnvironmentRequested;
-
     static TreeNodeViewModel? NodeOf(object? sender) => (sender as Control)?.DataContext as TreeNodeViewModel;
 
     void NodeTapped(object? sender, TappedEventArgs e)
@@ -128,7 +126,9 @@ public partial class SidebarView : UserControl
 
     void NewCollectionClick(object? sender, RoutedEventArgs e) => Vm.NewCollection();
 
-    void NewEnvironmentClick(object? sender, RoutedEventArgs e) => NewEnvironmentRequested?.Invoke();
+    void NewEnvironmentClick(object? sender, RoutedEventArgs e) => Vm.RequestNewEnvironment();
+
+    void GlobalsClick(object? sender, RoutedEventArgs e) => Vm.ActivateGlobals();
 
     void EnvTapped(object? sender, TappedEventArgs e)
     {

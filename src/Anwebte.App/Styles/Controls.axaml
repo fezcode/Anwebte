@@ -49,6 +49,28 @@
     <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
   </Style>
 
+  <!-- Icon toggles (secret lock): transparent off, signal on. -->
+  <Style Selector="ToggleButton.icon">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+  </Style>
+  <Style Selector="ToggleButton.icon /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+  </Style>
+  <Style Selector="ToggleButton.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="ToggleButton.icon:checked /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SignalFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource OnSignal}"/>
+  </Style>
+
   <!-- Title-bar caption buttons: 46×40, square, not tab stops. -->
   <Style Selector="Button.caption">
     <Setter Property="Width" Value="46"/>

@@ -1,4 +1,5 @@
 using Anwebte.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
@@ -21,4 +22,54 @@ public partial class RequestTabView : UserControl
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
 
     public void FocusUrl() => UrlEditor.Focus();
+
+    protected override void OnAttachedToVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        AppSettings.Changed += SettingsChanged;
+        ApplyLayout(AppSettings.Current.ResponseBeside);
+    }
+
+    protected override void OnDetachedFromVisualTree(Avalonia.VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        AppSettings.Changed -= SettingsChanged;
+    }
+
+    void SettingsChanged(AppSettings s) => ApplyLayout(s.ResponseBeside);
+
+    /// <summary>Stacked (response below) or beside (response on the right).</summary>
+    void ApplyLayout(bool beside)
+    {
+        Split.RowDefinitions.Clear();
+        Split.ColumnDefinitions.Clear();
+        if (beside)
+        {
+            Split.ColumnDefinitions.AddRange([new ColumnDefinition(GridLength.Star), new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(GridLength.Star)]);
+            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty }) Grid.SetRow(c, 0);
+            Grid.SetColumn(SectionTabs, 0);
+            Grid.SetColumn(Splitter, 1);
+            Grid.SetColumn(ResponseHost, 2);
+            Grid.SetColumn(ResponseEmpty, 2);
+            Splitter.ResizeDirection = GridResizeDirection.Columns;
+            Splitter.Width = 1;
+            Splitter.Height = double.NaN;
+            Splitter.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center;
+            Splitter.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Stretch;
+        }
+        else
+        {
+            Split.RowDefinitions.AddRange([new RowDefinition(GridLength.Star), new RowDefinition(5, GridUnitType.Pixel), new RowDefinition(GridLength.Star)]);
+            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty }) Grid.SetColumn(c, 0);
+            Grid.SetRow(SectionTabs, 0);
+            Grid.SetRow(Splitter, 1);
+            Grid.SetRow(ResponseHost, 2);
+            Grid.SetRow(ResponseEmpty, 2);
+            Splitter.ResizeDirection = GridResizeDirection.Rows;
+            Splitter.Height = 1;
+            Splitter.Width = double.NaN;
+            Splitter.HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch;
+            Splitter.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
+        }
+    }
 }

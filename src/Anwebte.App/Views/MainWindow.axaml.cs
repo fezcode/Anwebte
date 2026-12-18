@@ -1,5 +1,6 @@
 using Anwebte.App.ViewModels;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 
@@ -13,6 +14,8 @@ public partial class MainWindow : Window
         NewRequestMenu.Click += (_, _) => Vm?.SidebarVm.NewRequest();
         NewFolderMenu.Click += (_, _) => Vm?.SidebarVm.NewFolder();
         NewCollectionMenu.Click += (_, _) => Vm?.SidebarVm.NewCollection();
+        NewEnvironmentMenu.Click += (_, _) => Vm?.NewEnvironment();
+        SettingsLayer.Closed += () => SettingsLayer.IsVisible = false;
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty)
@@ -32,12 +35,43 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.W && Vm.ActiveTab is { } close) { e.Handled = true; await EditorHost.CloseTab(close); }
         else if (ctrl && e.Key == Key.N) { e.Handled = true; Vm.SidebarVm.NewRequest(); }
         else if (ctrl && e.Key == Key.K) { e.Handled = true; SearchBox.Focus(); }
+        else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; OpenSettings(); }
+        else if (e.Key == Key.Escape && SettingsLayer.IsVisible) { e.Handled = true; SettingsLayer.IsVisible = false; }
     }
 
     protected override void OnClosed(EventArgs e)
     {
         base.OnClosed(e);
         (DataContext as IDisposable)?.Dispose();
+    }
+
+    public void OpenSettings()
+    {
+        if (Vm is null) return;
+        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths);
+        SettingsLayer.IsVisible = true;
+    }
+
+    void SettingsClick(object? sender, RoutedEventArgs e) => OpenSettings();
+
+    void EnvButtonClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm) return;
+        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
+        foreach (var choice in vm.EnvironmentChoices)
+        {
+            var item = new MenuItem { Header = choice.Name };
+            item.Click += (_, _) => vm.SelectEnvironment(choice);
+            menu.Items.Add(item);
+        }
+        menu.Items.Add(new Separator());
+        var globals = new MenuItem { Header = "Edit globals" };
+        globals.Click += (_, _) => vm.OpenEnvironment(null);
+        menu.Items.Add(globals);
+        var add = new MenuItem { Header = "New environment" };
+        add.Click += (_, _) => vm.NewEnvironment();
+        menu.Items.Add(add);
+        menu.ShowAt(EnvButton);
     }
 
     void TitleBarPressed(object? sender, PointerPressedEventArgs e)

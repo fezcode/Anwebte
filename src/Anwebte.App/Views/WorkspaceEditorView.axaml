@@ -46,8 +46,9 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="34,*">
-    <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+  <Grid RowDefinitions="Auto,*">
+    <Border Height="34" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
+            IsVisible="{Binding Tabs.Count}">
       <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
         <ListBox Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding ActiveTab}">
           <ListBox.ItemsPanel>
@@ -76,6 +77,7 @@
     <ContentControl Grid.Row="1" Content="{Binding Editor}" Name="EditorContent">
       <ContentControl.DataTemplates>
         <DataTemplate DataType="vm:RequestTabViewModel"><views:RequestTabView/></DataTemplate>
+        <DataTemplate DataType="vm:EnvironmentEditorViewModel"><views:EnvironmentEditorView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
 

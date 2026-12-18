@@ -5,7 +5,7 @@ using Piml;
 namespace Anwebte.Core.Storage;
 
 /// <summary>Small helpers for reading and writing PIML trees by hand.</summary>
-internal static class PimlMap
+public static class PimlMap
 {
     public static string? Str(PimlObject obj, string key) =>
         obj.TryGetValue(key, out var node) ? Scalar(node) : null;

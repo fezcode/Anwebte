@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:t="using:Anwebte.App.Theming"
+             x:Class="Anwebte.App.Views.SettingsOverlay"
+             x:DataType="vm:SettingsViewModel">
+  <Panel>
+    <Border Background="#99000000" PointerPressed="DimPressed"/>
+    <Border Width="530" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="8"
+            Background="{DynamicResource WindowFallback}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" BoxShadow="0 12 40 0 #66000000">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Margin="24,22,24,0" Spacing="10">
+          <TextBlock Text="Settings" FontFamily="{StaticResource Numeric}" FontSize="20" FontWeight="SemiBold"/>
+          <TabControl Classes="strip" SelectedIndex="{Binding Section}">
+            <TabItem Header="Appearance"/>
+            <TabItem Header="Requests"/>
+          </TabControl>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="24,14,24,20" Spacing="8" IsVisible="{Binding Section, Converter={x:Static vm:SectionConverter.Instance}, ConverterParameter=0}">
+          <TextBlock Text="Theme" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+          <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" HorizontalAlignment="Stretch" Height="32">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="t:ThemeFile"><TextBlock Text="{Binding Name}"/></DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="Window theme" Classes="fieldLabel" Foreground="{DynamicResource PageInk}" Margin="0,8,0,0"/>
+          <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.Modes}" SelectedItem="{Binding SelectedMode}" HorizontalAlignment="Stretch" Height="32"/>
+          <TextBlock Text="App color" Classes="fieldLabel" Foreground="{DynamicResource PageInk}" Margin="0,8,0,0"/>
+          <ItemsControl ItemsSource="{Binding Swatches}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:Swatch">
+                <Button Width="32" Height="32" CornerRadius="16" Padding="0" Background="{Binding Brush}" BorderThickness="0"
+                        ToolTip.Tip="{Binding Name}" Click="SwatchClick"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Background="{DynamicResource RowHover}" CornerRadius="5" Height="38" Padding="12,0" Margin="0,4,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Ellipse Width="12" Height="12" Fill="{DynamicResource SignalFill}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="Custom color" Margin="10,0,0,0" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Text="{Binding CustomAccent}" Width="110" Height="26" MinHeight="0" Padding="6,3,6,0" FontFamily="{StaticResource Numeric}"
+                       Watermark="theme color" FontSize="12"/>
+            </Grid>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+            <TextBlock Text="Glass transparency" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+            <TextBlock Grid.Column="1" Text="{Binding GlassText}" Classes="numeric"/>
+          </Grid>
+          <Slider Minimum="0" Maximum="60" Value="{Binding GlassPercent}" TickFrequency="5" IsSnapToTickEnabled="True"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="24,14,24,20" Spacing="8" IsVisible="{Binding Section, Converter={x:Static vm:SectionConverter.Instance}, ConverterParameter=1}">
+          <TextBlock Text="Default timeout (ms, 0 = none)" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+          <TextBox Text="{Binding DefaultTimeoutMs}" Width="160" HorizontalAlignment="Left"/>
+          <CheckBox Content="Show the response beside the request" IsChecked="{Binding ResponseBeside}" Margin="0,12,0,0"/>
+          <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"
+                     Text="ANWEBTE never calls home: no account, no telemetry, no update checks. Only the requests you send leave this computer."/>
+        </StackPanel>
+
+        <Border Grid.Row="2" Background="{DynamicResource ChromeFill}" CornerRadius="0,0,8,8" Padding="24,16">
+          <Button Classes="signal" Content="Done" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="34" Click="DoneClick"/>
+        </Border>
+      </Grid>
+    </Border>
+  </Panel>
+</UserControl>

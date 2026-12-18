@@ -23,7 +23,7 @@ public sealed class ThemeManager : IDisposable
     public ThemeFile Current => Themes.FirstOrDefault(t => t.Id == ThemeId) ?? ThemeFile.Olive;
     public AppearanceMode Mode { get; set; } = AppearanceMode.System;
     public Color? AccentOverride { get; set; }
-    /// <summary>0 makes surfaces opaque; 1 keeps the theme's translucency (WHDM's values).</summary>
+    /// <summary>0 makes surfaces opaque; 1 keeps the theme's translucency (WHDM's values); 2 doubles it.</summary>
     public double Glass { get; set; } = 1;
     /// <summary>User theme files that failed to load, with the reason.</summary>
     public IReadOnlyList<string> Problems { get; private set; } = [];
@@ -49,7 +49,7 @@ public sealed class ThemeManager : IDisposable
             colors["SignalInk"] = accent;
             colors["OnSignal"] = ThemeFile.Contrast(DarkOnSignal, accent) >= ThemeFile.Contrast(Colors.White, accent) ? DarkOnSignal : Colors.White;
         }
-        var glass = Math.Clamp(Glass, 0, 1);
+        var glass = Math.Clamp(Glass, 0, 2);
         foreach (var key in ThemeFile.GlassKeys)
         {
             var c = colors[key];

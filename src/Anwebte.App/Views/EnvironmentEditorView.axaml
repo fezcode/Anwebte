@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             x:Class="Anwebte.App.Views.EnvironmentEditorView"
+             x:DataType="vm:EnvironmentEditorViewModel">
+  <Grid RowDefinitions="64,30,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="18,0,14,0">
+      <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <TextBox Text="{Binding Name}" IsVisible="{Binding !IsGlobals}" FontFamily="{StaticResource Numeric}" FontSize="17" Width="320"
+                 Background="Transparent" BorderThickness="0" Padding="4,4,4,2"/>
+        <TextBlock Text="Globals" IsVisible="{Binding IsGlobals}" FontFamily="{StaticResource Numeric}" FontSize="17" VerticalAlignment="Center"/>
+        <Border IsVisible="{Binding IsActive}" Height="20" CornerRadius="4" Padding="8,0" Background="{DynamicResource RowSelected}" VerticalAlignment="Center">
+          <TextBlock Text="Active" FontSize="12" Foreground="{DynamicResource StatusOk}" VerticalAlignment="Center" Margin="0,0,0,1"/>
+        </Border>
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="text" Content="Reset current values" Click="ResetClick" ToolTip.Tip="Forget this computer's current values"/>
+        <Button Classes="text" Content="Delete" Click="DeleteClick" IsVisible="{Binding !IsGlobals}"/>
+        <Button Classes="signal" Content="Save" Click="SaveClick" IsEnabled="{Binding IsDirty}"/>
+      </StackPanel>
+    </Grid>
+    <Border Grid.Row="1" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
+      <Grid ColumnDefinitions="36,*,1.3*,1.3*,40,36" Margin="0,0,6,0">
+        <TextBlock Grid.Column="1" Classes="columnHeader" Text="Variable" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="2" Classes="columnHeader" Text="Initial value (saved in the workspace)" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="3" Classes="columnHeader" Text="Current value (this computer only)" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="4" Classes="icon" Text="&#xE72E;" FontSize="12" Foreground="{DynamicResource FaintInk}" ToolTip.Tip="Secret: kept in the vault"/>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="2">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:VariableRowViewModel">
+            <Border Height="36" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="36,*,1.3*,1.3*,40,36" Margin="0,0,6,0">
+                <CheckBox IsChecked="{Binding Enabled}" IsVisible="{Binding !IsPlaceholder}" HorizontalAlignment="Center" Margin="8,0,0,0"/>
+                <TextBox Grid.Column="1" Classes="cell" Text="{Binding Key}" Watermark="Add variable" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="2" Classes="cell" Text="{Binding Initial}" PasswordChar="{Binding MaskChar}" Watermark="Value" VerticalAlignment="Center"/>
+                <TextBox Grid.Column="3" Classes="cell" Text="{Binding Current}" PasswordChar="{Binding MaskChar}" Watermark="Same as initial" VerticalAlignment="Center"/>
+                <ToggleButton Grid.Column="4" Classes="icon" Width="32" Height="28" IsChecked="{Binding Secret}" IsVisible="{Binding !IsPlaceholder}"
+                              ToolTip.Tip="Secret: the value stays in this computer's vault and is masked">
+                  <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13"/>
+                </ToggleButton>
+                <Button Grid.Column="5" Classes="icon" Width="28" IsVisible="{Binding !IsPlaceholder}" Click="RemoveClick" ToolTip.Tip="Remove">
+                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="11"/>
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

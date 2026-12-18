@@ -9,6 +9,21 @@
     <Style Selector="TreeView#Tree TreeViewItem" x:DataType="vm:TreeNodeViewModel">
       <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
     </Style>
+    <Style Selector="Button.navrow">
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Margin" Value="0,1"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style Selector="Button.navrow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+      <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+    </Style>
     <Style Selector="Button.add">
       <Setter Property="Width" Value="24"/>
       <Setter Property="Height" Value="20"/>
@@ -59,6 +74,12 @@
           <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
         </Button>
       </Grid>
+      <Button Classes="navrow" Click="GlobalsClick" ToolTip.Tip="Variables shared by every environment">
+        <Grid ColumnDefinitions="Auto,*">
+          <TextBlock Classes="icon" Text="&#xE774;" FontSize="11" Foreground="{DynamicResource FaintInk}" Margin="0,0,8,0"/>
+          <TextBlock Grid.Column="1" Text="Globals" VerticalAlignment="Center"/>
+        </Grid>
+      </Button>
       <ListBox Classes="nav" ItemsSource="{Binding Environments}" Name="EnvList" SelectionMode="Single" Tapped="EnvTapped">
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:EnvironmentRowViewModel">

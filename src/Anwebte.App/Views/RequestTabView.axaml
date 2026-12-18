@@ -14,7 +14,7 @@
       <Setter Property="Padding" Value="14,6,10,6"/>
     </Style>
   </UserControl.Styles>
-  <Grid RowDefinitions="Auto,52,*,5,*" Name="Layout">
+  <Grid RowDefinitions="Auto,52,*" Name="Layout">
     <!-- Notices -->
     <StackPanel>
       <Border Classes="notice" IsVisible="{Binding HasConflict}">
@@ -68,8 +68,9 @@
               IsEnabled="{Binding IsDirty}"/>
     </Grid>
 
+    <Grid Grid.Row="2" Name="Split" RowDefinitions="*,5,*">
     <!-- Request sections -->
-    <TabControl Grid.Row="2" Classes="strip" Margin="14,0,0,0" SelectedIndex="{Binding SelectedSection}">
+    <TabControl Grid.Row="0" Classes="strip" Margin="14,0,0,0" SelectedIndex="{Binding SelectedSection}" Name="SectionTabs">
       <TabItem>
         <TabItem.Header>
           <StackPanel Orientation="Horizontal" Spacing="5">
@@ -139,21 +140,22 @@
       </TabItem>
     </TabControl>
 
-    <GridSplitter Grid.Row="3" Classes="rule" ResizeDirection="Rows" Background="{DynamicResource Rule}" Height="1" VerticalAlignment="Center"/>
+    <GridSplitter Grid.Row="1" Name="Splitter" Classes="rule" ResizeDirection="Rows" Background="{DynamicResource Rule}" Height="1" VerticalAlignment="Center"/>
 
     <!-- Response -->
-    <ContentControl Grid.Row="4" Content="{Binding Response}" Name="ResponseHost">
+    <ContentControl Grid.Row="2" Content="{Binding Response}" Name="ResponseHost">
       <ContentControl.ContentTemplate>
         <DataTemplate x:DataType="vm:ResponseViewModel">
           <views:ResponsePaneView/>
         </DataTemplate>
       </ContentControl.ContentTemplate>
     </ContentControl>
-    <StackPanel Grid.Row="4" IsVisible="{Binding Response, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
+    <StackPanel Grid.Row="2" Name="ResponseEmpty" IsVisible="{Binding Response, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
                 HorizontalAlignment="Center" Spacing="6">
       <TextBlock Text="Send the request to see the response" FontFamily="{StaticResource Numeric}" FontSize="15" HorizontalAlignment="Center"
                  Classes="muted"/>
       <TextBlock Text="Ctrl+Enter sends · Ctrl+S saves" FontSize="12" Classes="faint" HorizontalAlignment="Center"/>
     </StackPanel>
+    </Grid>
   </Grid>
 </UserControl>
