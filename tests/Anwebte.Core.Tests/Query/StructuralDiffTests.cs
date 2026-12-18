@@ -75,6 +75,7 @@ public class StructuralDiffTests
         var left = Big(1);
         var right = Big(2);
         Assert.True(left.Length > 2_500_000);
+        StructuralDiff.Compare("[{\"a\":1}]", "[{\"a\":2}]", "json"); // warm up (JIT), so the budget measures the diff
         var sw = Stopwatch.StartNew();
         var r = StructuralDiff.Compare(left, right, "json");
         sw.Stop();
