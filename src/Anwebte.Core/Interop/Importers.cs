@@ -17,7 +17,11 @@ public static class Importers
     /// <summary>Imports a file: a WSDL reads its imports from files next to it (.wsdl and .xsd only); anything else is a Postman export.</summary>
     public static ImportReport ImportFile(string path, WorkspaceStore store)
     {
+        // A Bruno collection is a folder: its bruno.json (or the folder itself) stands for it.
+        if (Directory.Exists(path)) return BrunoImporter.Import(path, store);
+        if (Path.GetFileName(path).Equals("bruno.json", StringComparison.OrdinalIgnoreCase)) return BrunoImporter.Import(Path.GetDirectoryName(Path.GetFullPath(path))!, store);
         var text = File.ReadAllText(path);
+        if (InsomniaImporter.LooksLikeInsomnia(text)) return InsomniaImporter.Import(text, store);
         if (OpenApi.OpenApiDocument.LooksLikeOpenApi(text))
         {
             if (new FileInfo(path).Length > OpenApi.OpenApiDocument.MaxBytes) throw new ImportException("The document is larger than 5 MB.");

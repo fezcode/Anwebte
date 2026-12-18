@@ -1,0 +1,51 @@
+meta {
+  name: Create user
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/users?notify=1
+  body: json
+  auth: bearer
+}
+
+params:query {
+  notify: 1
+  ~debug: true
+}
+
+headers {
+  Accept: application/json
+  ~X-Old: 1
+}
+
+auth:bearer {
+  token: bru-t0ken-s3cret
+}
+
+body:json {
+  {
+    "name": "Ada",
+    "tags": ["a", "b"]
+  }
+}
+
+vars:pre-request {
+  role: admin
+}
+
+script:pre-request {
+  req.setHeader("X-Role", bru.getVar("role"));
+}
+
+tests {
+  test("created", function() {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().name).to.equal("Ada");
+  });
+}
+
+docs {
+  Creates a **user**.
+}

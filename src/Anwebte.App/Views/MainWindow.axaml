@@ -50,6 +50,7 @@
               <Separator/>
               <MenuItem Header="Import…" InputGesture="Ctrl+O" Click="ImportClick"/>
               <MenuItem Header="Import WSDL from URL…" Click="ImportWsdlUrlClick"/>
+              <MenuItem Header="Import Bruno collection folder…" Click="ImportBrunoClick"/>
               <Separator/>
               <MenuItem Header="New workspace…" Click="NewWorkspaceClick"/>
               <MenuItem Header="Open workspace…" Click="OpenWorkspaceClick"/>
