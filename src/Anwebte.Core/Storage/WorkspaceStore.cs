@@ -9,7 +9,7 @@ namespace Anwebte.Core.Storage;
 /// <summary>What the store last did to a path: the file's write time and length after a write, or length -1 when it removed it.</summary>
 public sealed record OwnWrite(DateTime At, DateTime LastWriteUtc, long Length);
 
-public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
+public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDictionary<string, OwnWrite>? ownWrites = null)
 {
     public const string MarkerFile = "anwebte.piml";
     const string CollectionsDir = "collections";
@@ -25,7 +25,7 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
     public SecretVault Vault => vault;
 
     /// <summary>Files this store wrote, moved or deleted, so a watcher can tell its own changes from outside ones.</summary>
-    public ConcurrentDictionary<string, OwnWrite> OwnWrites { get; } = new(StringComparer.OrdinalIgnoreCase);
+    public ConcurrentDictionary<string, OwnWrite> OwnWrites { get; } = ownWrites ?? new(StringComparer.OrdinalIgnoreCase);
 
     void NoteOwn(string path)
     {

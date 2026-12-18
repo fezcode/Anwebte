@@ -17,8 +17,8 @@ public sealed class WorkspaceWatcher : IDisposable
     static readonly TimeSpan Debounce = TimeSpan.FromMilliseconds(300);
     static readonly TimeSpan OwnWriteWindow = TimeSpan.FromSeconds(2);
 
-    readonly Workspace _ws;
-    readonly WorkspaceStore _store;
+    readonly string _root;
+    readonly Func<WorkspaceStore> _store;
     readonly FileSystemWatcher _fsw;
     readonly Timer _timer;
     readonly object _gate = new();
@@ -27,12 +27,15 @@ public sealed class WorkspaceWatcher : IDisposable
 
     public event Action<IReadOnlyList<WorkspaceChange>>? Changed;
 
-    public WorkspaceWatcher(Workspace ws, WorkspaceStore store)
+    public WorkspaceWatcher(Workspace ws, WorkspaceStore store) : this(ws.Root, () => store) { }
+
+    /// <summary>Watches <paramref name="root"/>; <paramref name="store"/> returns the current store, which may be replaced on reload.</summary>
+    public WorkspaceWatcher(string root, Func<WorkspaceStore> store)
     {
-        _ws = ws;
+        _root = root;
         _store = store;
         _timer = new Timer(_ => Flush(), null, Timeout.Infinite, Timeout.Infinite);
-        _fsw = new FileSystemWatcher(ws.Root)
+        _fsw = new FileSystemWatcher(root)
         {
             IncludeSubdirectories = true,
             NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite | NotifyFilters.Size,
@@ -52,11 +55,10 @@ public sealed class WorkspaceWatcher : IDisposable
 
     void Note(string fullPath, WorkspaceChangeKind kind)
     {
-        var rel = Path.GetRelativePath(_ws.Root, fullPath).Replace('\\', '/');
+        var rel = Path.GetRelativePath(_root, fullPath).Replace('\\', '/');
         if (rel.StartsWith(".git/", StringComparison.Ordinal) || rel == ".git" || rel.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)
             || rel.Split('/').Any(p => p.StartsWith('.') && p.Length > 1 && p != ".."))
             return;
-        if (IsOwn(fullPath)) return;
         // A directory change event says nothing beyond the file events it comes with.
         if (kind == WorkspaceChangeKind.Changed && Directory.Exists(fullPath)) return;
         lock (_gate)
@@ -75,7 +77,7 @@ public sealed class WorkspaceWatcher : IDisposable
     bool IsOwn(string fullPath)
     {
         var full = Path.GetFullPath(fullPath);
-        if (!_store.OwnWrites.TryGetValue(full, out var own)) return false;
+        if (!_store().OwnWrites.TryGetValue(full, out var own)) return false;
         var info = new FileInfo(full);
         if (own.Length < 0) return !info.Exists && !Directory.Exists(full) && DateTime.UtcNow - own.At < OwnWriteWindow;
         if (info.Exists) return info.LastWriteTimeUtc == own.LastWriteUtc && info.Length == own.Length;
@@ -89,6 +91,9 @@ public sealed class WorkspaceWatcher : IDisposable
         List<WorkspaceChange> batch;
         lock (_gate)
         {
+            // Ownership is judged at flush time: by then the store has recorded every write it made.
+            foreach (var key in _pending.Keys.Where(k => IsOwn(Path.Combine(_root, k.Replace('/', Path.DirectorySeparatorChar)))).ToList())
+                _pending.Remove(key);
             if (_pending.Count == 0 && !_overflow) return;
             batch = _overflow || _pending.Count > BurstLimit
                 ? [new WorkspaceChange(WorkspaceChangeKind.StructureChanged, "")]

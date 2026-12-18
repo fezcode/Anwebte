@@ -1,0 +1,59 @@
+using System.Net;
+using Anwebte.Core.State;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+
+namespace Anwebte.App.Tests;
+
+public sealed class TempDir : IDisposable
+{
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "anwebte-app-tests", Guid.NewGuid().ToString("N"));
+    public TempDir() => Directory.CreateDirectory(Path);
+    public string File(string relative) => System.IO.Path.Combine(Path, relative);
+    public void Dispose()
+    {
+        try { Directory.Delete(Path, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+}
+
+public sealed class FakeProtector : ISecretProtector
+{
+    public byte[] Protect(byte[] plain) => plain.Select(b => (byte)(b ^ 0x5A)).ToArray();
+    public byte[] Unprotect(byte[] cipher) => cipher.Select(b => (byte)(b ^ 0x5A)).ToArray();
+}
+
+/// <summary>A tiny local HTTP server for app tests.</summary>
+public sealed class LocalServer : IAsyncDisposable
+{
+    readonly WebApplication _app;
+    public string Url { get; }
+
+    LocalServer(WebApplication app, string url)
+    {
+        _app = app;
+        Url = url;
+    }
+
+    public static async Task<LocalServer> StartAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0));
+        var app = b.Build();
+        app.Map("/echo", async (HttpContext ctx) =>
+        {
+            using var r = new StreamReader(ctx.Request.Body);
+            var body = await r.ReadToEndAsync();
+            return Results.Json(new { method = ctx.Request.Method, query = ctx.Request.QueryString.Value, body, header = ctx.Request.Headers["X-Test"].ToString() });
+        });
+        app.Map("/slow", async (CancellationToken ct) => { await Task.Delay(5000, ct); return "late"; });
+        app.Map("/xml", () => Results.Text("<a><b>1</b><b>2</b></a>", "application/xml"));
+        app.Map("/binary", () => Results.Bytes(new byte[] { 0, 1, 2, 0xFF }, "application/octet-stream"));
+        await app.StartAsync();
+        return new LocalServer(app, app.Urls.First());
+    }
+
+    public async ValueTask DisposeAsync() => await _app.DisposeAsync();
+}

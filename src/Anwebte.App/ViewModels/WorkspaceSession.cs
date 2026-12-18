@@ -1,0 +1,210 @@
+using Anwebte.Core.Auth;
+using Anwebte.Core.Http;
+using Anwebte.Core.Model;
+using Anwebte.Core.State;
+using Anwebte.Core.Storage;
+using Anwebte.Core.Variables;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+
+namespace Anwebte.App.ViewModels;
+
+/// <summary>Something that shows a workspace file and needs to hear when it changes on disk (an open request tab).</summary>
+public interface IConflictTarget
+{
+    string RelativePath { get; }
+    bool IsDirty { get; }
+    void OnExternalChange(WorkspaceChangeKind kind);
+}
+
+/// <summary>A secret the workspace files refer to that this machine's vault lacks.</summary>
+public sealed record MissingSecret(string VaultKey, string Label);
+
+/// <summary>One open workspace: its files, local state, vault, history, cookies and engine.</summary>
+public sealed partial class WorkspaceSession : ObservableObject, IDisposable
+{
+    readonly Action<Action> _dispatch;
+    readonly List<IConflictTarget> _targets = new();
+    readonly WorkspaceWatcher _watcher;
+    EnvironmentDef? _activeEnvironment;
+
+    WorkspaceSession(Workspace ws, AppPaths paths, ISecretProtector protector, Action<Action> dispatch)
+    {
+        _dispatch = dispatch;
+        Paths = paths;
+        StateDir = paths.WorkspaceState(ws.Id);
+        Vault = SecretVault.Load(Path.Combine(StateDir, "vault.bin"), protector);
+        Workspace = ws;
+        Store = new WorkspaceStore(ws, Vault);
+        State = LocalState.Load(StateDir);
+        History = new HistoryStore(Path.Combine(StateDir, "history"));
+        Cookies = CookieJar.Load(CookiesFile);
+        Engine = new HttpEngine(Cookies, paths.Temp);
+        _activeEnvironment = ws.Environments.FirstOrDefault(e => e.Slug == State.Environment);
+        _watcher = StartWatcher();
+    }
+
+    public static WorkspaceSession Open(string root, AppPaths paths, ISecretProtector protector, Action<Action>? dispatch = null) =>
+        new(WorkspaceStore.Open(root), paths, protector, dispatch ?? (a => Dispatcher.UIThread.Post(a)));
+
+    public AppPaths Paths { get; }
+    public string StateDir { get; }
+    public Workspace Workspace { get; private set; }
+    public WorkspaceStore Store { get; private set; }
+    public SecretVault Vault { get; }
+    public LocalState State { get; }
+    public HistoryStore History { get; }
+    public CookieJar Cookies { get; }
+    public HttpEngine Engine { get; }
+    string CookiesFile => Path.Combine(StateDir, "cookies.piml");
+
+    /// <summary>Raised on the UI thread after the model has been reloaded from disk.</summary>
+    public event Action<IReadOnlyList<WorkspaceChange>>? ExternalChange;
+
+    /// <summary>Raised on the UI thread after each send, for counters and the history list.</summary>
+    public event Action<HistoryEntry>? Sent;
+
+    public EnvironmentDef? ActiveEnvironment
+    {
+        get => _activeEnvironment;
+        set
+        {
+            if (!SetProperty(ref _activeEnvironment, value)) return;
+            State.Environment = value?.Slug;
+            SaveState();
+        }
+    }
+
+    public void SaveState() => State.Save(StateDir);
+
+    public VariableScopes ScopesFor(WorkspaceItem item) => VariableScopes.Build(Workspace, item, ActiveEnvironment, State, Vault);
+
+    public async Task<ResponseResult> SendAsync(RequestItem item, RequestSpec editing, CancellationToken ct)
+    {
+        var scopes = ScopesFor(item);
+        var (auth, owner) = AuthResolver.Effective(item, editing.Auth);
+        ResponseResult result;
+        PreparedRequest? prepared = null;
+        try
+        {
+            prepared = RequestPreparer.Prepare(new RequestContext(editing, auth, owner, scopes, Vault, Workspace.Root));
+            result = await Engine.SendAsync(prepared, editing.Settings, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is RequestPreparationException or IOException or UnauthorizedAccessException or FormatException)
+        {
+            result = new ResponseResult
+            {
+                ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = editing.Method, ResolvedUrl = editing.Url,
+            };
+        }
+        finally
+        {
+            prepared?.Message.Dispose();
+        }
+
+        var entry = new HistoryEntry(DateTimeOffset.Now, result.Method, result.ResolvedUrl, result.Status,
+            result.Timings.Total.TotalMilliseconds, result.Body?.Length ?? 0, result.ErrorMessage, editing.Clone(),
+            result.Body is { IsBinary: false } b ? b.ReadText(HistoryStore.MaxBodyHead) : null);
+        try
+        {
+            History.Add(entry);
+            Cookies.Save(CookiesFile);
+        }
+        catch (IOException) { }
+        _dispatch(() => Sent?.Invoke(entry));
+        return result;
+    }
+
+    public IReadOnlyList<MissingSecret> MissingSecrets()
+    {
+        var missing = new List<MissingSecret>();
+        void Check(string key, string label)
+        {
+            if (string.IsNullOrEmpty(Vault.Get(key))) missing.Add(new MissingSecret(key, label));
+        }
+        foreach (var v in Workspace.Globals.Where(v => v.Secret)) Check(SecretKeys.Global(v.Key), $"Global variable {v.Key}");
+        foreach (var env in Workspace.Environments)
+            foreach (var v in env.Variables.Where(v => v.Secret)) Check(SecretKeys.Env(env.Slug, v.Key), $"{env.Name}: {v.Key}");
+        foreach (var item in Workspace.AllItems())
+        {
+            var auth = item switch { RequestItem r => r.Spec.Auth, FolderItem f => f.Auth, _ => null };
+            if (auth is not null)
+                foreach (var field in auth.VaultFields.Where(f => !auth.Fields.ContainsKey(f)))
+                    Check(SecretKeys.Auth(item.RelativePath, field), $"{item.Name}: {auth.Type} {field}");
+            if (item is FolderItem folder)
+                foreach (var v in folder.Variables.Where(v => v.Secret)) Check(SecretKeys.Var(folder.RelativePath, v.Key), $"{folder.Name}: {v.Key}");
+        }
+        return missing;
+    }
+
+    public void Track(IConflictTarget target)
+    {
+        lock (_targets) _targets.Add(target);
+    }
+
+    public void Untrack(IConflictTarget target)
+    {
+        lock (_targets) _targets.Remove(target);
+    }
+
+    /// <summary>Re-reads the whole workspace from disk, keeping the active environment by slug.</summary>
+    public void Reload()
+    {
+        var ws = WorkspaceStore.Open(Workspace.Root);
+        Workspace = ws;
+        Store = new WorkspaceStore(ws, Vault, Store.OwnWrites);
+        _activeEnvironment = ws.Environments.FirstOrDefault(e => e.Slug == State.Environment);
+        OnPropertyChanged(nameof(Workspace));
+        OnPropertyChanged(nameof(Store));
+        OnPropertyChanged(nameof(ActiveEnvironment));
+    }
+
+    WorkspaceWatcher StartWatcher()
+    {
+        var w = new WorkspaceWatcher(Workspace.Root, () => Store);
+        w.Changed += batch => _dispatch(() => OnDiskChanges(batch));
+        return w;
+    }
+
+    void OnDiskChanges(IReadOnlyList<WorkspaceChange> batch)
+    {
+        Reload();
+        List<IConflictTarget> targets;
+        lock (_targets) targets = _targets.ToList();
+        var structure = batch.Any(c => c.Kind == WorkspaceChangeKind.StructureChanged);
+        foreach (var t in targets)
+        {
+            var exists = Workspace.Find(t.RelativePath) is not null;
+            // For an open item only two things matter: it still exists (reload or conflict) or it is gone (draft).
+            if (structure || batch.Any(c => ItemPathOf(c.RelativePath) == t.RelativePath))
+                t.OnExternalChange(exists ? WorkspaceChangeKind.Changed : WorkspaceChangeKind.Removed);
+        }
+        ExternalChange?.Invoke(batch);
+    }
+
+    /// <summary>Maps a changed file to the item it belongs to: "collections/c/r.req.piml" and "collections/c/r.body.json" → "collections/c/r".</summary>
+    public static string ItemPathOf(string fileRelPath)
+    {
+        if (fileRelPath.EndsWith(RequestFileCodec.Extension, StringComparison.OrdinalIgnoreCase))
+            return fileRelPath[..^RequestFileCodec.Extension.Length];
+        var slash = fileRelPath.LastIndexOf('/');
+        var name = fileRelPath[(slash + 1)..];
+        var dir = slash >= 0 ? fileRelPath[..slash] : "";
+        if (name is FolderFileCodec.CollectionFile or FolderFileCodec.FolderFile || name.StartsWith('_')) return dir;
+        var dot = name.IndexOf('.');
+        return dot > 0 ? (dir.Length > 0 ? dir + "/" : "") + name[..dot] : fileRelPath;
+    }
+
+    public void Dispose()
+    {
+        _watcher.Dispose();
+        Engine.Dispose();
+        try
+        {
+            SaveState();
+            Vault.Save();
+            Cookies.Save(CookiesFile);
+        }
+        catch (IOException) { }
+    }
+}
