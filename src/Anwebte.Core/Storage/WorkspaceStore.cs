@@ -6,6 +6,9 @@ using Piml;
 namespace Anwebte.Core.Storage;
 
 /// <summary>Reads a workspace folder into a <see cref="Workspace"/> and writes every change back to disk.</summary>
+/// <summary>What the store last did to a path: the file's write time and length after a write, or length -1 when it removed it.</summary>
+public sealed record OwnWrite(DateTime At, DateTime LastWriteUtc, long Length);
+
 public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
 {
     public const string MarkerFile = "anwebte.piml";
@@ -21,8 +24,17 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
     public Workspace Workspace => ws;
     public SecretVault Vault => vault;
 
-    /// <summary>Full path → UTC write time of files this store wrote, so a watcher can ignore its own writes.</summary>
-    public ConcurrentDictionary<string, DateTime> OwnWrites { get; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Files this store wrote, moved or deleted, so a watcher can tell its own changes from outside ones.</summary>
+    public ConcurrentDictionary<string, OwnWrite> OwnWrites { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    void NoteOwn(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var info = new FileInfo(full);
+        OwnWrites[full] = info.Exists
+            ? new OwnWrite(DateTime.UtcNow, info.LastWriteTimeUtc, info.Length)
+            : new OwnWrite(DateTime.UtcNow, default, -1);
+    }
 
     // ---------------- open / create ----------------
 
@@ -284,14 +296,14 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
     void Write(string path, string text)
     {
         AtomicFile.WriteAllText(path, text);
-        OwnWrites[Path.GetFullPath(path)] = DateTime.UtcNow;
+        NoteOwn(path);
     }
 
     void DeleteFile(string path)
     {
         if (!File.Exists(path)) return;
         File.Delete(path);
-        OwnWrites[Path.GetFullPath(path)] = DateTime.UtcNow;
+        NoteOwn(path);
     }
 
     // ---------------- rename / move / duplicate / delete ----------------
@@ -355,7 +367,7 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
                 break;
             case FolderItem f:
                 if (Directory.Exists(DirOf(f))) Directory.Delete(DirOf(f), recursive: true);
-                OwnWrites[Path.GetFullPath(DirOf(f))] = DateTime.UtcNow;
+                NoteOwn(DirOf(f));
                 break;
         }
         if (item is CollectionItem c) ws.Collections.Remove(c);
@@ -394,8 +406,8 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
                     ? Path.Combine(ws.Root, CollectionsDir, newSlug)
                     : Path.Combine(DirOf(newParent), newSlug);
                 Directory.Move(from, to);
-                OwnWrites[Path.GetFullPath(from)] = DateTime.UtcNow;
-                OwnWrites[Path.GetFullPath(to)] = DateTime.UtcNow;
+                NoteOwn(from);
+                NoteOwn(to);
                 break;
             }
         }
@@ -406,8 +418,8 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault)
     void MoveFile(string from, string to)
     {
         File.Move(from, to, overwrite: false);
-        OwnWrites[Path.GetFullPath(from)] = DateTime.UtcNow;
-        OwnWrites[Path.GetFullPath(to)] = DateTime.UtcNow;
+        NoteOwn(from);
+        NoteOwn(to);
     }
 
     void SaveItem(WorkspaceItem item)
