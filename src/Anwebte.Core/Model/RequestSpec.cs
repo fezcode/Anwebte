@@ -1,0 +1,24 @@
+namespace Anwebte.Core.Model;
+
+/// <summary>Everything a request file holds.</summary>
+public sealed class RequestSpec
+{
+    public string Name { get; set; } = "";
+    public string Description { get; set; } = "";
+    public string Method { get; set; } = "GET";
+    public string Url { get; set; } = "";
+    public List<KeyValueRow> Params { get; set; } = new();
+    public List<KeyValueRow> PathVariables { get; set; } = new();
+    public List<KeyValueRow> Headers { get; set; } = new();
+    public RequestBody Body { get; set; } = new();
+    public AuthSpec Auth { get; set; } = new();
+    public RequestSettings Settings { get; set; } = new();
+    public ScriptSet Scripts { get; set; } = new();
+
+    public RequestSpec Clone() => new()
+    {
+        Name = Name, Description = Description, Method = Method, Url = Url,
+        Params = new(Params), PathVariables = new(PathVariables), Headers = new(Headers),
+        Body = Body.Clone(), Auth = Auth.Clone(), Settings = Settings.Clone(), Scripts = Scripts.Clone(),
+    };
+}

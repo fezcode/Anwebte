@@ -1,0 +1,214 @@
+using Anwebte.Core.Model;
+using Piml;
+using static Anwebte.Core.Storage.PimlMap;
+
+namespace Anwebte.Core.Storage;
+
+/// <summary>The text of a request file plus the sidecar files (name → content) it needs beside it.</summary>
+public sealed record RequestFileOutput(string Text, IReadOnlyDictionary<string, string> Sidecars);
+
+/// <summary>Reads and writes <c>&lt;slug&gt;.req.piml</c> files.</summary>
+public static class RequestFileCodec
+{
+    public const string Extension = ".req.piml";
+
+    public static RequestFileOutput Write(RequestSpec spec, string slug)
+    {
+        var sidecars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var root = new PimlObject { { "anwebte", 1 } };
+        root.Add("name", new PimlString(spec.Name));
+        PutText(root, "description", spec.Description, slug + ".description.md", sidecars);
+        root.Add("method", new PimlString(spec.Method));
+        root.Add("url", new PimlString(spec.Url));
+        if (spec.Params.Count > 0) root.Add("params", RowsToPiml(spec.Params));
+        if (spec.PathVariables.Count > 0) root.Add("path", RowsToPiml(spec.PathVariables));
+        if (spec.Headers.Count > 0) root.Add("headers", RowsToPiml(spec.Headers));
+        if (WriteAuth(spec.Auth) is { } auth) root.Add("auth", auth);
+        if (WriteBody(spec.Body, slug, sidecars) is { } body) root.Add("body", body);
+        if (WriteSettings(spec.Settings) is { } settings) root.Add("settings", settings);
+        var scripts = WriteScripts(spec.Scripts, slug, sidecars);
+        if (scripts.Count > 0) root.Add("scripts", scripts);
+        return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
+    }
+
+    public static RequestSpec Read(string text, Func<string, string?> readSidecar)
+    {
+        var root = Piml.Piml.Parse(text);
+        var spec = new RequestSpec
+        {
+            Name = Str(root, "name") ?? "",
+            Description = ReadText(root, "description", readSidecar),
+            Method = Str(root, "method") ?? "GET",
+            Url = Str(root, "url") ?? "",
+            Params = Rows(root, "params"),
+            PathVariables = Rows(root, "path"),
+            Headers = Rows(root, "headers"),
+        };
+        if (Obj(root, "auth") is { } auth) spec.Auth = ReadAuth(auth);
+        if (Obj(root, "body") is { } body) spec.Body = ReadBody(body, readSidecar);
+        if (Obj(root, "settings") is { } settings) spec.Settings = ReadSettings(settings);
+        if (Obj(root, "scripts") is { } scripts)
+        {
+            spec.Scripts.Pre = ReadText(scripts, "pre", readSidecar);
+            spec.Scripts.Test = ReadText(scripts, "test", readSidecar);
+        }
+        return spec;
+    }
+
+    // ---- shared with folder/collection files ----
+
+    internal static PimlObject? WriteAuth(AuthSpec auth)
+    {
+        if (auth.Type == "inherit" && auth.Fields.Count == 0 && auth.VaultFields.Count == 0) return null;
+        var o = new PimlObject { { "type", new PimlString(auth.Type) } };
+        var vault = new List<string>();
+        foreach (var (name, value) in auth.Fields)
+        {
+            if (IsVaulted(name, value)) { vault.Add(name); continue; }
+            o.Add(name, new PimlString(value));
+        }
+        foreach (var name in auth.VaultFields)
+            if (!auth.Fields.ContainsKey(name) && !vault.Contains(name)) vault.Add(name);
+        if (vault.Count > 0)
+        {
+            var arr = new PimlArray();
+            foreach (var v in vault) arr.Add(new PimlString(v));
+            o.Add("vault", arr);
+        }
+        return o;
+    }
+
+    /// <summary>True when the field's value belongs in the vault rather than the file.</summary>
+    public static bool IsVaulted(string field, string value) =>
+        AuthSpec.SensitiveFields.Contains(field) && value.Length > 0 && !AuthSpec.IsSingleVariable(value);
+
+    internal static AuthSpec ReadAuth(PimlObject o)
+    {
+        var auth = new AuthSpec { Type = Str(o, "type") ?? "inherit" };
+        foreach (var (key, node) in o)
+        {
+            if (key is "type" or "vault") continue;
+            auth.Fields[key] = Scalar(node) ?? "";
+        }
+        foreach (var v in Strings(o, "vault")) auth.VaultFields.Add(v);
+        return auth;
+    }
+
+    internal static PimlObject WriteScripts(ScriptSet scripts, string slug, Dictionary<string, string> sidecars)
+    {
+        var o = new PimlObject();
+        PutText(o, "pre", scripts.Pre, slug + ".pre.js", sidecars);
+        PutText(o, "test", scripts.Test, slug + ".test.js", sidecars);
+        return o;
+    }
+
+    /// <summary>Writes a free-text field inline when it round-trips exactly, otherwise as a sidecar file.</summary>
+    internal static void PutText(PimlObject o, string key, string value, string sidecarName, Dictionary<string, string> sidecars)
+    {
+        if (value.Length == 0) return;
+        if (Survives(value)) { o.Add(key, new PimlString(value)); return; }
+        sidecars[sidecarName] = value;
+        o.Add(key + "_file", new PimlString(sidecarName));
+    }
+
+    internal static string ReadText(PimlObject o, string key, Func<string, string?> readSidecar)
+    {
+        if (Str(o, key + "_file") is { } file)
+            return readSidecar(file) ?? throw new InvalidDataException($"Missing file {file}");
+        return Str(o, key) ?? "";
+    }
+
+    // ---- body ----
+
+    static PimlObject? WriteBody(RequestBody b, string slug, Dictionary<string, string> sidecars)
+    {
+        if (b.Mode == BodyMode.None) return null;
+        var o = new PimlObject { { "mode", ModeName(b.Mode) } };
+        switch (b.Mode)
+        {
+            case BodyMode.Raw:
+                o.Add("language", b.Language.ToString().ToLowerInvariant());
+                PutText(o, "raw", b.Raw, slug + ".body" + RawExtension(b.Language), sidecars);
+                break;
+            case BodyMode.UrlEncoded:
+                if (b.UrlEncoded.Count > 0) o.Add("urlencoded", RowsToPiml(b.UrlEncoded));
+                break;
+            case BodyMode.FormData:
+                var arr = new PimlArray();
+                foreach (var r in b.FormData)
+                {
+                    var row = new PimlObject { { "key", new PimlString(r.Key) } };
+                    if (r.Kind == FormRowKind.File) { row.Add("type", "file"); row.Add("src", new PimlString(r.Value)); }
+                    else row.Add("value", new PimlString(r.Value));
+                    if (!string.IsNullOrEmpty(r.Description)) row.Add("description", new PimlString(r.Description));
+                    if (!r.Enabled) row.Add("disabled", true);
+                    arr.Add(row);
+                }
+                if (arr.Count > 0) o.Add("formdata", arr);
+                break;
+            case BodyMode.Binary:
+                if (b.BinaryFile is { Length: > 0 }) o.Add("file", new PimlString(b.BinaryFile));
+                break;
+            case BodyMode.GraphQL:
+                PutText(o, "query", b.GraphQLQuery, slug + ".query.graphql", sidecars);
+                PutText(o, "variables", b.GraphQLVariables, slug + ".variables.json", sidecars);
+                break;
+        }
+        return o;
+    }
+
+    static RequestBody ReadBody(PimlObject o, Func<string, string?> readSidecar)
+    {
+        var b = new RequestBody { Mode = ParseMode(Str(o, "mode")) };
+        if (Enum.TryParse<RawLanguage>(Str(o, "language"), ignoreCase: true, out var lang)) b.Language = lang;
+        b.Raw = ReadText(o, "raw", readSidecar);
+        b.UrlEncoded = Rows(o, "urlencoded");
+        b.FormData = Items(o, "formdata").Select(r =>
+        {
+            var isFile = Str(r, "type") == "file";
+            return new FormRow(Str(r, "key") ?? "", (isFile ? Str(r, "src") : Str(r, "value")) ?? "",
+                isFile ? FormRowKind.File : FormRowKind.Text, !Bool(r, "disabled", false), Str(r, "description"));
+        }).ToList();
+        b.BinaryFile = Str(o, "file");
+        b.GraphQLQuery = ReadText(o, "query", readSidecar);
+        b.GraphQLVariables = ReadText(o, "variables", readSidecar);
+        return b;
+    }
+
+    static string ModeName(BodyMode m) => m.ToString().ToLowerInvariant();
+
+    static BodyMode ParseMode(string? s) => Enum.TryParse<BodyMode>(s, ignoreCase: true, out var m) ? m : BodyMode.None;
+
+    public static string RawExtension(RawLanguage l) => l switch
+    {
+        RawLanguage.Json => ".json",
+        RawLanguage.Xml => ".xml",
+        RawLanguage.Html => ".html",
+        RawLanguage.JavaScript => ".js",
+        _ => ".txt",
+    };
+
+    // ---- settings ----
+
+    static PimlObject? WriteSettings(RequestSettings s)
+    {
+        var o = new PimlObject();
+        if (!s.FollowRedirects) o.Add("follow_redirects", false);
+        if (!s.VerifyTls) o.Add("verify_tls", false);
+        if (s.TimeoutMs is { } t) o.Add("timeout_ms", t);
+        if (s.HttpVersion != "1.1") o.Add("http_version", new PimlString(s.HttpVersion));
+        if (!s.UseCookies) o.Add("cookies", false);
+        if (s.MaxResponseBytes > 0) o.Add("max_response_bytes", s.MaxResponseBytes);
+        return o.Count > 0 ? o : null;
+    }
+
+    static RequestSettings ReadSettings(PimlObject o) => new()
+    {
+        FollowRedirects = Bool(o, "follow_redirects", true),
+        VerifyTls = Bool(o, "verify_tls", true),
+        TimeoutMs = Long(o, "timeout_ms") is { } t ? (int)t : null,
+        HttpVersion = Str(o, "http_version") ?? "1.1",
+        UseCookies = Bool(o, "cookies", true),
+        MaxResponseBytes = Long(o, "max_response_bytes") ?? 0,
+    };
+}
