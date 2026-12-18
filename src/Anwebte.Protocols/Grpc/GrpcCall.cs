@@ -142,6 +142,11 @@ public sealed class GrpcStreamSession : IStreamSession
     int _closed;
 
     public MessageLog Log { get; } = new();
+    /// <summary>The call's status once it ended (0 is OK), with the server's detail.</summary>
+    public int? StatusCode { get; private set; }
+    public string StatusName { get; private set; } = "";
+    public string StatusDetail { get; private set; } = "";
+    public bool ClientStreaming => _writer is not null;
     public bool IsOpen => Volatile.Read(ref _closed) == 0;
     public Task Completion { get; private set; } = Task.CompletedTask;
 
@@ -202,10 +207,12 @@ public sealed class GrpcStreamSession : IStreamSession
             }
             else if (_single is not null) LogIn(await _single.ConfigureAwait(false));
             var trailers = SafeTrailers();
+            (StatusCode, StatusName) = (0, "OK");
             Closed("Closed: OK 0" + Describe(trailers));
         }
         catch (RpcException e)
         {
+            (StatusCode, StatusName, StatusDetail) = ((int)e.StatusCode, GrpcCall.StatusName(e.StatusCode), GrpcCall.Reason(e));
             Closed($"Closed: {GrpcCall.StatusName(e.StatusCode)} {(int)e.StatusCode}" + (GrpcCall.Reason(e) is { Length: > 0 } r ? " · " + r : "") + Describe(GrpcCall.Pairs(e.Trailers)));
         }
         catch (Exception e) when (e is OperationCanceledException or ObjectDisposedException or IOException or HttpRequestException)
@@ -259,6 +266,17 @@ public sealed class GrpcStreamSession : IStreamSession
         catch (InvalidOperationException e) { throw new ProtocolException($"Could not send: {e.Message}", e); }
         finally { _writeGate.Release(); }
         LogOut(json, bytes.Length);
+    }
+
+    /// <summary>Client and bidirectional calls: no more requests; the server answers and ends the call (runs use this).</summary>
+    public async Task CompleteRequestsAsync()
+    {
+        if (_writer is null || _halfClosed || !IsOpen) return;
+        _halfClosed = true;
+        await _writeGate.WaitAsync().ConfigureAwait(false);
+        try { await _writer.CompleteAsync().ConfigureAwait(false); }
+        catch (Exception e) when (e is RpcException or InvalidOperationException) { }
+        finally { _writeGate.Release(); }
     }
 
     /// <summary>Client and bidirectional calls: no more requests (the server answers and ends). Server streaming: cancels.</summary>

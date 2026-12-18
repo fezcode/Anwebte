@@ -6,4 +6,7 @@ namespace Anwebte.Core.Run;
 public interface IStreamStepRunner
 {
     Task<SendOutcome> RunAsync(RequestItem item, RequestSpec spec, SendOptions options, CancellationToken ct);
+
+    /// <summary>Whether this runner takes the step (a streaming kind, or a gRPC request whose method streams).</summary>
+    Task<bool> TakesAsync(RequestItem item, RequestSpec spec, SendOptions options, CancellationToken ct) => Task.FromResult(RequestKinds.IsStreaming(spec.Kind));
 }

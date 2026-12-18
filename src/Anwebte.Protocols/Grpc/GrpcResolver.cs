@@ -15,6 +15,8 @@ public sealed class GrpcResolver(string workspaceRoot)
 {
     readonly ConcurrentDictionary<string, ProtoSet> _files = new();
     readonly ConcurrentDictionary<string, ProtoSet> _reflected = new();
+    // A server that just failed reflection is not asked again for a few seconds (one dead server costs one timeout).
+    readonly ConcurrentDictionary<string, (DateTime At, Exception Error)> _failed = new();
 
     /// <summary>A path from a request: relative to the workspace, or absolute. Only .proto files are read.</summary>
     public string Resolve(string path)
@@ -40,9 +42,25 @@ public sealed class GrpcResolver(string workspaceRoot)
         if (!spec.Grpc.UseReflection) throw new ProtoException("Add the service's .proto files, or turn on server reflection.");
         var server = target.Address.GetLeftPart(UriPartial.Authority);
         if (!refresh && _reflected.TryGetValue(server, out var known)) return known;
-        var reflected = await GrpcReflection.LoadAsync(target, ct).ConfigureAwait(false);
-        _reflected[server] = reflected;
-        return reflected;
+        if (!refresh && _failed.TryGetValue(server, out var failed) && DateTime.UtcNow - failed.At < TimeSpan.FromSeconds(10))
+            throw new ProtoException(failed.Error.Message, failed.Error);
+        try
+        {
+            var reflected = await GrpcReflection.LoadAsync(target, ct).ConfigureAwait(false);
+            _reflected[server] = reflected;
+            _failed.TryRemove(server, out _);
+            return reflected;
+        }
+        catch (Exception e) when (e is ProtoException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            _failed[server] = (DateTime.UtcNow, e);
+            throw;
+        }
+        catch (OperationCanceledException e)
+        {
+            _failed[server] = (DateTime.UtcNow, new ProtoException($"{server} did not answer reflection in time.", e));
+            throw;
+        }
     }
 
     public async Task<GrpcMethod> MethodAsync(RequestSpec spec, GrpcTarget target, CancellationToken ct)

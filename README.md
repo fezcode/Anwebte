@@ -174,7 +174,7 @@ you edit it. Any theme can take your own accent color and glass level.
 
 ## Protocols
 
-Pick a request's kind beside its URL: HTTP, WebSocket, Socket.IO, SSE or SOAP. Every kind goes through
+Pick a request's kind beside its URL: HTTP, WebSocket, Socket.IO, SSE, SOAP, gRPC or MQTT. Every kind goes through
 the same engine, so variables, auth, cookies, proxy settings, CA trust and client certificates apply to
 a socket exactly as they do to a GET.
 
@@ -185,12 +185,14 @@ a socket exactly as they do to a GET.
 | **Socket.IO** | Engine.IO v4 with namespaces, named events, emits with acknowledgements, and a list of events to listen for. |
 | **Server-Sent Events** | A live event stream with ids and event types; reconnecting resumes after the last event seen. |
 | **SOAP** | SOAP 1.1 and 1.2 envelopes, SOAPAction, and faults shown as faults. Import a WSDL from a file or a URL and every operation becomes a request with a sample envelope. |
+| **gRPC** | Unary, server, client and bidirectional streaming calls, with types from server reflection or your `.proto` files (parsed in the app, no `protoc`). Messages are JSON with field completion and a sample body per method; the status, metadata and trailers show like any response. Import `.proto` files to get a request per method, or copy a call as `grpcurl`. |
+| **MQTT** | MQTT 5 and 3.1.1 over TCP, TLS and WebSocket: subscriptions with QoS, publishing with QoS and retain, a last will, and the broker's reason when it refuses or drops you. The login is the request's Basic auth, so the password stays in the vault. |
 
 An on-message script runs for every message received, with `pm.message`, `pm.socket.send()` and
 `pm.socket.close()` and the same tests and limits as any script. In the runner and the CLI a streaming
 request is a step like any other: it sends its saved messages, runs its tests on what comes back, and
 stops after a message count, its timeout or when a script closes it, so a run never hangs on an open
-socket.
+socket. A gRPC call that ends with an error status fails its step with the status and the server's detail.
 
 <p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
 
@@ -223,14 +225,14 @@ phase 1: Postman import and export, code generation, the waterfall, response dif
 ran your scripts: the `pm` API and its libraries, a console, a Tests tab, assertions and captures
 without code, and a variable trace. **0.5** completed phase 2 with the collection runner and data
 files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark. **0.6**
-(out now) adds GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import, in the app, the
-runner and the CLI. gRPC and MQTT come next, in 0.7.
+added GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import. **0.7** (out now) completes
+phase 3 with gRPC and MQTT, in the app, the runner and the CLI.
 
 | Phase | Scope |
 |---|---|
 | **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
 | **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
-| **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL (**0.6**); gRPC and MQTT (0.7). |
+| **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL, gRPC, MQTT. **Done in 0.7.** |
 | **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
 | **5. Flows** | Visual, node-based request chaining. |
 

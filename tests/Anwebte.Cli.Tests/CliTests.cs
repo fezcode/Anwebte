@@ -296,3 +296,42 @@ public sealed class CliStreamTests : IAsyncLifetime, IDisposable
         Assert.Contains("echoed", File.ReadAllText(Directory.GetFiles(outDir, "*.xml").Single()));
     }
 }
+
+public sealed class CliGrpcTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    Anwebte.Protocols.Tests.GrpcServer _server = null!;
+
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync() => _server = await Anwebte.Protocols.Tests.GrpcServer.StartAsync();
+    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Cli_RunsGrpcStep()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var c = store.CreateCollection("Shop");
+        var get = new RequestSpec { Kind = RequestKinds.Grpc, Url = _server.Url.Replace("http://", "grpc://") };
+        get.Grpc.Service = "shop.Catalog";
+        get.Grpc.Method = "GetItem";
+        get.Body = new RequestBody { Mode = BodyMode.Raw, Language = RawLanguage.Json, Raw = "{ \"id\": 4 }" };
+        get.Scripts.Test = "pm.test('item 4', () => pm.expect(pm.response.json().name).to.equal('item 4'));";
+        store.CreateRequest(c, "Get item", get);
+        var list = new RequestSpec { Kind = RequestKinds.Grpc, Url = _server.Url };
+        list.Grpc.Service = "shop.Catalog";
+        list.Grpc.Method = "ListItems";
+        list.Body = new RequestBody { Mode = BodyMode.Raw, Raw = "{ \"count\": 2 }" };
+        store.CreateRequest(c, "List items", list);
+
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(["run", root, "--collection", "Shop"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult();
+        Assert.True(code == 0, o.ToString() + e);
+        Assert.Contains("1 of 1 tests passed", o.ToString());
+        Assert.Contains("2 messages received", o.ToString());
+    }
+}
