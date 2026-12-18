@@ -101,7 +101,12 @@ public sealed class WorkspaceWatcher : IDisposable
             _pending.Clear();
             _overflow = false;
         }
-        Changed?.Invoke(batch);
+        try { Changed?.Invoke(batch); }
+        catch (Exception e)
+        {
+            // A timer thread must never take the process down; listeners report their own failures.
+            System.Diagnostics.Trace.WriteLine($"WorkspaceWatcher listener failed: {e}");
+        }
     }
 
     public void Dispose()

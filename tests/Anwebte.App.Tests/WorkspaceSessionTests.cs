@@ -133,3 +133,21 @@ public class WorkspaceSessionTests : IDisposable
         Assert.Equal(WorkspaceChangeKind.Changed, kind);
     }
 }
+
+public class WorkspaceMissingTests
+{
+    [Fact]
+    public void DeletedWorkspace_RaisesMissing_AndDoesNotThrow()
+    {
+        using var dir = new TempDir();
+        var root = dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(dir.File("home")), new FakeProtector(), a => a());
+        var missing = new ManualResetEventSlim();
+        s.WorkspaceMissing += () => missing.Set();
+        Thread.Sleep(300);
+        Directory.Delete(root, true);
+        Assert.True(missing.Wait(3000));
+        Assert.True(s.IsMissing);
+    }
+}

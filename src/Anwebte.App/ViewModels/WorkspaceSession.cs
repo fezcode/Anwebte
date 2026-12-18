@@ -166,9 +166,28 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
         return w;
     }
 
+    /// <summary>Raised on the UI thread when the workspace folder or its marker file disappears.</summary>
+    public event Action? WorkspaceMissing;
+
+    public bool IsMissing { get; private set; }
+
     void OnDiskChanges(IReadOnlyList<WorkspaceChange> batch)
     {
-        Reload();
+        if (!WorkspaceStore.IsWorkspace(Workspace.Root))
+        {
+            if (!IsMissing)
+            {
+                IsMissing = true;
+                WorkspaceMissing?.Invoke();
+            }
+            return;
+        }
+        IsMissing = false;
+        try { Reload(); }
+        catch (Exception e) when (e is InvalidOperationException or IOException or UnauthorizedAccessException or Piml.PimlException)
+        {
+            return;
+        }
         List<IConflictTarget> targets;
         lock (_targets) targets = _targets.ToList();
         var structure = batch.Any(c => c.Kind == WorkspaceChangeKind.StructureChanged);
