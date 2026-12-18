@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Anwebte.Core/Anwebte.Core.csproj" />
+    <Project Path="src/Anwebte.App/Anwebte.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Anwebte.Core.Tests/Anwebte.Core.Tests.csproj" />
+    <Project Path="tests/Anwebte.App.Tests/Anwebte.App.Tests.csproj" />
+  </Folder>
+</Solution>
