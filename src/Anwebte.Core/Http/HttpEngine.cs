@@ -14,7 +14,7 @@ public sealed class HttpEngine : IDisposable
     readonly CookieJar _cookies;
     readonly string _tempDir;
     public const int MaxRedirects = 10;
-    readonly Dictionary<bool, HttpMessageInvoker> _invokers = new();
+    readonly Dictionary<(bool Verify, string? Credential), HttpMessageInvoker> _invokers = new();
     readonly object _gate = new();
 
     static HttpEngine() => _ = TlsEventListener.Instance;
@@ -62,6 +62,7 @@ public sealed class HttpEngine : IDisposable
                 await preflight.PrepareAsync(msg, prepared.AuthFields, authContext, linked.Token).ConfigureAwait(false);
             if (msg.Content is not null && (settings.FollowRedirects || prepared.AuthApplier is Auth.IAuthHandshake))
                 await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
+            var credential = prepared.AuthApplier is Auth.ICredentialAuth ca ? ca.Credentials(prepared.AuthFields) : ((System.Net.ICredentials, string)?)null;
             var current = msg;
             var hops = 0;
             var hopStart = start;
@@ -69,7 +70,7 @@ public sealed class HttpEngine : IDisposable
             while (true)
             {
                 hopStart = Stopwatch.GetTimestamp();
-                response = await Invoker(settings).SendAsync(current, linked.Token).ConfigureAwait(false);
+                response = await Invoker(settings, credential).SendAsync(current, linked.Token).ConfigureAwait(false);
                 if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
                     _cookies.Store(current.RequestUri!, setCookies);
                 if (!settings.FollowRedirects || !IsRedirect(response.StatusCode) || response.Headers.Location is not { } location) break;
@@ -208,11 +209,11 @@ public sealed class HttpEngine : IDisposable
         };
     }
 
-    HttpMessageInvoker Invoker(RequestSettings s)
+    HttpMessageInvoker Invoker(RequestSettings s, (System.Net.ICredentials Credentials, string Key)? credential = null)
     {
         lock (_gate)
         {
-            var key = s.VerifyTls;
+            var key = (s.VerifyTls, credential?.Key);
             if (_invokers.TryGetValue(key, out var inv)) return inv;
             var handler = new SocketsHttpHandler
             {
@@ -220,6 +221,8 @@ public sealed class HttpEngine : IDisposable
                 AutomaticDecompression = DecompressionMethods.None,
                 // Redirects are followed by SendAsync so each hop stores its cookies and credentials stay on their origin.
                 AllowAutoRedirect = false,
+                Credentials = credential?.Credentials,
+                PreAuthenticate = false,
                 PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
                 UseProxy = false,
                 ConnectCallback = (ctx, token) =>

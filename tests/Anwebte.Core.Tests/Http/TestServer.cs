@@ -81,6 +81,12 @@ public sealed class TestServer : IAsyncLifetime
         app.Map("/redirect-to", (string url) => Results.Redirect(url));
         app.Map("/redirect-code/{code:int}", (int code, HttpContext ctx) => { ctx.Response.StatusCode = code; ctx.Response.Headers.Location = "/echo"; return Task.CompletedTask; });
         app.Map("/loop", () => Results.Redirect("/loop"));
+        app.Map("/digest/{algo}", (string algo, HttpContext ctx) => DigestCheck(ctx, algo == "sha256" ? "SHA-256" : "MD5"));
+        app.Map("/digest-reject", (HttpContext ctx) =>
+        {
+            ctx.Response.Headers.WWWAuthenticate = "Digest realm=\"test\", qop=\"auth\", nonce=\"n123\", opaque=\"o1\"";
+            return Results.StatusCode(401);
+        });
         app.Map("/needs-retry", (HttpContext ctx) => ctx.Request.Headers.ContainsKey("X-Retry") ? Results.Ok("ok") : Results.StatusCode(401));
         app.Map("/binary", async (HttpContext ctx) =>
         {
@@ -93,6 +99,26 @@ public sealed class TestServer : IAsyncLifetime
         var addresses = app.Urls.ToList();
         Url = addresses.First(a => a.StartsWith("http://", StringComparison.Ordinal));
         HttpsUrl = addresses.First(a => a.StartsWith("https://", StringComparison.Ordinal));
+    }
+
+    public const string DigestUser = "ada", DigestPassword = "s3cret", DigestRealm = "test@anwebte", DigestNonce = "dcd98b7102dd2f0e8b11d0f600bfb0c093";
+
+    static IResult DigestCheck(HttpContext ctx, string algorithm)
+    {
+        IResult Challenge()
+        {
+            ctx.Response.Headers.WWWAuthenticate = $"Digest realm=\"{DigestRealm}\", qop=\"auth\", algorithm={algorithm}, nonce=\"{DigestNonce}\", opaque=\"5ccc069c403ebaf9f0171e9517f40e41\"";
+            return Results.StatusCode(401);
+        }
+        var header = ctx.Request.Headers.Authorization.ToString();
+        if (!header.StartsWith("Digest ", StringComparison.Ordinal)) return Challenge();
+        var p = System.Text.RegularExpressions.Regex.Matches(header, "(\\w+)=(?:\"([^\"]*)\"|([^,\\s]*))")
+            .ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Success ? m.Groups[2].Value : m.Groups[3].Value);
+        string H(string s) => Convert.ToHexString(algorithm == "SHA-256" ? SHA256.HashData(Encoding.UTF8.GetBytes(s)) : MD5.HashData(Encoding.UTF8.GetBytes(s))).ToLowerInvariant();
+        var ha1 = H($"{DigestUser}:{DigestRealm}:{DigestPassword}");
+        var ha2 = H($"{ctx.Request.Method}:{p.GetValueOrDefault("uri")}");
+        var expected = H($"{ha1}:{DigestNonce}:{p.GetValueOrDefault("nc")}:{p.GetValueOrDefault("cnonce")}:auth:{ha2}");
+        return p.GetValueOrDefault("username") == DigestUser && p.GetValueOrDefault("response") == expected ? Results.Ok("digest ok") : Challenge();
     }
 
     public async Task DisposeAsync()
