@@ -252,6 +252,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         throw first!;
     }
 
+    public void OpenCapture()
+    {
+        ActiveTab = null;
+        Editor = new CapturePageViewModel(Session);
+    }
+
     public void OpenSchedules()
     {
         ActiveTab = null;

@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:cap="using:Anwebte.Mock.Capture"
+             xmlns:core="using:Anwebte.Core.Model"
+             x:Class="Anwebte.App.Views.CaptureView"
+             x:DataType="vm:CapturePageViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,Auto,*" Margin="20,16">
+    <StackPanel Spacing="2">
+      <TextBlock Text="Capture proxy" FontSize="18" FontWeight="SemiBold"/>
+      <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                 Text="Point a browser or client at the proxy and its requests are recorded. ANWEBTE never changes your system proxy. HTTPS passes through unseen unless you install ANWEBTE's capture certificate below."/>
+    </StackPanel>
+    <Border Grid.Row="1" Margin="0,14,0,0" Padding="12" CornerRadius="6" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1">
+      <WrapPanel ItemSpacing="10" LineSpacing="8">
+        <TextBlock Text="Port" VerticalAlignment="Center" Classes="muted"/>
+        <TextBox Width="80" Text="{Binding Port}" FontFamily="{StaticResource Numeric}" IsEnabled="{Binding !IsRunning}"/>
+        <CheckBox Content="Open HTTPS" IsChecked="{Binding DecryptHttps}" IsEnabled="{Binding !IsRunning}"/>
+        <Button Classes="signal" Content="Start" Click="StartClick" IsVisible="{Binding !IsRunning}"/>
+        <Button Classes="text" Content="Stop" Click="StopClick" IsVisible="{Binding IsRunning}"/>
+        <SelectableTextBlock Text="{Binding Status}" VerticalAlignment="Center" FontFamily="{StaticResource Mono}" FontSize="12"/>
+      </WrapPanel>
+    </Border>
+    <Border Grid.Row="2" Margin="0,8,0,0" Padding="12,8" CornerRadius="6" BorderBrush="{DynamicResource Rule}" BorderThickness="1">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock VerticalAlignment="Center" FontSize="12" Text="Capture certificate:"/>
+        <TextBlock VerticalAlignment="Center" FontSize="12" Text="installed for this Windows user" IsVisible="{Binding RootInstalled}"/>
+        <TextBlock VerticalAlignment="Center" FontSize="12" Classes="muted" Text="not installed (HTTPS is only passed through)" IsVisible="{Binding !RootInstalled}"/>
+        <Button Classes="text" Content="Install…" Click="InstallClick" IsVisible="{Binding !RootInstalled}" ToolTip.Tip="Windows asks you to confirm. Remove it again with one click."/>
+        <Button Classes="text" Content="Remove" Click="RemoveClick" IsVisible="{Binding RootInstalled}"/>
+      </StackPanel>
+    </Border>
+    <WrapPanel Grid.Row="3" Margin="0,10,0,0" ItemSpacing="8" LineSpacing="6">
+      <TextBox Width="220" Watermark="Only URLs containing…" Text="{Binding Filter}"/>
+      <ComboBox Width="190" ItemsSource="{Binding Collections}" SelectedItem="{Binding SaveTarget}" PlaceholderText="Collection">
+        <ComboBox.ItemTemplate><DataTemplate x:DataType="core:CollectionItem"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+      </ComboBox>
+      <Button Classes="text" Content="Save to collection" Click="SaveClick" ToolTip.Tip="The selected request, or all shown; credentials go to the vault"/>
+      <Button Classes="text" Content="Add to history" Click="HistoryClick"/>
+      <Button Classes="text" Content="Clear" Click="ClearClick"/>
+      <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"/>
+    </WrapPanel>
+    <ListBox Grid.Row="4" Margin="0,10,0,0" ItemsSource="{Binding Exchanges}" SelectedItem="{Binding Selected}" Background="Transparent">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="cap:CapturedExchange">
+          <Grid ColumnDefinitions="70,70,*,50,70" ColumnSpacing="8">
+            <TextBlock Text="{Binding At, StringFormat='{}{0:HH:mm:ss}'}" Classes="faint numeric" FontSize="12"/>
+            <TextBlock Grid.Column="1" Text="{Binding Method}" FontFamily="{StaticResource Numeric}" FontWeight="SemiBold" FontSize="12"/>
+            <TextBlock Grid.Column="2" Text="{Binding Url}" FontFamily="{StaticResource Mono}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Grid.Column="3" Text="{Binding Status}" FontFamily="{StaticResource Numeric}" FontSize="12"/>
+            <TextBlock Grid.Column="4" Text="{Binding Ms, StringFormat='{}{0:0} ms'}" Classes="muted numeric" FontSize="12"/>
+          </Grid>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </Grid>
+</UserControl>

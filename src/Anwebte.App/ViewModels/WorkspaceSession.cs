@@ -311,6 +311,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     /// <summary>Performance pages by folder: a running load test survives leaving its page and stops with the workspace.</summary>
     public Dictionary<string, PerfPageViewModel> PerfPages { get; } = new(StringComparer.Ordinal);
 
+    /// <summary>The capture proxy while it runs (it survives leaving its page and stops with the workspace).</summary>
+    public Anwebte.Mock.Capture.CaptureProxy? Capture { get; set; }
+
     SchedulerService? _scheduler;
     /// <summary>Scheduled runs of this workspace (its timer starts only when the main window asks).</summary>
     public SchedulerService Scheduler => _scheduler ??= new SchedulerService(this);
@@ -321,6 +324,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
             try { server.StopAsync().GetAwaiter().GetResult(); } catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException) { }
         MockServers.Clear();
         foreach (var page in PerfPages.Values) page.Stop();
+        if (Capture is { } capture)
+            try { capture.DisposeAsync().AsTask().GetAwaiter().GetResult(); } catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException) { }
+        Capture = null;
         _scheduler?.Dispose();
         _watcher.Dispose();
         Engine.Dispose();

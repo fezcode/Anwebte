@@ -54,6 +54,7 @@
               <Separator/>
               <MenuItem Header="Mock servers" Click="MocksClick"/>
               <MenuItem Header="Scheduled runs" Click="SchedulesClick"/>
+              <MenuItem Header="Capture proxy" Click="CaptureClick"/>
               <Separator/>
               <MenuItem Header="New workspace…" Click="NewWorkspaceClick"/>
               <MenuItem Header="Open workspace…" Click="OpenWorkspaceClick"/>
