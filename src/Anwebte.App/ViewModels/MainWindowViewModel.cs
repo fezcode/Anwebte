@@ -13,6 +13,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Session = session;
         Themes = themes;
         SidebarVm = new SidebarViewModel(session);
+        // Scheduled runs run while this window is open; a failure shows in the status bar.
+        session.Scheduler.Notice += message => ErrorText = message;
+        session.Scheduler.Start();
         Sidebar = SidebarVm;
         SidebarVm.OpenRequest += r => Open(r);
         SidebarVm.Renamed += (oldPath, newPath) =>
@@ -238,6 +241,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             catch (Protocols.Grpc.ProtoException e) { first ??= e; }
         }
         throw first!;
+    }
+
+    public void OpenSchedules()
+    {
+        ActiveTab = null;
+        Editor = new SchedulesPageViewModel(Session);
     }
 
     public void OpenMocks()
