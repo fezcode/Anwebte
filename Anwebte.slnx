@@ -12,5 +12,6 @@
     <Project Path="tests/Anwebte.Protocols.Tests/Anwebte.Protocols.Tests.csproj" />
     <Project Path="tests/Anwebte.App.Tests/Anwebte.App.Tests.csproj" />
     <Project Path="tests/Anwebte.Cli.Tests/Anwebte.Cli.Tests.csproj" />
+    <Project Path="tests/Anwebte.TestServers/Anwebte.TestServers.csproj" />
   </Folder>
 </Solution>

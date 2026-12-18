@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Anwebte.App\Anwebte.App.csproj" />
+    <ProjectReference Include="..\Anwebte.TestServers\Anwebte.TestServers.csproj" />
   </ItemGroup>
 </Project>

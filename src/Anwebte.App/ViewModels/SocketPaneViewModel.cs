@@ -164,7 +164,7 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
         // Prepared as an HTTP GET to the same place (variables, auth, cookies, proxy and TLS), shared with runs.
         var target = StreamTarget.Prepare(session.Engine, item, spec, scopes, session.Vault, session.Workspace.Root);
         // Reconnecting an SSE tab resumes after the last event seen.
-        var stream = await target.OpenAsync(spec, spec.Kind == RequestKinds.Sse ? _lastEventId : null, ct).ConfigureAwait(false);
+        var stream = await target.OpenAsync(spec, spec.Kind == RequestKinds.Sse ? _lastEventId : null, ct, session.Grpc).ConfigureAwait(false);
         if (stream is SseSession sse) _lastSse = sse;
         return stream;
     }

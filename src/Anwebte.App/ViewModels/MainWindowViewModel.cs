@@ -127,12 +127,29 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened. File reading and writing run off the UI thread.</summary>
     public async Task ImportFilesAsync(IEnumerable<string> paths)
     {
-        var list = paths.ToList();
+        var all = paths.ToList();
+        // .proto files are read together (they import each other); everything else one by one.
+        var protos = all.Where(p => p.EndsWith(".proto", StringComparison.OrdinalIgnoreCase)).ToList();
+        var list = all.Except(protos).ToList();
         var store = Session.Store;
         var (report, errors) = await Task.Run(() =>
         {
             var report = new Core.Interop.ImportReport();
             var errors = new List<string>();
+            if (protos.Count > 0)
+            {
+                try
+                {
+                    var r = ImportProtos(protos, store);
+                    report.Collections += r.Collections;
+                    report.Requests += r.Requests;
+                    report.Warnings.AddRange(r.Warnings);
+                }
+                catch (Exception e) when (e is Protocols.Grpc.ProtoException or IOException or UnauthorizedAccessException)
+                {
+                    errors.Add(e.Message);
+                }
+            }
             foreach (var path in list)
             {
                 try
@@ -193,6 +210,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             ErrorText = "Could not import the WSDL: " + e.Message;
         }
+    }
+
+    /// <summary>
+    /// .proto files with their import folder guessed: the files' common folder, or the nearest folder above it from
+    /// which their imports resolve (a file at protos/shop/catalog.proto importing shop/shapes.proto needs protos).
+    /// </summary>
+    static Core.Interop.ImportReport ImportProtos(IReadOnlyList<string> files, Core.Storage.WorkspaceStore store)
+    {
+        var dirs = files.Select(f => Path.GetDirectoryName(Path.GetFullPath(f))!).ToList();
+        var common = dirs.Aggregate((a, b) =>
+        {
+            while (!(b + Path.DirectorySeparatorChar).StartsWith(a + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) a = Path.GetDirectoryName(a) ?? a;
+            return a;
+        });
+        Protocols.Grpc.ProtoException? first = null;
+        for (var (dir, up) = (common, 0); dir is not null && up < 4; dir = Path.GetDirectoryName(dir), up++)
+        {
+            try { return Protocols.Grpc.ProtoImporter.Import(files, [dir], store); }
+            catch (Protocols.Grpc.ProtoException e) { first ??= e; }
+        }
+        throw first!;
     }
 
     /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>

@@ -17,7 +17,14 @@ public partial class RequestTabView : UserControl
 
     void ReloadClick(object? sender, RoutedEventArgs e) => Vm?.ReloadFromDisk();
     void KeepMineClick(object? sender, RoutedEventArgs e) => Vm?.KeepMine();
-    void UndoCurlClick(object? sender, RoutedEventArgs e) => Vm?.UndoCurlPaste();
+    void UndoCurlClick(object? sender, RoutedEventArgs e) => Vm?.UndoCurlPaste();
+    async void LoadGrpcClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is RequestTabViewModel vm) await vm.LoadGrpcMethodsAsync();
+    }
+
+    void GrpcTemplateClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.FillGrpcTemplate();
+
     void CancelClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
 

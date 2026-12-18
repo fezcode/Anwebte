@@ -240,6 +240,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         KindChoice = KindChoices.FirstOrDefault(k => k.Value == spec.Kind) ?? KindChoices[0];
         SoapVersion12 = spec.Soap.Version == Core.Soap.SoapVersion.Soap12;
         SoapAction = spec.Soap.Action;
+        LoadGrpc(spec.Grpc);
+        if (spec.Kind == RequestKinds.Grpc && Body.Mode != BodyMode.Raw) { Body.Mode = BodyMode.Raw; Body.Language = RawLanguage.Json; }
         Socket.Load(spec.Socket);
         FollowRedirects = spec.Settings.FollowRedirects;
         VerifyTls = spec.Settings.VerifyTls;
@@ -286,6 +288,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Kind = KindChoice.Value,
         Socket = SocketWithMessages(),
         Soap = new Core.Soap.SoapSpec { Version = SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11, Action = SoapAction },
+        Grpc = GrpcToSpec(),
     };
 
     SocketSpec SocketWithMessages()
@@ -300,7 +303,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public sealed record KindOption(string Value, string Label);
 
     public static IReadOnlyList<KindOption> KindChoices { get; } =
-        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP")];
+        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP"), new(RequestKinds.Grpc, "gRPC")];
 
     [ObservableProperty] KindOption _kindChoice = KindChoices[0];
     [ObservableProperty] bool _soapVersion12;
@@ -308,7 +311,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public bool IsSoap => KindChoice.Value == RequestKinds.Soap;
     partial void OnSoapVersion12Changed(bool value) => Touch();
     partial void OnSoapActionChanged(string value) => Touch();
-    public bool IsStreaming => RequestKinds.IsStreaming(KindChoice.Value);
+    public bool IsStreaming => RequestKinds.IsStreaming(KindChoice.Value) || (IsGrpc && SelectedGrpcMethod is { IsStreaming: true });
+    /// <summary>The HTTP method box: not for gRPC (its method is the RPC).</summary>
+    public bool ShowsHttpMethod => IsHttpLike && !IsGrpc;
     /// <summary>What the tab strip shows: the method, or WS/SIO/SSE.</summary>
     public string TabTag => RequestKinds.Tag(KindChoice.Value, Method ?? "GET");
     public bool IsHttpLike => !IsStreaming;
@@ -317,6 +322,14 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnKindChoiceChanged(KindOption value)
     {
         OnPropertyChanged(nameof(IsSoap));
+        OnPropertyChanged(nameof(IsGrpc));
+        OnPropertyChanged(nameof(ShowsHttpMethod));
+        // A gRPC request's body is the message, as JSON.
+        if (!_loading && value.Value == RequestKinds.Grpc)
+        {
+            Method = "POST";
+            if (Body.Mode != BodyMode.Raw) { Body.Mode = BodyMode.Raw; Body.Language = RawLanguage.Json; }
+        }
         // A request turned into SOAP gets POST and an envelope to fill in.
         if (!_loading && value.Value == RequestKinds.Soap)
         {
@@ -332,6 +345,119 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         OnPropertyChanged(nameof(IsHttpLike));
         OnPropertyChanged(nameof(TabTag));
         Touch();
+    }
+
+    // ---- gRPC ----
+
+    /// <summary>A method to pick: known by name from the file until descriptors are loaded.</summary>
+    public sealed record GrpcMethodChoice(string Service, string Name, Protocols.Grpc.GrpcMethod? Method)
+    {
+        public string Display => $"{Service}/{Name}";
+        public string Kind => Method?.Kind ?? "";
+        public bool IsStreaming => Method is { ClientStreaming: true } or { ServerStreaming: true };
+    }
+
+    public bool IsGrpc => KindChoice.Value == RequestKinds.Grpc;
+    public System.Collections.ObjectModel.ObservableCollection<GrpcMethodChoice> GrpcMethods { get; } = new();
+    [ObservableProperty] GrpcMethodChoice? _selectedGrpcMethod;
+    [ObservableProperty] bool _grpcUseReflection = true;
+    [ObservableProperty] string _grpcProtoFilesText = "";
+    [ObservableProperty] string _grpcImportDirsText = "";
+    [ObservableProperty] string _grpcDeadlineMs = "";
+    [ObservableProperty] string _grpcStatus = "";
+    [ObservableProperty] bool _isLoadingGrpc;
+
+    void LoadGrpc(GrpcSpec g)
+    {
+        GrpcUseReflection = g.UseReflection;
+        GrpcProtoFilesText = string.Join("\n", g.ProtoFiles);
+        GrpcImportDirsText = string.Join("\n", g.ImportDirs);
+        GrpcDeadlineMs = g.DeadlineMs > 0 ? g.DeadlineMs.ToString(System.Globalization.CultureInfo.InvariantCulture) : "";
+        GrpcMethods.Clear();
+        if (g.Service.Length > 0 && g.Method.Length > 0) GrpcMethods.Add(new GrpcMethodChoice(g.Service, g.Method, null));
+        SelectedGrpcMethod = GrpcMethods.FirstOrDefault();
+    }
+
+    static List<string> Lines(string text) => text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+
+    GrpcSpec GrpcToSpec() => new()
+    {
+        Service = SelectedGrpcMethod?.Service ?? "",
+        Method = SelectedGrpcMethod?.Name ?? "",
+        ProtoFiles = Lines(GrpcProtoFilesText),
+        ImportDirs = Lines(GrpcImportDirsText),
+        UseReflection = GrpcUseReflection,
+        DeadlineMs = int.TryParse(GrpcDeadlineMs, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var d) ? d : 0,
+    };
+
+    partial void OnSelectedGrpcMethodChanged(GrpcMethodChoice? value)
+    {
+        OnPropertyChanged(nameof(IsStreaming));
+        OnPropertyChanged(nameof(IsHttpLike));
+        OnPropertyChanged(nameof(ShowsHttpMethod));
+        Body.CustomCompleter = value?.Method is { } m ? (text, cursor) => Protocols.Grpc.ProtoCompletion.At(m.Input, text, cursor, out _) : null;
+        Touch();
+    }
+
+    partial void OnGrpcUseReflectionChanged(bool value) => Touch();
+    partial void OnGrpcProtoFilesTextChanged(string value) => Touch();
+    partial void OnGrpcImportDirsTextChanged(string value) => Touch();
+    partial void OnGrpcDeadlineMsChanged(string value) => Touch();
+
+    /// <summary>Lists the methods: from the request's .proto files, or by asking the server (only when the user asks).</summary>
+    public async Task LoadGrpcMethodsAsync()
+    {
+        if (IsLoadingGrpc) return;
+        IsLoadingGrpc = true;
+        GrpcStatus = GrpcProtoFilesText.Trim().Length > 0 ? "Reading the .proto files…" : "Asking the server…";
+        var spec = ToSpec();
+        var scopes = _session.ScopesFor(Item);
+        try
+        {
+            var set = await Task.Run(async () =>
+            {
+                var target = Protocols.StreamTarget.Prepare(_session.Engine, Item, spec, scopes, _session.Vault, _session.Workspace.Root);
+                return await _session.Grpc.LoadAsync(spec, target.Grpc, CancellationToken.None, refresh: true);
+            });
+            var keep = SelectedGrpcMethod?.Display;
+            GrpcMethods.Clear();
+            foreach (var m in set.Services.SelectMany(s => s.Methods)) GrpcMethods.Add(new GrpcMethodChoice(m.Service, m.Name, m));
+            SelectedGrpcMethod = GrpcMethods.FirstOrDefault(m => m.Display == keep) ?? GrpcMethods.FirstOrDefault();
+            GrpcStatus = $"{GrpcMethods.Count} method{(GrpcMethods.Count == 1 ? "" : "s")} in {set.Services.Count} service{(set.Services.Count == 1 ? "" : "s")}"
+                + (spec.Grpc.ProtoFiles.Count > 0 ? " from the .proto files" : " from server reflection");
+        }
+        catch (Exception e) when (e is Protocols.Grpc.ProtoException or Protocols.ProtocolException or RequestPreparationException or UriFormatException or ArgumentException or IOException)
+        {
+            GrpcMethods.Clear();
+            SelectedGrpcMethod = null;
+            GrpcStatus = e.Message;
+        }
+        finally { IsLoadingGrpc = false; }
+    }
+
+    /// <summary>Fills the body with a sample message for the chosen method.</summary>
+    public void FillGrpcTemplate()
+    {
+        if (SelectedGrpcMethod?.Method is not { } m) return;
+        Body.Mode = BodyMode.Raw;
+        Body.Language = RawLanguage.Json;
+        Body.Raw = Protocols.Grpc.ProtoCodec.Template(m.Input);
+    }
+
+    /// <summary>The request as a grpcurl command.</summary>
+    public string GrpcurlCommand()
+    {
+        var spec = ToSpec();
+        try
+        {
+            var target = Protocols.StreamTarget.Prepare(_session.Engine, Item, spec, _session.ScopesFor(Item), _session.Vault, _session.Workspace.Root);
+            return Protocols.Grpc.Grpcurl.Generate(target.Url, target.Headers.Where(h => !h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)).ToList(),
+                target.Body, spec.Grpc.Service, spec.Grpc.Method, spec.Grpc.ProtoFiles, spec.Grpc.ImportDirs);
+        }
+        catch (Exception e) when (e is RequestPreparationException or UriFormatException or ArgumentException)
+        {
+            return "Cannot generate the command: " + e.Message;
+        }
     }
 
     // ---- scripts, checks, trace ----
@@ -671,6 +797,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         get
         {
             if (!ShowCode) return "";
+            if (IsGrpc) return GrpcurlCommand();
             if (IsStreaming) return "Code generation is for HTTP requests.";
             try { return CodeGenerator.Generate(Render(CodeResolveVariables)); }
             catch (ArgumentException e) { return "Cannot generate code: " + e.Message.Split(" (Parameter")[0]; }
