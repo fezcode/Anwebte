@@ -31,7 +31,7 @@ public class ShellLayoutTests : IDisposable
         Theme(mode);
         var root = _dir.File("ws");
         if (!WorkspaceStore.IsWorkspace(root)) WorkspaceStore.Create(root, "Demo APIs");
-        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
         var window = new MainWindow { DataContext = new MainWindowViewModel(session, new ThemeManager { Mode = mode }), Width = 1180, Height = 720 };
         window.Show();
         return window;
@@ -150,7 +150,7 @@ public class SidebarRenderTests : IDisposable
         new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
         var root = _dir.File("ws");
         WorkspaceStore.Create(root, "Demo APIs");
-        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
         var c = session.Store.CreateCollection("Users API");
         session.Store.CreateRequest(c, "List users");
         session.Store.CreateRequest(c, "Create user", new Anwebte.Core.Model.RequestSpec { Method = "POST" });
@@ -185,7 +185,7 @@ public class EditorRenderTests : IDisposable
         new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
         var root = _dir.File("ws");
         WorkspaceStore.Create(root, "Demo APIs");
-        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
         var env = session.Store.CreateEnvironment("Local");
         env.Variables.Add(new Anwebte.Core.Model.VariableDef("base", "https://api.example.com"));
         session.Store.SaveEnvironment(env);
@@ -213,6 +213,47 @@ public class EditorRenderTests : IDisposable
         var url = w.GetVisualDescendants().OfType<CodeEditor>().First(e => e.SingleLine);
         Assert.Equal("{{base}}/users/:id?include=profile", url.Text);
         Assert.Contains(w.GetVisualDescendants().OfType<TextBox>(), t => t.Text == "Expand nested objects");
+        w.Close();
+    }
+}
+
+public class ResponseRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public async Task Response_Renders_AndSnapshot()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "Demo APIs");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var c = session.Store.CreateCollection("Users API");
+        var spec = new Anwebte.Core.Model.RequestSpec { Url = "https://api.example.com/users/42?include=profile" };
+        var r = session.Store.CreateRequest(c, "Get user", spec);
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        vm.SidebarVm.Collections[0].IsExpanded = true;
+        var tab = vm.Open(r);
+        var body = Anwebte.Core.Http.ResponseBody.FromText("{\"id\":42,\"name\":\"Ada Byron\",\"email\":\"ada@example.com\",\"active\":true,\"profile\":{\"role\":\"admin\",\"since\":\"2024-03-11\"}}", "application/json; charset=utf-8");
+        var result = new Anwebte.Core.Http.ResponseResult
+        {
+            Status = 200, Reason = "OK", Body = body, HttpVersion = new Version(2, 0), Method = "GET", ResolvedUrl = spec.Url,
+            Headers = [new("Content-Type", "application/json; charset=utf-8")],
+            Timings = new Anwebte.Core.Http.Timings(TimeSpan.FromMilliseconds(4), TimeSpan.FromMilliseconds(7), TimeSpan.FromMilliseconds(12),
+                TimeSpan.FromMilliseconds(58), TimeSpan.FromMilliseconds(3), TimeSpan.FromMilliseconds(84)),
+        };
+        tab.Response = new ResponseViewModel(result);
+        await tab.Response.LoadAsync();
+        var w = new MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var frame = w.CaptureRenderedFrame()!;
+        frame.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "response-olive-dark.png"));
+        var editor = w.GetVisualDescendants().OfType<CodeEditor>().Single(e => e.IsReadOnly && e.IsVisible);
+        Assert.StartsWith("{\n  \"id\": 42,", editor.Text);
         w.Close();
     }
 }

@@ -1,9 +1,194 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:sys="using:System.Collections.Generic"
              x:Class="Anwebte.App.Views.ResponsePaneView"
              x:DataType="vm:ResponseViewModel">
-  <Border Background="{DynamicResource HeaderFill}" Height="40" VerticalAlignment="Top">
-    <TextBlock Text="{Binding StatusText}" Margin="14,0" VerticalAlignment="Center" FontFamily="{StaticResource Numeric}"/>
-  </Border>
+  <UserControl.Styles>
+    <Style Selector="RadioButton.seg">
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Height" Value="26"/>
+      <Setter Property="Padding" Value="10,0,10,1"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Name="Box" CornerRadius="5" Background="Transparent" Padding="{TemplateBinding Padding}">
+            <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.seg:pointerover /template/ Border#Box"><Setter Property="Background" Value="{DynamicResource RowHover}"/></Style>
+    <Style Selector="RadioButton.seg:checked /template/ Border#Box"><Setter Property="Background" Value="{DynamicResource RowSelected}"/></Style>
+    <Style Selector="RadioButton.seg:checked"><Setter Property="Foreground" Value="{DynamicResource PageInk}"/></Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="40,*">
+    <!-- Status line -->
+    <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*" Margin="14,0,0,0">
+        <Border Height="20" CornerRadius="4" Padding="9,0,9,0" VerticalAlignment="Center"
+                Background="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}, ConverterParameter=fill}">
+          <TextBlock Text="{Binding StatusText}" FontFamily="{StaticResource Numeric}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                     Margin="0,1,0,0" Foreground="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+        </Border>
+        <TextBlock Grid.Column="1" Classes="numeric" Text="{Binding TimeText}" Foreground="{DynamicResource SignalInk}" Margin="16,2,0,0" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Classes="numeric muted" Text="{Binding SizeText}" Margin="16,2,0,0" VerticalAlignment="Center" IsVisible="{Binding !IsError}"/>
+        <TextBlock Grid.Column="3" Classes="numeric faint" Text="{Binding HttpVersionText}" Margin="16,2,0,0" VerticalAlignment="Center" FontSize="12"/>
+        <TabControl Grid.Column="4" Classes="strip" Name="Sections" HorizontalAlignment="Right" Margin="0,3,0,0">
+          <TabItem Header="Body"/>
+          <TabItem Header="Headers"/>
+          <TabItem Header="Cookies"/>
+          <TabItem Header="Timeline"/>
+          <TabItem Header="Tests"/>
+        </TabControl>
+      </Grid>
+    </Border>
+
+    <!-- Error -->
+    <StackPanel Grid.Row="1" IsVisible="{Binding IsError}" Margin="18,16" Spacing="8">
+      <TextBlock Text="{Binding ErrorText}" TextWrapping="Wrap" FontSize="14"/>
+      <TextBlock Text="{Binding Result.ResolvedUrl}" Classes="faint" FontSize="12"/>
+    </StackPanel>
+
+    <!-- Body -->
+    <Grid Grid.Row="1" RowDefinitions="38,*" IsVisible="{Binding !IsError}">
+      <Grid.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="!IsError"/>
+          <Binding ElementName="Sections" Path="SelectedIndex" Converter="{x:Static c:EqualsConverter.Instance}" ConverterParameter="0"/>
+        </MultiBinding>
+      </Grid.IsVisible>
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,0,10,0">
+        <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <RadioButton Classes="seg" GroupName="view" Content="Pretty" IsVisible="{Binding CanPretty}"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=pretty}" Click="ViewClick" Tag="pretty"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Raw" IsVisible="{Binding !IsBinary}"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=raw}" Click="ViewClick" Tag="raw"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Tree" IsVisible="{Binding HasTree}"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=tree}" Click="ViewClick" Tag="tree"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Hex" IsVisible="{Binding IsBinary}"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=hex}" Click="ViewClick" Tag="hex"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="16,0,0,0" VerticalAlignment="Center" IsVisible="{Binding CanFilter}">
+          <TextBox Width="260" Height="26" MinHeight="0" Padding="8,3,8,0" FontSize="12" Text="{Binding Filter}" Watermark="{Binding FilterHint}"
+                   FontFamily="{StaticResource Mono}"/>
+          <TextBlock Classes="faint" FontSize="12" Text="{Binding FilterStatus}" VerticalAlignment="Center"/>
+        </StackPanel>
+        <TextBlock Grid.Column="2" Classes="faint" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0" IsVisible="{Binding IsLarge}"
+                   Text="Showing the first 10 MB. Save to get all of it."/>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Classes="icon" Click="CopyClick" ToolTip.Tip="Copy"><TextBlock Classes="icon" Text="&#xE8C8;"/></Button>
+          <Button Classes="icon" Click="SaveClick" ToolTip.Tip="Save body to a file"><TextBlock Classes="icon" Text="&#xE74E;"/></Button>
+        </StackPanel>
+      </Grid>
+      <Border Grid.Row="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0">
+        <Panel>
+          <c:CodeEditor IsReadOnly="True" Text="{Binding DisplayText}" Language="{Binding Language}" IsVisible="{Binding IsTextView}"/>
+          <TreeView Classes="nav" ItemsSource="{Binding Tree}" IsVisible="{Binding IsTreeView}" Margin="6,4">
+            <TreeView.ItemTemplate>
+              <TreeDataTemplate DataType="vm:JsonTreeNode" ItemsSource="{Binding Children}">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <TextBlock Text="{Binding Key}" Foreground="{DynamicResource SynKey}" FontFamily="{StaticResource Mono}"/>
+                  <TextBlock Text="{Binding Preview}" FontFamily="{StaticResource Mono}" Classes="muted" TextTrimming="CharacterEllipsis" MaxWidth="900"/>
+                </StackPanel>
+              </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+          </TreeView>
+          <TextBlock Text="Loading…" Classes="faint" IsVisible="{Binding IsLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Panel>
+      </Border>
+    </Grid>
+
+    <!-- Headers -->
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=1}">
+      <StackPanel>
+        <ItemsControl ItemsSource="{Binding HeaderRows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:HeaderRow">
+              <Border Height="32" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,0">
+                <Grid ColumnDefinitions="260,*">
+                  <TextBlock Text="{Binding Key}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="groupLabel" Text="Sent with the request" Margin="14,14,0,4"/>
+        <ItemsControl ItemsSource="{Binding RequestHeaderRows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:HeaderRow">
+              <Border Height="32" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,0">
+                <Grid ColumnDefinitions="260,*">
+                  <TextBlock Text="{Binding Key}" Classes="faint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Cookies -->
+    <Grid Grid.Row="1" RowDefinitions="30,*" IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=2}">
+      <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,0">
+        <Grid ColumnDefinitions="180,*,160,100,180,120">
+          <TextBlock Classes="columnHeader" Text="Name"/>
+          <TextBlock Grid.Column="1" Classes="columnHeader" Text="Value"/>
+          <TextBlock Grid.Column="2" Classes="columnHeader" Text="Domain"/>
+          <TextBlock Grid.Column="3" Classes="columnHeader" Text="Path"/>
+          <TextBlock Grid.Column="4" Classes="columnHeader" Text="Expires"/>
+          <TextBlock Grid.Column="5" Classes="columnHeader" Text="Flags"/>
+        </Grid>
+      </Border>
+      <ItemsControl Grid.Row="1" ItemsSource="{Binding Cookies}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CookieRow">
+            <Border Height="32" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,0">
+              <Grid ColumnDefinitions="180,*,160,100,180,120">
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="1" Text="{Binding Value}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="2" Text="{Binding Domain}" Classes="muted" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="3" Text="{Binding Path}" Classes="muted" VerticalAlignment="Center"/>
+                <TextBlock Grid.Column="4" Text="{Binding Expires}" Classes="muted" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <TextBlock Text="Secure" Classes="faint" FontSize="12" IsVisible="{Binding Secure}"/>
+                  <TextBlock Text="HttpOnly" Classes="faint" FontSize="12" IsVisible="{Binding HttpOnly}"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Grid>
+
+    <!-- Timeline -->
+    <StackPanel Grid.Row="1" Margin="18,14" Spacing="4" MaxWidth="720" HorizontalAlignment="Left"
+                IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=3}">
+      <ItemsControl ItemsSource="{Binding TimelineBars}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:TimelineBar">
+            <Grid ColumnDefinitions="90,*,80" Height="28">
+              <TextBlock Text="{Binding Label}" Classes="numeric muted" VerticalAlignment="Center"/>
+              <c:FractionBar Grid.Column="1" Start="{Binding Start}" Fraction="{Binding Width}" BrushKey="{Binding BrushKey}" Width="480" HorizontalAlignment="Left"/>
+              <TextBlock Grid.Column="2" Text="{Binding Text}" Classes="numeric muted" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Grid ColumnDefinitions="90,*,80" Height="28">
+        <TextBlock Text="Total" Classes="numeric" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="2" Text="{Binding TimeText}" Classes="numeric" Foreground="{DynamicResource SignalInk}" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+      </Grid>
+    </StackPanel>
+
+    <!-- Tests -->
+    <TextBlock Grid.Row="1" Margin="18,16" Classes="muted" TextWrapping="Wrap"
+               IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=4}"
+               Text="Scripts and tests run from ANWEBTE 0.2. Your post-response scripts are already saved with the request."/>
+  </Grid>
 </UserControl>

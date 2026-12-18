@@ -260,7 +260,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         {
             var result = await _session.SendAsync(Item, ToSpec(), _cts.Token);
             Response?.Dispose();
-            Response = new ResponseViewModel(result);
+            var response = new ResponseViewModel(result);
+            Response = response;
+            await response.LoadAsync();
         }
         finally
         {

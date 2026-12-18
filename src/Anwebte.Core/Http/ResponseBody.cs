@@ -65,6 +65,11 @@ public sealed class ResponseBody : IDisposable
         try { File.Delete(FilePath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
     }
 
+    public static ResponseBody FromBytes(byte[] bytes, string? contentType) => new(bytes, null, bytes.Length, contentType, false);
+
+    /// <summary>Wraps an existing file; it is deleted when the body is disposed.</summary>
+    public static ResponseBody FromFile(string path, string? contentType) => new(null, path, new FileInfo(path).Length, contentType, false);
+
     public static ResponseBody FromText(string text, string contentType = "text/plain; charset=utf-8")
     {
         var bytes = Encoding.UTF8.GetBytes(text);
