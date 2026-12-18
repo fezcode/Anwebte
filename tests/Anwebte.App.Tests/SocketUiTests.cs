@@ -77,7 +77,9 @@ public class SocketPaneLimitTests : IDisposable
     static async Task Until(Func<bool> c, int ms = 15000)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!c()) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(); await Task.Delay(20); }
+        // Posts run inline on pool threads here (the UI thread in the app): a check that meets a refresh in progress looks again.
+        bool Check() { try { return c(); } catch (InvalidOperationException) { return false; } }
+        while (!Check()) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(); await Task.Delay(20); }
     }
 
     (WorkspaceSession S, RequestTabViewModel Tab) Open(string url, string? script = null)
