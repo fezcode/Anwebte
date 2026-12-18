@@ -41,9 +41,11 @@ public static class Program
 
           anwebte-cli run <workspace> --collection <name> [options]
           anwebte-cli docs <workspace> --collection <name> --out <file.html>
+          anwebte-cli mock <workspace> --collection <name> --port <n> [--delay <ms>]
 
         run: runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
         docs: writes the collection's API documentation as one self-contained HTML file (no secret values).
+        mock: serves the collection's saved examples on 127.0.0.1:<port> until Ctrl+C.
 
         Options
           --collection <name>        Collection name or folder name (required)
@@ -76,6 +78,7 @@ public static class Program
             if (args.Length == 0 || args[0] is "--help" or "-h" or "help") { output.WriteLine(Help); return args.Length == 0 ? 2 : 0; }
             if (args[0] is "--version" or "-v") { output.WriteLine(Version); return 0; }
             if (args[0] == "docs") return Docs(args[1..], output);
+            if (args[0] == "mock") return await Mock(args[1..], output, ct);
             if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte-cli --help.");
             var o = Options.Parse(args[1..]);
             return await RunCollection(o, output, env, temp, ct);
@@ -150,6 +153,50 @@ public static class Program
     }
 
     static string Normalize(string name) => new(name.ToUpperInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray());
+
+    static async Task<int> Mock(string[] a, TextWriter output, CancellationToken ct)
+    {
+        string? workspace = null, collectionName = null;
+        int? port = null;
+        var delay = 0;
+        for (var i = 0; i < a.Length; i++)
+        {
+            string Value() => i + 1 < a.Length ? a[++i] : throw new UsageException($"{a[i]} needs a value.");
+            int Number(string name)
+            {
+                var v = Value();
+                return int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new UsageException($"{name} takes a whole number, not \"{v}\".");
+            }
+            switch (a[i])
+            {
+                case "--collection": collectionName = Value(); break;
+                case "--port": port = Number("--port"); break;
+                case "--delay": delay = Number("--delay"); break;
+                default:
+                    if (a[i].StartsWith('-') || workspace is not null) throw new UsageException($"Unknown option \"{a[i]}\".");
+                    workspace = a[i];
+                    break;
+            }
+        }
+        if (workspace is null || collectionName is null || port is not (> 0 and < 65536)) throw new UsageException("mock needs <workspace>, --collection and --port (1-65535).");
+        var root = Path.GetFullPath(workspace);
+        if (!File.Exists(Path.Combine(root, "anwebte.piml"))) throw new UsageException($"\"{workspace}\" is not an ANWEBTE workspace (no anwebte.piml there).");
+        var ws = WorkspaceStore.Open(root);
+        var collection = ws.Collections.FirstOrDefault(c => string.Equals(c.Name, collectionName, StringComparison.OrdinalIgnoreCase) || c.Slug == collectionName)
+            ?? throw new UsageException($"There is no collection \"{collectionName}\". Collections: {string.Join(", ", ws.Collections.Select(c => c.Name))}.");
+        var vault = SecretVault.Load(Path.Combine(Path.GetTempPath(), "anwebte-cli-mock-" + Guid.NewGuid().ToString("N") + ".bin"), new IdentityProtector());
+        var store = new WorkspaceStore(ws, vault);
+        await using var server = new Anwebte.Mock.MockServer(new MockDef(collection.Name, collection.Slug, port.Value, Math.Clamp(delay, 0, 600_000)),
+            () => Anwebte.Mock.MockCandidate.FromCollection(collection, store));
+        try { await server.StartAsync(); }
+        catch (Anwebte.Mock.MockException e) { throw new UsageException(e.Message); }
+        server.Log.Added += c => output.WriteLine($"{c.At:HH:mm:ss} {c.Method} {c.Path} -> {c.Status} {c.Matched ?? "(no match)"}");
+        output.WriteLine($"Mocking {collection.Name} on {server.Url} (Ctrl+C to stop)");
+        try { await Task.Delay(Timeout.Infinite, ct); }
+        catch (OperationCanceledException) { }
+        output.WriteLine("Stopped.");
+        return 0;
+    }
 
     static int Docs(string[] a, TextWriter output)
     {

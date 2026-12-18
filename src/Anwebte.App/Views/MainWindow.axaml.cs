@@ -50,6 +50,8 @@ public partial class MainWindow : Window
 
     async void ImportClick(object? sender, RoutedEventArgs e) => await ImportAsync();
 
+    void MocksClick(object? sender, RoutedEventArgs e) => Vm?.OpenMocks();
+
     async void ImportBrunoClick(object? sender, RoutedEventArgs e)
     {
         if (Vm is null) return;

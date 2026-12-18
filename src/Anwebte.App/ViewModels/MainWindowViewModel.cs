@@ -235,6 +235,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         throw first!;
     }
 
+    public void OpenMocks()
+    {
+        ActiveTab = null;
+        Editor = new MocksPageViewModel(Session);
+    }
+
     /// <summary>The node's collection as the store has it now (the file watcher may have reloaded the workspace since the tree was built).</summary>
     CollectionItem? Current(TreeNodeViewModel node) => node.Item is CollectionItem c
         ? Session.Store.Workspace.Collections.FirstOrDefault(x => x.Slug == c.Slug) ?? c : null;

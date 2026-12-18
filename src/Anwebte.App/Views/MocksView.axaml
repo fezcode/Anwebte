@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:mock="using:Anwebte.Mock"
+             xmlns:core="using:Anwebte.Core.Model"
+             x:Class="Anwebte.App.Views.MocksView"
+             x:DataType="vm:MocksPageViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="20,16">
+    <StackPanel Spacing="2">
+      <TextBlock Text="Mock servers" FontSize="18" FontWeight="SemiBold"/>
+      <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                 Text="A mock answers on this computer with a collection's saved examples, matched as Postman matches them (method, path, query, body; x-mock-response-name and x-mock-response-code choose one)."/>
+    </StackPanel>
+    <Border Grid.Row="1" Margin="0,14,0,0" Padding="12" CornerRadius="6" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBox Width="180" Watermark="Name" Text="{Binding NewName}"/>
+        <ComboBox Width="200" ItemsSource="{Binding Collections}" SelectedItem="{Binding NewCollection}" PlaceholderText="Collection">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="core:CollectionItem"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Width="80" Watermark="Port" Text="{Binding NewPort}" FontFamily="{StaticResource Numeric}"/>
+        <TextBox Width="100" Watermark="Delay (ms)" Text="{Binding NewDelay}" FontFamily="{StaticResource Numeric}"/>
+        <CheckBox Content="Reachable from other machines" IsChecked="{Binding NewPublic}"/>
+        <Button Classes="signal" Content="Add mock" Click="AddClick"/>
+      </StackPanel>
+    </Border>
+    <TextBlock Grid.Row="2" Text="{Binding Message}" Classes="muted" FontSize="12" Margin="2,6,0,0" IsVisible="{Binding Message.Length}"/>
+    <Grid Grid.Row="3" ColumnDefinitions="340,1,*" Margin="0,12,0,0">
+      <ListBox ItemsSource="{Binding Mocks}" SelectedItem="{Binding Selected}" Background="Transparent">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:MockRowViewModel">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,4">
+              <StackPanel Spacing="1">
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding Detail}" Classes="muted" FontSize="11"/>
+                <TextBlock Text="{Binding Status}" Classes="faint" FontSize="11" TextWrapping="Wrap"/>
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                <Button Classes="text" Content="Start" Click="StartClick" IsVisible="{Binding !IsRunning}"/>
+                <Button Classes="text" Content="Stop" Click="StopClick" IsVisible="{Binding IsRunning}"/>
+                <Button Classes="text" Content="Remove" Click="RemoveClick"/>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <Border Grid.Column="1" Background="{DynamicResource Rule}"/>
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" Margin="14,0,0,0" DataContext="{Binding Selected}" x:DataType="vm:MockRowViewModel">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="Calls" FontWeight="SemiBold" VerticalAlignment="Center"/>
+          <SelectableTextBlock Text="{Binding Url}" FontFamily="{StaticResource Mono}" Classes="muted" VerticalAlignment="Center"/>
+        </StackPanel>
+        <ListBox Grid.Row="1" ItemsSource="{Binding Calls}" Background="Transparent" Margin="0,8,0,0">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="mock:MockCall">
+              <Grid ColumnDefinitions="70,60,*,50,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding At, StringFormat='{}{0:HH:mm:ss}'}" Classes="faint numeric" FontSize="12"/>
+                <TextBlock Grid.Column="1" Text="{Binding Method}" FontFamily="{StaticResource Numeric}" FontWeight="SemiBold" FontSize="12"/>
+                <TextBlock Grid.Column="2" Text="{Binding Path}" FontFamily="{StaticResource Mono}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="3" Text="{Binding Status}" FontFamily="{StaticResource Numeric}" FontSize="12"/>
+                <TextBlock Grid.Column="4" Text="{Binding Matched}" Classes="muted" FontSize="12"/>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

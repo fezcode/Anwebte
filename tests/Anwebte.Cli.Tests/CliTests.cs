@@ -418,3 +418,37 @@ public sealed class CliDocsTests : IDisposable
         Assert.Equal(2, Program.Run(["docs", root, "--collection", "Nope", "--out", outFile], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
     }
 }
+
+public sealed class CliMockTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public async Task Cli_Mock_Serves()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var r = store.CreateRequest(store.CreateCollection("Pets"), "List", new RequestSpec { Url = "{{baseUrl}}/pets" });
+        store.SaveExample(r, new ExampleSpec { Name = "two", Status = 200, Body = "[1,2]", Language = "json" });
+        int port;
+        using (var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)) { l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; }
+        using var cts = new CancellationTokenSource();
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var run = Program.Run(["mock", root, "--collection", "Pets", "--port", port.ToString()], TextWriter.Synchronized(o), e, new Dictionary<string, string>(), cts.Token);
+        using var http = new HttpClient();
+        string? body = null;
+        for (var i = 0; i < 100 && body is null; i++)
+        {
+            try { body = await http.GetStringAsync($"http://127.0.0.1:{port}/pets"); }
+            catch (HttpRequestException) { await Task.Delay(50); }
+        }
+        Assert.Equal("[1,2]", body);
+        cts.Cancel();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("GET /pets -> 200", o.ToString());
+    }
+}

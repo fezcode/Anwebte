@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Anwebte.Core/Anwebte.Core.csproj" />
     <Project Path="src/Anwebte.Scripting/Anwebte.Scripting.csproj" />
+    <Project Path="src/Anwebte.Mock/Anwebte.Mock.csproj" />
     <Project Path="src/Anwebte.Protocols/Anwebte.Protocols.csproj" />
     <Project Path="src/Anwebte.App/Anwebte.App.csproj" />
     <Project Path="src/Anwebte.Cli/Anwebte.Cli.csproj" />
@@ -9,6 +10,7 @@
   <Folder Name="/tests/">
     <Project Path="tests/Anwebte.Core.Tests/Anwebte.Core.Tests.csproj" />
     <Project Path="tests/Anwebte.Scripting.Tests/Anwebte.Scripting.Tests.csproj" />
+    <Project Path="tests/Anwebte.Mock.Tests/Anwebte.Mock.Tests.csproj" />
     <Project Path="tests/Anwebte.Protocols.Tests/Anwebte.Protocols.Tests.csproj" />
     <Project Path="tests/Anwebte.App.Tests/Anwebte.App.Tests.csproj" />
     <Project Path="tests/Anwebte.Cli.Tests/Anwebte.Cli.Tests.csproj" />
