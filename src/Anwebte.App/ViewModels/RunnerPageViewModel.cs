@@ -1,3 +1,4 @@
+using Anwebte.Protocols;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using Anwebte.Core.Model;
@@ -145,7 +146,8 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         var runner = new CollectionRunner(pipeline, _session.Workspace, _session.State.Clone(), _session.Vault,
             a => _session.Post(() => { a(); _session.SaveState(); _session.Vault.Save(); }),
             persistTo: _session.State,
-            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
+            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); },
+            streams: new StreamStepRunner(_session.Engine, _session.Scripts, _session.Vault, _session.Cookies, _session.Workspace.Root));
         var progress = new StepProgress(step => _session.Post(() => Steps.Add(new RunStepRow(mask.Mask(new RunResult { Steps = [step] }).Steps[0], iterations))));
         try
         {

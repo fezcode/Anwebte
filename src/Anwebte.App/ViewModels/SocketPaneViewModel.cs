@@ -95,32 +95,12 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
 
     async Task<IStreamSession> OpenAsync(RequestSpec spec, RequestItem item, Core.Variables.VariableScopes scopes)
     {
-        // Prepare as an HTTP GET to the same place: variables, auth headers and query auth apply as for any request.
-        var http = spec.Clone();
-        http.Method = "GET";
-        http.Body = new RequestBody();
-        var raw = Core.Variables.VariableResolver.Resolve(http.Url, scopes).Text.Trim();
-        var wsScheme = raw.StartsWith("wss://", StringComparison.OrdinalIgnoreCase) ? "wss" : raw.StartsWith("ws://", StringComparison.OrdinalIgnoreCase) ? "ws" : null;
-        if (wsScheme is not null) http.Url = (wsScheme == "wss" ? "https" : "http") + raw[wsScheme.Length..];
-        var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
-        using var prepared = RequestPreparer.Prepare(new RequestContext(http, auth, owner, scopes, session.Vault, session.Workspace.Root)).Message;
-        var target = prepared.RequestUri ?? throw new UriFormatException("The URL is not valid.");
-        if (spec.Kind == RequestKinds.Sse)
-        {
-            // A long GET through the engine's handler; reconnecting in this tab resumes after the last event seen.
-            var sseHeaders = prepared.Headers.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
-            if (spec.Settings.UseCookies && session.Engine.CookieHeaderFor(target) is { Length: > 0 } jar) sseHeaders.Add(new("Cookie", jar));
-            var sse = await SseSession.ConnectAsync(new SseOptions(target, sseHeaders, session.Engine.InvokerFor(spec.Settings, target), _lastEventId), CancellationToken.None).ConfigureAwait(false);
-            _lastSse = sse;
-            return sse;
-        }
-        var wsUri = new UriBuilder(target) { Scheme = target.Scheme == "https" ? "wss" : "ws", Port = target.IsDefaultPort ? -1 : target.Port }.Uri;
-        var headers = prepared.Headers.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
-        var subprotocols = spec.Socket.Subprotocols.Select(p => Core.Variables.VariableResolver.Resolve(p, scopes).Text).ToList();
-        var options = SocketConnect.For(session.Engine, wsUri, headers, subprotocols, spec.Settings);
-        if (spec.Kind == RequestKinds.SocketIo)
-            return await SocketIoSession.ConnectAsync(new SocketIoOptions(wsUri, options.Headers, options.Invoker, spec.Socket.Events), CancellationToken.None).ConfigureAwait(false);
-        return await WebSocketSession.ConnectAsync(options, CancellationToken.None).ConfigureAwait(false);
+        // Prepared as an HTTP GET to the same place (variables, auth, cookies, proxy and TLS), shared with runs.
+        var target = StreamTarget.Prepare(session.Engine, item, spec, scopes, session.Vault, session.Workspace.Root);
+        // Reconnecting an SSE tab resumes after the last event seen.
+        var stream = await target.OpenAsync(spec, spec.Kind == RequestKinds.Sse ? _lastEventId : null, CancellationToken.None).ConfigureAwait(false);
+        if (stream is SseSession sse) _lastSse = sse;
+        return stream;
     }
 
     readonly HashSet<ProtocolMessage> _seen = new(ReferenceEqualityComparer.Instance);

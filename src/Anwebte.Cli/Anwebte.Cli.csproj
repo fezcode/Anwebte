@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Anwebte.Core\Anwebte.Core.csproj" />
     <ProjectReference Include="..\Anwebte.Scripting\Anwebte.Scripting.csproj" />
+    <ProjectReference Include="..\Anwebte.Protocols\Anwebte.Protocols.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Anwebte.Cli.Tests" />

@@ -1,3 +1,4 @@
+using Anwebte.Protocols;
 using System.Globalization;
 using System.Net;
 using System.Reflection;
@@ -210,10 +211,13 @@ public static class Program
 
         var jar = new CookieJar();
         var store = new WorkspaceStore(ws, vault);
-        var pipeline = new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, Path.Combine(temp, "bodies")), vault, jar, root, store.LoadSnapshot);
+        var engine = new HttpEngine(jar, Path.Combine(temp, "bodies"));
+        var scripts = new JintScriptEngine();
+        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot);
         // A value a script gives a secret-declared variable during the run is a secret too.
         var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault,
-            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
+            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); },
+            streams: new StreamStepRunner(engine, scripts, vault, jar, root));
         var iterations = o.Iterations ?? (data is { Count: > 0 } ? data.Count : 1);
         var cli = o.Reporters.Contains("cli");
         var lastIteration = -1;
