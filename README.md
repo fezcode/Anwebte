@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-F2C230?labelColor=23271F&style=flat-square">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
@@ -167,9 +167,10 @@ you edit it. Any theme can take your own accent color and glass level.
 
 ## Roadmap
 
-ANWEBTE ships in phases. Each one is a complete, usable release. **0.1** (out now) is the first part of
-phase 1: workspaces, every body type, variables and secrets, Basic/Bearer/API-key auth, cookies,
-history, the response pane with JSONPath/XPath filtering and the timing breakdown, cURL paste and themes.
+ANWEBTE ships in phases. Each one is a complete, usable release. **0.1** brought workspaces, every body
+type, variables and secrets, cookies, history, the response pane and themes. **0.2** (out now) adds every
+auth scheme (Digest, NTLM, OAuth 1.0, OAuth 2.0 with browser sign-in and token refresh, Hawk, AWS SigV4,
+EdgeGrid, JWT, ASAP), client certificates, custom CA trust, proxy settings and a cookie manager.
 
 | Phase | Scope |
 |---|---|
