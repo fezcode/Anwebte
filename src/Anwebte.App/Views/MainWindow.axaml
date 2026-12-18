@@ -101,6 +101,17 @@
         <TextBlock Grid.Column="1" Text="{Binding SentTodayText}" FontSize="12" Classes="muted" VerticalAlignment="Center" Margin="14,0,0,0"/>
         <TextBlock Grid.Column="2" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{DynamicResource StatusServerError}"
                    Text="{Binding ProblemCount, StringFormat='{}{0} files could not be read'}" IsVisible="{Binding ProblemCount}"/>
+        <Button Grid.Column="3" Classes="icon" Width="NaN" Height="22" Padding="8,0" HorizontalAlignment="Right" Margin="0,0,14,0"
+                Click="ConsoleClick" ToolTip.Tip="Console (Ctrl+`)">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <TextBlock Classes="icon" Text="&#xE756;" FontSize="11" VerticalAlignment="Center"/>
+            <TextBlock Text="Console" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource PageInk}"/>
+            <Border CornerRadius="7" MinWidth="14" Height="14" Padding="4,0" VerticalAlignment="Center" IsVisible="{Binding Console.ErrorCount}"
+                    Background="{DynamicResource StatusServerError}">
+              <TextBlock Text="{Binding Console.ErrorCount}" FontSize="10" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </StackPanel>
+        </Button>
         <TextBlock Grid.Column="4" Text="{Binding WorkspacePath}" FontSize="12" Classes="faint" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
       </Grid>
     </Border>

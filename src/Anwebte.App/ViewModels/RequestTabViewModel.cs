@@ -33,6 +33,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Headers.Changed += Touch;
         Body.Changed += Touch;
         Auth.Changed += Touch;
+        Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
         LoadSpec(item.Spec);
         _ = ReloadExamplesAsync();
     }
@@ -228,6 +229,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Auth.Load(spec.Auth, RelativePath);
         PreScript = spec.Scripts.Pre;
         TestScript = spec.Scripts.Test;
+        Checks.Load(spec.Assertions, spec.Captures);
         FollowRedirects = spec.Settings.FollowRedirects;
         VerifyTls = spec.Settings.VerifyTls;
         TimeoutMs = spec.Settings.TimeoutMs?.ToString() ?? "";
@@ -241,6 +243,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         SyncPathVariables();
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(HeaderCount));
+        OnPropertyChanged(nameof(ChecksCount));
         OnPropertyChanged(nameof(ParamCount));
         if (!keepSaved) IsDirty = IsDraft;
     }
@@ -267,7 +270,49 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
             MaxResponseBytes = long.TryParse(MaxResponseBytes, out var m) && m > 0 ? m : 0,
         },
         Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },
+        Assertions = Checks.ToAssertions(),
+        Captures = Checks.ToCaptures(),
     };
+
+    // ---- scripts, checks, trace ----
+
+    public static IReadOnlyList<ScriptSnippet> Snippets => ScriptSnippetList.All;
+    public static IReadOnlyList<ScriptSnippet> PreSnippets { get; } = ScriptSnippetList.All.Where(s => s.ForPre).ToList();
+    public static IReadOnlyList<ScriptSnippet> TestSnippets { get; } = ScriptSnippetList.All.Where(s => s.ForTest).ToList();
+
+    /// <summary>Appends a snippet to the pre-request or post-response script, after a blank line.</summary>
+    public void InsertSnippet(ScriptSnippet snippet, bool pre)
+    {
+        var current = (pre ? PreScript : TestScript).TrimEnd('\n', '\r', ' ');
+        var next = current.Length == 0 ? snippet.Code : current + "\n\n" + snippet.Code;
+        if (pre) PreScript = next; else TestScript = next;
+    }
+
+    public ChecksEditorViewModel Checks { get; } = new();
+    public int ChecksCount => Checks.Count;
+
+    /// <summary>For the {{variable}} hover: value and scope now, and after a send where it came from, who set it and where it was used.</summary>
+    public string? DescribeVariable(string name)
+    {
+        var secrets = _session.SecretNames(Item);
+        string Show(string? v) => v is null ? "" : secrets.Contains(name) ? Core.Run.VariableTrace.Hidden : v.Length > 120 ? v[..120] + "…" : v;
+        if (LastOutcome is { } outcome)
+        {
+            var t = Core.Run.VariableTrace.For(outcome, name, secrets);
+            if (t.FinalValue is not null || t.Changes.Count > 0 || t.UsedIn.Count > 0)
+            {
+                var lines = new List<string> { t.FinalValue is null ? $"{name} is not defined" : $"{name} = {t.FinalValue} · {t.Source}" };
+                lines.AddRange(t.Changes.Select(c => $"set by {c.Script}, line {c.Line}").Distinct());
+                if (t.UsedIn.Count > 0) lines.Add("used in " + string.Join(", ", t.UsedIn));
+                return string.Join("\n", lines);
+            }
+        }
+        if (name.StartsWith('$')) return Core.Variables.DynamicVariables.Names.Contains(name[1..]) || Core.Variables.DynamicVariables.Names.Contains(name)
+            ? $"{name} · a new value on every send" : $"{name} is not a dynamic variable";
+        return _session.ScopesFor(Item).TryGet(name, out var value, out var scope) ? $"{name} = {Show(value)} · {scope}" : $"{name} is not defined";
+    }
+
+    public Func<string, string?> VariableInfo => DescribeVariable;
 
     /// <summary>Saves to disk; a failure is reported through the session and the tab stays dirty.</summary>
     public bool Save()
@@ -338,6 +383,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
             Response?.Dispose();
             var response = new ResponseViewModel(result);
             Response = response;
+            if (LastOutcome is { } done)
+                response.Tests = done.Tests.Select(t => new TestRow(t.Name, t.Passed, t.Skipped, t.Error, t.Source)).ToList();
             await response.LoadAsync();
             response.Diff = await Task.Run(() => BuildDiff(response, previous, started));
         }

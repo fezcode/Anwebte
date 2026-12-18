@@ -31,6 +31,14 @@ public sealed record HopRow(int Index, string Method, string Url, string StatusT
     public bool HasPolicyErrors => Certificate is { PolicyErrors: not "None" };
 }
 
+/// <summary>A test result row in the Tests tab.</summary>
+public sealed record TestRow(string Name, bool Passed, bool Skipped, string? Error, string Source)
+{
+    public string StatusText => Skipped ? "SKIP" : Passed ? "PASS" : "FAIL";
+    public string BrushKey => Skipped ? "MutedInk" : Passed ? "StatusOk" : "StatusServerError";
+    public bool HasError => !string.IsNullOrEmpty(Error);
+}
+
 public sealed class JsonTreeNode(string key, string preview, string kind, IReadOnlyList<JsonTreeNode> children)
 {
     public string Key { get; } = key;
@@ -105,6 +113,18 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _filter = "";
     [ObservableProperty] string _filterStatus = "";
     [ObservableProperty] string? _filteredText;
+    /// <summary>Test results of the send (scripts, assertions); set by the request tab.</summary>
+    [ObservableProperty] IReadOnlyList<TestRow> _tests = [];
+    public bool HasTests => Tests.Count > 0;
+    public string TestsHeader => Tests.Count == 0 ? "Tests" : $"Tests {Tests.Count(t => t.Passed)}/{Tests.Count(t => !t.Skipped)}";
+    public bool AllTestsPassed => Tests.All(t => t.Passed || t.Skipped);
+    partial void OnTestsChanged(IReadOnlyList<TestRow> value)
+    {
+        OnPropertyChanged(nameof(HasTests));
+        OnPropertyChanged(nameof(TestsHeader));
+        OnPropertyChanged(nameof(AllTestsPassed));
+    }
+
     /// <summary>The Diff tab; set by the request tab once the body is loaded.</summary>
     [ObservableProperty] ResponseDiffViewModel? _diff;
 

@@ -58,7 +58,7 @@
         </ComboBox>
       </Border>
       <Border Grid.Column="1" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,1,1" CornerRadius="0,5,5,0" Height="34">
-        <c:CodeEditor Name="UrlEditor" SingleLine="True" Text="{Binding Url}" Scopes="{Binding ScopesProvider}" VerticalAlignment="Center"/>
+        <c:CodeEditor Name="UrlEditor" SingleLine="True" Text="{Binding Url}" Scopes="{Binding ScopesProvider}" VariableInfo="{Binding VariableInfo}" VerticalAlignment="Center"/>
       </Border>
       <Panel Grid.Column="2" Margin="8,0,0,0">
         <Button Classes="signal" Width="96" Height="34" Content="Send" HorizontalContentAlignment="Center" IsVisible="{Binding !IsSending}"
@@ -142,22 +142,111 @@
                               WorkspaceRoot="{Binding #Root.((vm:RequestTabViewModel)DataContext).WorkspaceRoot}"/>
       </TabItem>
       <TabItem Header="Scripts">
-        <Grid RowDefinitions="Auto,*" Margin="-14,0,0,0">
-          <Border Classes="notice" BorderThickness="0,1,0,1">
-            <TextBlock Classes="muted" Text="Scripts are saved with the request now and run from ANWEBTE 0.2, with the full pm API."/>
-          </Border>
-          <Grid Grid.Row="1" ColumnDefinitions="*,1,*">
-            <Grid RowDefinitions="26,*">
-              <TextBlock Classes="columnHeader" Text="Pre-request" Margin="14,0,0,0"/>
-              <c:CodeEditor Grid.Row="1" Text="{Binding PreScript}" Language="javascript"/>
+        <Grid ColumnDefinitions="*,1,*" Margin="-14,0,0,0">
+          <Grid RowDefinitions="30,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="14,0,6,0">
+              <TextBlock Classes="columnHeader" Text="Pre-request" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="text" Content="Snippets" Height="24" Name="PreSnippetsButton" ToolTip.Tip="Insert a ready-made snippet">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <ItemsControl ItemsSource="{x:Static vm:RequestTabViewModel.PreSnippets}" Width="300">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:ScriptSnippet">
+                          <Button Classes="text" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="PreSnippetClick"/>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
-            <Border Grid.Column="1" Background="{DynamicResource Rule}"/>
-            <Grid Grid.Column="2" RowDefinitions="26,*">
-              <TextBlock Classes="columnHeader" Text="Post-response" Margin="10,0,0,0"/>
-              <c:CodeEditor Grid.Row="1" Text="{Binding TestScript}" Language="javascript"/>
+            <c:CodeEditor Grid.Row="1" Text="{Binding PreScript}" Language="javascript" Name="PreScriptEditor"/>
+          </Grid>
+          <Border Grid.Column="1" Background="{DynamicResource Rule}"/>
+          <Grid Grid.Column="2" RowDefinitions="30,*">
+            <Grid ColumnDefinitions="*,Auto" Margin="10,0,6,0">
+              <TextBlock Classes="columnHeader" Text="Post-response" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="text" Content="Snippets" Height="24" Name="TestSnippetsButton" ToolTip.Tip="Insert a ready-made snippet">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedRight">
+                    <ItemsControl ItemsSource="{x:Static vm:RequestTabViewModel.TestSnippets}" Width="300">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="vm:ScriptSnippet">
+                          <Button Classes="text" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="TestSnippetClick"/>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
             </Grid>
+            <c:CodeEditor Grid.Row="1" Text="{Binding TestScript}" Language="javascript" Name="TestScriptEditor"/>
           </Grid>
         </Grid>
+      </TabItem>
+      <TabItem>
+        <TabItem.Header>
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="Checks"/>
+            <TextBlock Classes="numeric faint" FontSize="12" Text="{Binding ChecksCount}" IsVisible="{Binding ChecksCount}"/>
+          </StackPanel>
+        </TabItem.Header>
+        <ScrollViewer Margin="-14,0,0,0" DataContext="{Binding Checks}" x:DataType="vm:ChecksEditorViewModel">
+          <StackPanel Margin="14,8,14,14" Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="groupLabel" Text="Assertions" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="text" Content="Add assertion" Click="AddAssertionClick"/>
+            </Grid>
+            <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !Assertions.Count}"
+                       Text="Checks without code: status, a header, a JSONPath or XPath value, a JSON Schema, response time or size. They run after the scripts and show in Tests."/>
+            <ItemsControl ItemsSource="{Binding Assertions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:AssertionRowViewModel">
+                  <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" MinHeight="38">
+                    <Grid ColumnDefinitions="30,120,1.2*,130,1.6*,30" ColumnSpacing="6">
+                      <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center"/>
+                      <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ChecksEditorViewModel.AssertionSources}" SelectedItem="{Binding Source}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBox Grid.Column="2" Classes="cell" Text="{Binding Property}" Watermark="{Binding PropertyHint}" IsVisible="{Binding NeedsProperty}" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
+                      <ComboBox Grid.Column="3" ItemsSource="{x:Static vm:ChecksEditorViewModel.AssertionOps}" SelectedItem="{Binding Op}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBox Grid.Column="4" Classes="cell" Text="{Binding Expected}" Watermark="{Binding ExpectedHint}" IsVisible="{Binding NeedsExpected}" AcceptsReturn="True" MaxHeight="160" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
+                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+              <TextBlock Classes="groupLabel" Text="Captures" VerticalAlignment="Center"/>
+              <Button Grid.Column="1" Classes="text" Content="Add capture" Click="AddCaptureClick"/>
+            </Grid>
+            <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !Captures.Count}"
+                       Text="Put a value from the response into a variable (a JSONPath, a header, a regex group or the status) to chain requests without a script."/>
+            <ItemsControl ItemsSource="{Binding Captures}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CaptureRowViewModel">
+                  <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" MinHeight="38">
+                    <Grid ColumnDefinitions="30,120,1.6*,1*,130,30" ColumnSpacing="6">
+                      <CheckBox IsChecked="{Binding Enabled}" VerticalAlignment="Center"/>
+                      <ComboBox Grid.Column="1" ItemsSource="{x:Static vm:ChecksEditorViewModel.CaptureSources}" SelectedItem="{Binding Source}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <TextBox Grid.Column="2" Classes="cell" Text="{Binding Expression}" Watermark="{Binding ExpressionHint}" IsVisible="{Binding NeedsExpression}" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
+                      <TextBox Grid.Column="3" Classes="cell" Text="{Binding Variable}" Watermark="Variable" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
+                      <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:ChecksEditorViewModel.CaptureScopes}" SelectedItem="{Binding Scope}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
+                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
+                      </ComboBox>
+                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
       </TabItem>
       <TabItem Header="Settings">
         <ScrollViewer Margin="-14,0,0,0">

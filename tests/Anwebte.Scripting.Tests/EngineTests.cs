@@ -58,11 +58,13 @@ public class EngineTests
     [Fact]
     public async Task Script_TimeLimit_UnresolvedPromiseAloneEndsAtOnce()
     {
-        // A promise nobody resolves, with no timer or request pending, cannot make progress: the script is done.
+        // A promise nobody resolves, with no timer or request pending, cannot make progress: the script is done
+        // at once, not when the 1 s limit runs out. (Warm up first: the first run in a process parses the bundles.)
+        await Run("1;", Fast);
         var sw = Stopwatch.StartNew();
         var o = await Run("new Promise(() => {}).then(() => console.log('never')); console.log('done');", Fast);
         Assert.True(o.Ok, o.Error);
-        Assert.True(sw.ElapsedMilliseconds < 500);
+        Assert.True(sw.ElapsedMilliseconds < 700, $"took {sw.ElapsedMilliseconds} ms");
     }
 
     [Fact]

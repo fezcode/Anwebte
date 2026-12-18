@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             x:Class="Anwebte.App.Views.ConsoleView"
+             x:DataType="vm:ConsoleViewModel">
+  <Grid RowDefinitions="30,*" Background="{DynamicResource HeaderFill}">
+    <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,0,6,0" ColumnSpacing="4">
+        <TextBlock Classes="groupLabel" Text="Console" VerticalAlignment="Center" Margin="0"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <ToggleButton Classes="text" Height="22" Padding="8,0" Content="Log" IsChecked="{Binding ShowLog}"/>
+          <ToggleButton Classes="text" Height="22" Padding="8,0" Content="Info" IsChecked="{Binding ShowInfo}"/>
+          <ToggleButton Classes="text" Height="22" Padding="8,0" Content="Warnings" IsChecked="{Binding ShowWarn}"/>
+          <ToggleButton Classes="text" Height="22" Padding="8,0" Content="Errors" IsChecked="{Binding ShowError}"/>
+        </StackPanel>
+        <Button Grid.Column="3" Classes="text" Height="22" Padding="8,0" Content="Clear" Click="ClearClick" Margin="8,0,0,0"/>
+        <Button Grid.Column="4" Classes="icon" Click="CloseClick" ToolTip.Tip="Close the console (Ctrl+`)"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+      </Grid>
+    </Border>
+    <TextBlock Grid.Row="1" Classes="faint" Margin="14,10" IsVisible="{Binding !Groups.Count}"
+               Text="Each send shows here with its script output (console.log and friends) and the raw request and response."/>
+    <ScrollViewer Grid.Row="1" Name="Scroll" Background="{DynamicResource ListFill}">
+      <ItemsControl ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:ConsoleGroup">
+            <StackPanel Margin="14,6,14,4" Spacing="1">
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <Ellipse Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center"
+                         Fill="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Title}" FontFamily="{StaticResource Mono}" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <ToggleButton Grid.Column="2" Classes="text" Height="20" Padding="6,0" FontSize="11" Content="Raw" IsChecked="{Binding ShowRaw}"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding VisibleEntries}" Margin="15,0,0,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="vm:ConsoleLine">
+                    <Grid ColumnDefinitions="92,*,Auto">
+                      <TextBlock Text="{Binding TimeText}" Classes="faint" FontFamily="{StaticResource Mono}" FontSize="11"/>
+                      <SelectableTextBlock Grid.Column="1" Text="{Binding Text}" FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap"
+                                           Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Source}" Classes="faint" FontSize="11" Margin="10,0,0,0"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="15,4,0,2" IsVisible="{Binding ShowRaw}">
+                <SelectableTextBlock Text="{Binding RawRequest}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Classes="muted"/>
+                <SelectableTextBlock Grid.Column="1" Text="{Binding RawResponse}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap" Classes="muted"/>
+              </Grid>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

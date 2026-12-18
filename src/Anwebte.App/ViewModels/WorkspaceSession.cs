@@ -91,6 +91,19 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     /// <summary>Raised on the UI thread after each send, for counters and the history list.</summary>
     public event Action<HistoryEntry>? Sent;
 
+    /// <summary>Raised on the UI thread after every send (skipped ones too), with its scripts' output.</summary>
+    public event Action<RequestItem, Core.Run.SendOutcome>? Completed;
+
+    /// <summary>Names of variables marked secret in the globals, the active environment and <paramref name="item"/>'s collection and folders.</summary>
+    public IReadOnlySet<string> SecretNames(WorkspaceItem item)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var v in Workspace.Globals.Where(v => v.Secret)) names.Add(v.Key);
+        foreach (var v in ActiveEnvironment?.Variables.Where(v => v.Secret) ?? []) names.Add(v.Key);
+        foreach (var f in item.Ancestors()) foreach (var v in f.Variables.Where(v => v.Secret)) names.Add(v.Key);
+        return names;
+    }
+
     public EnvironmentDef? ActiveEnvironment
     {
         get => _activeEnvironment;
@@ -138,6 +151,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
             });
         }
 
+        _dispatch(() => Completed?.Invoke(item, outcome));
         if (outcome.Skipped) return outcome;
         var entry = new HistoryEntry(DateTimeOffset.Now, result.Method, result.ResolvedUrl, result.Status,
             result.Timings.Total.TotalMilliseconds, result.Body?.Length ?? 0, result.ErrorMessage, outcome.Sent.Clone(),
