@@ -249,7 +249,7 @@ public class ReviewFix02AppTests : IDisposable
         _session.Store.SaveEnvironment(env);
         _session.ActiveEnvironment = env;
         var r = _session.Store.CreateRequest(_coll, "R", spec);
-        var result = await _session.SendAsync(r, r.Spec, default);
+        var result = (await _session.SendAsync(r, r.Spec, default)).Response;
         Assert.Equal(200, result.Status);
         var history = string.Concat(Directory.GetFiles(Path.Combine(_session.StateDir, "history")).Select(File.ReadAllText));
         var decoded = string.Concat(history.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 20 && !l.Contains(' ')).Select(l =>

@@ -47,3 +47,31 @@ public sealed class EqualsConverter : IValueConverter
     public object? ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is true && parameter is string s && targetType.IsEnum ? Enum.Parse(targetType, s) : AvaloniaProperty.UnsetValue;
 }
+
+/// <summary>Enum values as words: LessThan → "less than", JsonPath → "JSONPath".</summary>
+public sealed class EnumLabelConverter : Avalonia.Data.Converters.IValueConverter
+{
+    public static readonly EnumLabelConverter Instance = new();
+
+    public static string Label(object? value)
+    {
+        var name = value?.ToString() ?? "";
+        switch (name)
+        {
+            case "JsonPath": return "JSONPath";
+            case "XPath": return "XPath";
+            case "IsType": return "is type";
+            case "NotEquals": return "not equals";
+        }
+        var sb = new System.Text.StringBuilder();
+        foreach (var ch in name)
+        {
+            if (char.IsUpper(ch) && sb.Length > 0) sb.Append(' ');
+            sb.Append(sb.Length == 0 ? ch : char.ToLowerInvariant(ch));
+        }
+        return sb.ToString();
+    }
+
+    public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => Label(value);
+    public object? ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+}

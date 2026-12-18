@@ -17,7 +17,9 @@ public partial class WorkspaceEditorView : UserControl
             if (_vm is not null) _vm.PropertyChanged -= VmChanged;
             _vm = Vm;
             if (_vm is not null) _vm.PropertyChanged += VmChanged;
+            if (_vm is not null) _vm.Console.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ConsoleViewModel.IsOpen)) LayoutConsole(); };
             LayoutSplit();
+            LayoutConsole();
         };
     }
 
@@ -36,6 +38,16 @@ public partial class WorkspaceEditorView : UserControl
         cols[0].Width = new Avalonia.Controls.GridLength(1, Avalonia.Controls.GridUnitType.Star);
         cols[1].Width = split ? Avalonia.Controls.GridLength.Auto : new Avalonia.Controls.GridLength(0);
         cols[2].Width = split ? new Avalonia.Controls.GridLength(1, Avalonia.Controls.GridUnitType.Star) : new Avalonia.Controls.GridLength(0);
+    }
+
+    double _consoleHeight = 240;
+
+    /// <summary>The console takes the bottom rows while open; its height is kept between openings.</summary>
+    void LayoutConsole()
+    {
+        var row = EditorRows.RowDefinitions[4];
+        if (row.Height.IsAbsolute && row.Height.Value > 0) _consoleHeight = row.Height.Value;
+        row.Height = new Avalonia.Controls.GridLength(_vm?.Console.IsOpen == true ? _consoleHeight : 0);
     }
 
     void SplitRightClick(object? sender, RoutedEventArgs e)

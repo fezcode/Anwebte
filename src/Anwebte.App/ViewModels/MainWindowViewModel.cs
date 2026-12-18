@@ -56,6 +56,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             });
         };
         session.Error += message => ErrorText = message;
+        session.Completed += (item, outcome) => Console.Add(item.Name, outcome);
         SidebarVm.NewEnvironmentRequested += () => NewEnvironment();
         SidebarVm.PropertyChanged += (_, e) =>
         {
@@ -87,6 +88,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string WorkspaceName => Session.Workspace.Name;
     public string Title => $"{WorkspaceName} · ANWEBTE";
     public string WorkspacePath => Session.Workspace.Root;
+
+    /// <summary>The bottom console: script output and the raw exchange of every send in this window.</summary>
+    public ConsoleViewModel Console { get; } = new();
 
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;

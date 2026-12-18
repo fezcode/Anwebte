@@ -25,7 +25,12 @@ public class CodeEditor : UserControl
     public static readonly StyledProperty<Func<VariableScopes?>?> ScopesProperty =
         AvaloniaProperty.Register<CodeEditor, Func<VariableScopes?>?>(nameof(Scopes));
 
+    /// <summary>Describes a {{variable}} for the hover tip (value, scope, and after a send its trace).</summary>
+    public static readonly StyledProperty<Func<string, string?>?> VariableInfoProperty =
+        AvaloniaProperty.Register<CodeEditor, Func<string, string?>?>(nameof(VariableInfo));
+
     readonly TextEditor _editor;
+    string? _tipName;
     readonly JsonColorizer _json = new();
     bool _pushing;
 
@@ -71,6 +76,8 @@ public class CodeEditor : UserControl
             SetCurrentValue(TextProperty, _editor.Document.Text);
             _pushing = false;
         };
+        _editor.TextArea.TextView.PointerMoved += (_, e) => UpdateVariableTip(e.GetPosition(_editor));
+        _editor.TextArea.TextView.PointerExited += (_, _) => HideVariableTip();
         Content = _editor;
         if (Application.Current is { } app) app.ResourcesChanged += (_, _) => _editor.TextArea.TextView.Redraw();
         ApplyLanguage();
@@ -86,6 +93,39 @@ public class CodeEditor : UserControl
     public bool ShowLineNumbers { get => GetValue(ShowLineNumbersProperty); set => SetValue(ShowLineNumbersProperty, value); }
     public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
     public Func<VariableScopes?>? Scopes { get => GetValue(ScopesProperty); set => SetValue(ScopesProperty, value); }
+    public Func<string, string?>? VariableInfo { get => GetValue(VariableInfoProperty); set => SetValue(VariableInfoProperty, value); }
+
+    /// <summary>The {{name}} at a character offset, or null.</summary>
+    public static string? VariableAt(string text, int offset)
+    {
+        if (offset < 0 || offset > text.Length) return null;
+        var start = text.LastIndexOf("{{", Math.Min(offset, text.Length - 1) is var o && o < 0 ? 0 : o, StringComparison.Ordinal);
+        if (start < 0) return null;
+        var end = text.IndexOf("}}", start + 2, StringComparison.Ordinal);
+        if (end < 0 || offset > end + 2) return null;
+        var name = text[(start + 2)..end].Trim();
+        return name.Length == 0 || name.Contains('{') ? null : name;
+    }
+
+    void UpdateVariableTip(Point point)
+    {
+        if (VariableInfo is not { } info) return;
+        var pos = _editor.GetPositionFromPoint(point);
+        var name = pos is { } p ? VariableAt(_editor.Document.Text, _editor.Document.GetOffset(p.Location)) : null;
+        if (name is null) { HideVariableTip(); return; }
+        if (name == _tipName) return;
+        _tipName = name;
+        ToolTip.SetTip(this, info(name));
+        ToolTip.SetIsOpen(this, true);
+    }
+
+    void HideVariableTip()
+    {
+        if (_tipName is null) return;
+        _tipName = null;
+        ToolTip.SetIsOpen(this, false);
+        ToolTip.SetTip(this, null);
+    }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {

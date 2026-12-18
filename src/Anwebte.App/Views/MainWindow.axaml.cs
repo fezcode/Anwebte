@@ -39,6 +39,8 @@ public partial class MainWindow : Window
             await Dialogs.ConfirmAsync(this, "Not a workspace", $"{path} has no anwebte.piml. Use New workspace to make one there.", "OK", destructive: false);
     }
 
+    void ConsoleClick(object? sender, RoutedEventArgs e) { if (Vm is { } vm) vm.Console.IsOpen = !vm.Console.IsOpen; }
+
     async void ImportClick(object? sender, RoutedEventArgs e) => await ImportAsync();
 
     async Task ImportAsync()
@@ -68,6 +70,7 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.K) { e.Handled = true; SearchBox.Focus(); }
         else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; OpenSettings(); }
         else if (ctrl && e.Key == Key.O) { e.Handled = true; await ImportAsync(); }
+        else if (ctrl && e.Key == Key.OemTilde) { e.Handled = true; Vm.Console.IsOpen = !Vm.Console.IsOpen; }
         else if (e.Key == Key.Escape && SettingsLayer.IsVisible) { e.Handled = true; SettingsLayer.IsVisible = false; }
     }
 

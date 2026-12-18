@@ -91,6 +91,19 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     /// <summary>Raised on the UI thread after each send, for counters and the history list.</summary>
     public event Action<HistoryEntry>? Sent;
 
+    /// <summary>Raised on the UI thread after every send (skipped ones too), with its scripts' output.</summary>
+    public event Action<RequestItem, Core.Run.SendOutcome>? Completed;
+
+    /// <summary>Names of variables marked secret in the globals, the active environment and <paramref name="item"/>'s collection and folders.</summary>
+    public IReadOnlySet<string> SecretNames(WorkspaceItem item)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var v in Workspace.Globals.Where(v => v.Secret)) names.Add(v.Key);
+        foreach (var v in ActiveEnvironment?.Variables.Where(v => v.Secret) ?? []) names.Add(v.Key);
+        foreach (var f in item.Ancestors()) foreach (var v in f.Variables.Where(v => v.Secret)) names.Add(v.Key);
+        return names;
+    }
+
     public EnvironmentDef? ActiveEnvironment
     {
         get => _activeEnvironment;
@@ -106,32 +119,46 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
 
     public VariableScopes ScopesFor(WorkspaceItem item) => VariableScopes.Build(Workspace, item, ActiveEnvironment, State, Vault);
 
-    public async Task<ResponseResult> SendAsync(RequestItem item, RequestSpec editing, CancellationToken ct)
+    /// <summary>Scripts for every send; tests may swap in a fake.</summary>
+    public Core.Scripting.IScriptEngine Scripts { get; set; } = new Anwebte.Scripting.JintScriptEngine();
+
+    /// <summary>
+    /// Sends <paramref name="item"/> as edited: pre-request scripts, the request, test scripts (Postman's order). Script
+    /// variable changes become current values (secrets in the vault); history records the send and its test results.
+    /// </summary>
+    public async Task<Core.Run.SendOutcome> SendAsync(RequestItem item, RequestSpec editing, CancellationToken ct)
     {
+        var env = ActiveEnvironment;
+        var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root);
         var scopes = ScopesFor(item);
-        var (auth, owner) = AuthResolver.Effective(item, editing.Auth);
-        ResponseResult result;
-        PreparedRequest? prepared = null;
-        try
+        // Scripts are synchronous JavaScript: run the whole pipeline on the thread pool so the window never waits on them.
+        var outcome = await Task.Run(() => pipeline.RunAsync(item, editing, new Core.Run.SendOptions(scopes, env), ct), ct).ConfigureAwait(false);
+        var result = outcome.Response;
+
+        if (outcome.Changes.Count > 0)
         {
-            prepared = RequestPreparer.Prepare(new RequestContext(editing, auth, owner, scopes, Vault, Workspace.Root));
-            result = await Engine.SendAsync(prepared, editing.Settings, ct).ConfigureAwait(false);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            result = new ResponseResult
+            // Local state is read by the UI: change it there.
+            _dispatch(() =>
             {
-                ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = editing.Method, ResolvedUrl = editing.Url,
-            };
-        }
-        finally
-        {
-            prepared?.Message.Dispose();
+                try
+                {
+                    foreach (var warning in Core.Run.VariablePersistence.Apply(outcome.Changes, Workspace, item, env, State, Vault)) Error?.Invoke(warning);
+                    Vault.Save();
+                    SaveState();
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    Error?.Invoke($"Could not keep the variables your scripts set: {e.Message}");
+                }
+            });
         }
 
+        _dispatch(() => Completed?.Invoke(item, outcome));
+        if (outcome.Skipped) return outcome;
         var entry = new HistoryEntry(DateTimeOffset.Now, result.Method, result.ResolvedUrl, result.Status,
             result.Timings.Total.TotalMilliseconds, result.Body?.Length ?? 0, result.ErrorMessage, editing.Clone(),
-            result.Body is { IsBinary: false } b ? b.ReadText(HistoryStore.MaxBodyHead) : null);
+            result.Body is { IsBinary: false } b ? b.ReadText(HistoryStore.MaxBodyHead) : null,
+            outcome.Tests.Count > 0 ? outcome.Tests.Select(t => new HistoryTest(t.Name, t.Passed)).ToList() : null);
         try
         {
             History.Add(entry);
@@ -142,7 +169,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
             ReportError($"Could not record history: {e.Message}");
         }
         _dispatch(() => Sent?.Invoke(entry));
-        return result;
+        return outcome;
     }
 
     public IReadOnlyList<MissingSecret> MissingSecrets()

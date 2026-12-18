@@ -103,4 +103,22 @@ public partial class RequestTabView : UserControl
         ExamplesButton.Flyout?.Hide();
         if (await Dialogs.ConfirmAsync(owner, "Delete example", $"Delete the example \"{ex.Name}\"?", "Delete")) await tab.DeleteExampleAsync(ex);
     }
+
+    void PreSnippetClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Snippet(sender, pre: true);
+    void TestSnippetClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => Snippet(sender, pre: false);
+
+    void Snippet(object? sender, bool pre)
+    {
+        if (DataContext is not RequestTabViewModel tab || (sender as Control)?.DataContext is not ScriptSnippet snippet) return;
+        (pre ? PreSnippetsButton : TestSnippetsButton).Flyout?.Hide();
+        tab.InsertSnippet(snippet, pre);
+    }
+
+    void AddAssertionClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.Checks.AddAssertion();
+    void AddCaptureClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.Checks.AddCapture();
+
+    void RemoveCheckClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is { } row) (DataContext as RequestTabViewModel)?.Checks.Remove(row);
+    }
 }

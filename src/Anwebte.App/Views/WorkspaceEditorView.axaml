@@ -46,7 +46,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*,Auto,0" Name="EditorRows">
     <Border Height="34" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
             IsVisible="{Binding Tabs.Count}">
       <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
@@ -139,5 +139,8 @@
         <Button Classes="signal" Content="New request" Click="NewRequestClick"/>
       </StackPanel>
     </StackPanel>
+    <GridSplitter Grid.Row="3" Name="ConsoleSplitter" Classes="rule" ResizeDirection="Rows" Height="1" Background="{DynamicResource Rule}"
+                  IsVisible="{Binding Console.IsOpen}"/>
+    <views:ConsoleView Grid.Row="4" DataContext="{Binding Console}" IsVisible="{Binding IsOpen}"/>
   </Grid>
 </UserControl>

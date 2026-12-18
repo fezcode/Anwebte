@@ -32,7 +32,7 @@ public class WorkspaceSessionTests : IDisposable
         var r = s.Store.CreateRequest(coll, "R", new RequestSpec { Url = server.Url + "/echo?saved=1" });
         var editing = r.Spec.Clone();
         editing.Url = server.Url + "/echo?unsaved=1";
-        var result = await s.SendAsync(r, editing, default);
+        var result = (await s.SendAsync(r, editing, default)).Response;
         Assert.Equal(200, result.Status);
         Assert.Contains("unsaved=1", result.Body!.ReadText());
         var entry = Assert.Single(s.History.Day(DateOnly.FromDateTime(DateTime.Now)));
@@ -45,7 +45,7 @@ public class WorkspaceSessionTests : IDisposable
     {
         using var s = NewSession(out var coll);
         var r = s.Store.CreateRequest(coll, "R", new RequestSpec { Url = "ftp://nope" });
-        var result = await s.SendAsync(r, r.Spec, default);
+        var result = (await s.SendAsync(r, r.Spec, default)).Response;
         Assert.True(result.IsError);
         Assert.Contains("URL", result.ErrorMessage);
     }
@@ -63,7 +63,7 @@ public class WorkspaceSessionTests : IDisposable
         var spec = new RequestSpec { Url = "{{base}}/echo" };
         spec.Headers.Add(new KeyValueRow("X-Test", "{{tok}}"));
         var r = s.Store.CreateRequest(coll, "R", spec);
-        var result = await s.SendAsync(r, r.Spec, default);
+        var result = (await s.SendAsync(r, r.Spec, default)).Response;
         Assert.Contains("\"header\":\"s3cret\"", result.Body!.ReadText());
     }
 
@@ -149,5 +149,72 @@ public class WorkspaceMissingTests
         Directory.Delete(root, true);
         Assert.True(missing.Wait(3000));
         Assert.True(s.IsMissing);
+    }
+}
+
+public class SessionScriptTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task Send_RunsScripts_PersistsVariables_RecordsTests()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var env = s.Store.CreateEnvironment("Dev");
+        s.Store.SaveEnvironment(env);
+        s.ActiveEnvironment = s.Workspace.Environments.Single();
+        var spec = new RequestSpec { Url = server.Url + "/echo" };
+        spec.Scripts = new ScriptSet { Pre = "pm.request.headers.add({key: 'X-Test', value: '1'});",
+            Test = "pm.test('status', () => pm.response.to.have.status(200)); pm.environment.set('seen', pm.response.json().header || 'none');" };
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("C"), "R", spec);
+        var outcome = await s.SendAsync(r, r.Spec, default);
+        Assert.True(Assert.Single(outcome.Tests).Passed);
+        Assert.Equal("1", s.ScopesFor(r).Environment["seen"]);
+        var entry = s.History.Day(DateOnly.FromDateTime(DateTime.Now)).Last();
+        Assert.Equal([("status", true)], entry.Tests!.Select(t => (t.Name, t.Passed)));
+        // History keeps the request as edited, not as the scripts changed it (scripts can put resolved secrets in it).
+        Assert.DoesNotContain(entry.Request.Headers, h => h.Key == "X-Test");
+    }
+
+    [Fact]
+    public async Task Send_ScriptsRunOffTheCallingThread()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws2");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home2")), new FakeProtector(), a => a());
+        var spec = new RequestSpec { Url = server.Url + "/echo" };
+        spec.Scripts.Pre = "const end = Date.now() + 400; while (Date.now() < end) {}";
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("C"), "R", spec);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var task = s.SendAsync(r, r.Spec, default);
+        Assert.True(sw.ElapsedMilliseconds < 200, $"the caller was blocked for {sw.ElapsedMilliseconds} ms");
+        Assert.Equal(200, (await task).Response.Status);
+    }
+
+    [Fact]
+    public async Task History_NeverHoldsScriptResolvedSecrets()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws3");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home3")), new FakeProtector(), a => a());
+        var env = s.Store.CreateEnvironment("Dev");
+        env.Variables.Add(new VariableDef("token", "", Secret: true));
+        s.Store.SaveEnvironment(env);
+        s.Vault.Set(Core.State.SecretKeys.Env(env.Slug, "token"), "sup3r-s3cret");
+        s.ActiveEnvironment = s.Workspace.Environments.Single();
+        var spec = new RequestSpec { Url = server.Url + "/echo" };
+        spec.Scripts.Pre = "pm.request.headers.upsert({ key: 'Authorization', value: 'Bearer ' + pm.environment.get('token') });";
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("C"), "R", spec);
+        await s.SendAsync(r, r.Spec, default);
+        foreach (var f in Directory.EnumerateFiles(Path.Combine(s.StateDir, "history"))) Assert.DoesNotContain("sup3r-s3cret", File.ReadAllText(f));
+        var entry = s.History.Day(DateOnly.FromDateTime(DateTime.Now)).Single();
+        Assert.Empty(entry.Request.Headers);
     }
 }

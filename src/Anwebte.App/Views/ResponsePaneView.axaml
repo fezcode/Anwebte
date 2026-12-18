@@ -48,7 +48,7 @@
           <TabItem Header="Headers"/>
           <TabItem Header="Cookies"/>
           <TabItem Header="Timeline"/>
-          <TabItem Header="Tests"/>
+          <TabItem Header="{Binding TestsHeader}"/>
           <TabItem Header="Diff"/>
         </TabControl>
       </Grid>
@@ -235,9 +235,32 @@
     </ScrollViewer>
 
     <!-- Tests -->
-    <TextBlock Grid.Row="1" Margin="18,16" Classes="muted" TextWrapping="Wrap"
-               IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=4}"
-               Text="Scripts and tests run from ANWEBTE 0.4. Your post-response scripts are already saved with the request."/>
+    <Panel Grid.Row="1" IsVisible="{Binding #Sections.SelectedIndex, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=4}">
+      <TextBlock Margin="18,16" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding !HasTests}"
+                 Text="No tests ran. Write them in the request's Scripts (pm.test), or add checks without code under Checks."/>
+      <ScrollViewer IsVisible="{Binding HasTests}">
+        <ItemsControl ItemsSource="{Binding Tests}" Margin="0,4">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:TestRow">
+              <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6">
+                <Grid ColumnDefinitions="52,*,Auto" RowDefinitions="Auto,Auto">
+                  <Border Height="18" CornerRadius="3" Padding="6,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Background="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}, ConverterParameter=fill}">
+                    <TextBlock Text="{Binding StatusText}" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center"
+                               Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+                  </Border>
+                  <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Source}" Classes="faint" FontSize="11" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                  <SelectableTextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Text="{Binding Error}" IsVisible="{Binding HasError}"
+                                       FontFamily="{StaticResource Mono}" FontSize="12" TextWrapping="Wrap" Margin="0,3,0,0"
+                                       Foreground="{DynamicResource StatusServerError}"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+    </Panel>
 
     <!-- Diff -->
     <Grid Grid.Row="1" RowDefinitions="38,*" DataContext="{Binding Diff}" x:DataType="vm:ResponseDiffViewModel"
