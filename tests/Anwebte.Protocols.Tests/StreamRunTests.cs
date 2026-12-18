@@ -91,4 +91,38 @@ public sealed class StreamRunTests : IAsyncLifetime
         var result = await runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None);
         Assert.Contains("127.0.0.1:1", result.Steps.Single().Error);
     }
+
+    [Fact]
+    public async Task Runner_StreamingStep_SilentServer_TimesOut()
+    {
+        // Accepts TCP and never answers the upgrade: the step's timeout must cover connecting too.
+        using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        var accepted = new List<System.Net.Sockets.TcpClient>();
+        _ = Task.Run(async () => { try { while (true) { var cl = await silent.AcceptTcpClientAsync(); lock (accepted) accepted.Add(cl); } } catch (Exception) { } });
+        var (runner, store, c) = Setup();
+        var spec = new RequestSpec { Kind = RequestKinds.WebSocket, Url = $"ws://127.0.0.1:{((System.Net.IPEndPoint)silent.LocalEndpoint).Port}/x" };
+        spec.Socket.TimeoutMs = 500;
+        var r = store.CreateRequest(c, "Silent", spec);
+        var sw = Stopwatch.StartNew();
+        var run = runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None);
+        var finished = await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(10))) == run;
+        Assert.True(finished, "the run hung on a silent server");
+        var step = (await run).Steps.Single();
+        Assert.Contains("within 500 ms", step.Error);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Runner_StreamingStep_Flood_IsBounded()
+    {
+        var (runner, store, c) = Setup();
+        var spec = new RequestSpec { Kind = RequestKinds.WebSocket, Url = _server.Url + "/ws/flood" };
+        spec.Socket.TimeoutMs = 1500;
+        var r = store.CreateRequest(c, "Flood", spec);
+        var step = (await runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None)).Steps.Single();
+        Assert.Null(step.Error);
+        Assert.True(step.Console.Count <= StreamStepRunner.MaxLoggedMessages + 5, $"{step.Console.Count} console lines");
+        Assert.Contains(step.Console, l => l.Text.Contains("more messages"));
+    }
 }

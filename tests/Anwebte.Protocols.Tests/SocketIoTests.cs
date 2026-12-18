@@ -67,4 +67,14 @@ public sealed class SocketIoTests : IAsyncLifetime
         await Until(() => !s.IsOpen, 3000);
         Assert.Contains("ping", s.Log.Snapshot().Last().Data);
     }
+
+    [Fact]
+    public async Task SocketIo_MalformedPackets_AreSkipped()
+    {
+        await using var s = await SocketIoSession.ConnectAsync(Options(_server.Url), CancellationToken.None);
+        await s.EmitAsync("bad", "1");
+        await Until(() => s.Log.Snapshot().Any(m => m.Event == "after"));
+        Assert.True(s.IsOpen);
+        Assert.Contains(s.Log.Snapshot(), m => m.Type == "error" && m.Data.Contains("42{bad"));
+    }
 }

@@ -97,4 +97,21 @@ public sealed class SseTests : IAsyncLifetime
         var e = await Assert.ThrowsAsync<ProtocolException>(() => SseSession.ConnectAsync(new SseOptions(new Uri(_url + "/nope"), [], null, null), CancellationToken.None));
         Assert.Contains("404", e.Message);
     }
+
+    [Fact]
+    public void Sse_EndlessLine_IsCapped()
+    {
+        var p = new SseParser(maxChars: 1000);
+        var chunk = new string('x', 10_000);
+        Assert.Empty(p.Feed("data: "));
+        for (var i = 0; i < 100; i++) Assert.Empty(p.Feed(chunk));
+        Assert.True(p.BufferedChars <= 1000 + 16, $"{p.BufferedChars} chars buffered");
+        for (var i = 0; i < 50; i++) p.Feed("data: " + chunk[..500] + "\n");
+        Assert.True(p.BufferedChars <= 1000 + 16, $"{p.BufferedChars} chars buffered");
+        var e = Assert.Single(p.Feed("\n"));
+        Assert.True(e.Truncated);
+        Assert.True(e.Data.Length <= 1000);
+        var next = Assert.Single(p.Feed("data: ok\n\n"));
+        Assert.Equal(("ok", false), (next.Data, next.Truncated));
+    }
 }

@@ -8,7 +8,7 @@ public partial class SocketPaneView : UserControl
     public SocketPaneView()
     {
         InitializeComponent();
-        // Follow new messages while the newest one is in view.
+        // Follow new messages: one scroll per batch (the timeline adds in ranges).
         DataContextChanged += (_, _) =>
         {
             if (DataContext is SocketPaneViewModel vm)

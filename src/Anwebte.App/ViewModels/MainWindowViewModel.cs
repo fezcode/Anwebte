@@ -183,7 +183,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var report = await Task.Run(async () =>
             {
                 var text = await Fetch(start);
-                var result = Core.Soap.WsdlImporter.Read(text, location => Fetch(new Uri(start, location)).GetAwaiter().GetResult());
+                var result = Core.Soap.WsdlImporter.Read(text, location => Fetch(Core.Soap.WsdlLocations.Resolve(start, location)).GetAwaiter().GetResult());
                 return Core.Soap.WsdlImporter.Import(result, Session.Store);
             });
             SidebarVm.Rebuild();

@@ -89,7 +89,16 @@ public sealed class SocketIoSession : IStreamSession
     void OnRaw(ProtocolMessage m)
     {
         if (m.Direction != "in" || m.Type != "text" || m.Data.Length == 0) return;
-        var data = m.Data;
+        // A packet the client cannot read is shown and skipped; it never ends the connection.
+        try { OnPacket(m.Data); }
+        catch (Exception e) when (e is JsonException or FormatException or OverflowException or InvalidOperationException or ArgumentException or ObjectDisposedException)
+        {
+            Log.Add(new ProtocolMessage(DateTimeOffset.Now, "system", "error", $"Skipped a packet that could not be read ({e.Message}): {(m.Data.Length > 200 ? m.Data[..200] + "…" : m.Data)}", 0));
+        }
+    }
+
+    void OnPacket(string data)
+    {
         switch (data[0])
         {
             case '0':

@@ -16,6 +16,8 @@ namespace Anwebte.Protocols;
 public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, SecretVault vault, CookieJar cookies, string workspaceRoot) : IStreamStepRunner
 {
     public const int DefaultTimeoutMs = 10_000;
+    /// <summary>Messages logged one per console line; past this only a count is kept.</summary>
+    public const int MaxLoggedMessages = 200;
 
     public async Task<SendOutcome> RunAsync(RequestItem item, RequestSpec spec, SendOptions options, CancellationToken ct)
     {
@@ -29,42 +31,67 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
         void Log(string level, string text) => console.Add(new ConsoleEntry(DateTimeOffset.Now, level, text, item.Name));
         SendOutcome Outcome(ResponseResult r) => new(r, spec, tests, console, changes, [], false, null, false, scopes);
 
+        // The step's timeout covers everything: connecting, sending, and waiting for messages.
+        var timeout = spec.Socket.TimeoutMs > 0 ? spec.Socket.TimeoutMs : DefaultTimeoutMs;
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
+
         StreamTarget target;
         IStreamSession stream;
         try
         {
             target = StreamTarget.Prepare(engine, item, spec, scopes, vault, workspaceRoot);
-            stream = await target.OpenAsync(spec, null, ct).ConfigureAwait(false);
+            stream = await target.OpenAsync(spec, null, deadline.Token).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is ProtocolException or RequestPreparationException or UriFormatException or ArgumentException)
+        catch (Exception e) when (e is ProtocolException or RequestPreparationException or UriFormatException or ArgumentException
+            || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            return Outcome(new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = tag, ResolvedUrl = spec.Url });
+            var message = e is OperationCanceledException ? $"Could not connect within {timeout} ms." : e.Message;
+            return Outcome(new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = message, Method = tag, ResolvedUrl = spec.Url });
         }
 
-        var received = 0;
+        var received = 0L;
+        var skipped = 0L;
         var closeRequested = false;
         await using (stream)
         {
-            var queue = Channel.CreateUnbounded<ProtocolMessage>();
-            var seen = new HashSet<ProtocolMessage>(ReferenceEqualityComparer.Instance);
-            void OnAdded(ProtocolMessage m) { lock (seen) if (seen.Add(m)) queue.Writer.TryWrite(m); }
-            stream.Log.Added += OnAdded;
-            foreach (var m in stream.Log.Snapshot()) OnAdded(m);
-            _ = stream.Completion.ContinueWith(_ => queue.Writer.TryComplete(), TaskScheduler.Default);
-
-            var timeout = spec.Socket.TimeoutMs > 0 ? spec.Socket.TimeoutMs : DefaultTimeoutMs;
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            deadline.CancelAfter(timeout);
-
-            foreach (var saved in spec.Socket.Messages)
+            // Bounded: when scripts fall behind a flood, the oldest waiting messages are skipped (and counted).
+            var queue = Channel.CreateBounded<ProtocolMessage>(new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.DropOldest },
+                _ => Interlocked.Increment(ref skipped));
+            // A message can be in the log's snapshot and also raised as added while subscribing: show it once.
+            // Both sets stay small: messages raised before the snapshot, and the snapshot itself.
+            var gate = new object();
+            HashSet<ProtocolMessage>? early = new(ReferenceEqualityComparer.Instance);
+            HashSet<ProtocolMessage>? fromSnapshot = null;
+            void OnAdded(ProtocolMessage m)
             {
-                var data = VariableResolver.Resolve(saved.Data, scopes).Text;
-                try { await stream.SendAsync(data, saved.Event).ConfigureAwait(false); }
-                catch (ProtocolException e) { Log("error", $"Could not send \"{saved.Name}\": {e.Message}"); break; }
+                lock (gate)
+                {
+                    if (fromSnapshot?.Contains(m) == true) return;
+                    early?.Add(m);
+                    queue.Writer.TryWrite(m);
+                }
             }
+            stream.Log.Added += OnAdded;
+            lock (gate)
+            {
+                var snap = stream.Log.Snapshot();
+                foreach (var m in snap) if (!early!.Contains(m)) queue.Writer.TryWrite(m);
+                fromSnapshot = new HashSet<ProtocolMessage>(snap, ReferenceEqualityComparer.Instance);
+                early = null;
+            }
+            _ = stream.Completion.ContinueWith(_ => queue.Writer.TryComplete(), TaskScheduler.Default);
 
             try
             {
+                foreach (var saved in spec.Socket.Messages)
+                {
+                    deadline.Token.ThrowIfCancellationRequested();
+                    var data = VariableResolver.Resolve(saved.Data, scopes).Text;
+                    try { await stream.SendAsync(data, saved.Event).WaitAsync(deadline.Token).ConfigureAwait(false); }
+                    catch (ProtocolException e) { Log("error", $"Could not send \"{saved.Name}\": {e.Message}"); break; }
+                }
+
                 while (!closeRequested && (spec.Socket.StopAfterMessages <= 0 || received < spec.Socket.StopAfterMessages))
                 {
                     if (!await queue.Reader.WaitToReadAsync(deadline.Token).ConfigureAwait(false)) break;
@@ -72,7 +99,8 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
                     if (m.Type == "close") { Log("info", m.Data); continue; }
                     if (m.Direction != "in") continue;
                     received++;
-                    Log("log", "↓ " + (m.Event is { } ev ? ev + " " : "") + (m.Data.Length > 500 ? m.Data[..500] + "…" : m.Data));
+                    if (received <= MaxLoggedMessages)
+                        Log("log", "↓ " + (m.Event is { } ev ? ev + " " : "") + (m.Data.Length > 500 ? m.Data[..500] + "…" : m.Data));
                     if (string.IsNullOrWhiteSpace(spec.Scripts.Test)) continue;
                     var ctx = new ScriptContext
                     {
@@ -83,10 +111,10 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
                         SocketSend = d => stream.SendAsync(d),
                         SocketClose = () => closeRequested = true,
                     };
-                    var o = await scripts.RunAsync(new ScriptRun($"{item.Name} / on message", spec.Scripts.Test), ctx, ct).ConfigureAwait(false);
+                    var o = await scripts.RunAsync(new ScriptRun($"{item.Name} / on message", spec.Scripts.Test), ctx, deadline.Token).ConfigureAwait(false);
                     tests.AddRange(ctx.Tests);
                     changes.AddRange(ctx.Changes);
-                    console.AddRange(o.Console);
+                    if (console.Count < MaxLoggedMessages * 4) console.AddRange(o.Console);
                     if (!o.Ok && o.Error is not null) tests.Add(new TestResult("Script error: on message", false, o.Error, item.Name));
                 }
             }
@@ -94,9 +122,12 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
             {
                 Log("info", $"Stopped after {timeout} ms.");
             }
+            stream.Log.Added -= OnAdded;
             if (stream.IsOpen) await stream.CloseAsync().ConfigureAwait(false);
             // The close reason, if the server closed first and it was not read yet.
             while (queue.Reader.TryRead(out var rest)) if (rest.Type == "close") Log("info", rest.Data);
+            received += Interlocked.Read(ref skipped);
+            if (received > MaxLoggedMessages) Log("info", $"… {received - MaxLoggedMessages} more messages not shown{(skipped > 0 ? $" ({skipped} arrived faster than the script could take them and were skipped)" : "")}.");
         }
 
         return Outcome(new ResponseResult

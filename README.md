@@ -19,6 +19,8 @@
   &nbsp;&middot;&nbsp;
   <a href="#your-collections-are-files">Collections as files</a>
   &nbsp;&middot;&nbsp;
+  <a href="#protocols">Protocols</a>
+  &nbsp;&middot;&nbsp;
   <a href="#roadmap">Roadmap</a>
 </p>
 
@@ -170,6 +172,28 @@ you edit it. Any theme can take your own accent color and glass level.
 
 <p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
 
+## Protocols
+
+Pick a request's kind beside its URL: HTTP, WebSocket, Socket.IO, SSE or SOAP. Every kind goes through
+the same engine, so variables, auth, cookies, proxy settings, CA trust and client certificates apply to
+a socket exactly as they do to a GET.
+
+| Kind | What you get |
+|---|---|
+| **GraphQL** | A GraphQL body with query, variables and operation name. Fetch the schema once (it is cached per endpoint) for a type tree and completion of fields, arguments and types as you write. A server with introspection turned off still works as a plain editor. |
+| **WebSocket** | Connect with headers and subprotocols, send text or JSON, keep named messages in the request file, and watch a timeline of every frame with its time and size. |
+| **Socket.IO** | Engine.IO v4 with namespaces, named events, emits with acknowledgements, and a list of events to listen for. |
+| **Server-Sent Events** | A live event stream with ids and event types; reconnecting resumes after the last event seen. |
+| **SOAP** | SOAP 1.1 and 1.2 envelopes, SOAPAction, and faults shown as faults. Import a WSDL from a file or a URL and every operation becomes a request with a sample envelope. |
+
+An on-message script runs for every message received, with `pm.message`, `pm.socket.send()` and
+`pm.socket.close()` and the same tests and limits as any script. In the runner and the CLI a streaming
+request is a step like any other: it sends its saved messages, runs its tests on what comes back, and
+stops after a message count, its timeout or when a script closes it, so a run never hangs on an open
+socket.
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
 ## Command line
 
 `anwebte-cli.exe` is installed beside the app. It runs a collection exactly as the app's runner does,
@@ -197,14 +221,16 @@ type, variables and secrets, cookies, history, the response pane and themes. **0
 scheme, client certificates, custom CA trust, proxy settings and a cookie manager. **0.3** completed
 phase 1: Postman import and export, code generation, the waterfall, response diff and more. **0.4**
 ran your scripts: the `pm` API and its libraries, a console, a Tests tab, assertions and captures
-without code, and a variable trace. **0.5** (out now) completes phase 2 with the collection runner
-and data files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark.
+without code, and a variable trace. **0.5** completed phase 2 with the collection runner and data
+files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark. **0.6**
+(out now) adds GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import, in the app, the
+runner and the CLI. gRPC and MQTT come next, in 0.7.
 
 | Phase | Scope |
 |---|---|
 | **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
 | **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
-| **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, gRPC, MQTT, SOAP. |
+| **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL (**0.6**); gRPC and MQTT (0.7). |
 | **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
 | **5. Flows** | Visual, node-based request chaining. |
 

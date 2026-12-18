@@ -3,12 +3,16 @@ using System.Text;
 
 namespace Anwebte.Protocols;
 
-public sealed record SseEvent(string Event, string Data, string? Id);
+public sealed record SseEvent(string Event, string Data, string? Id, bool Truncated = false);
 
 /// <summary>The text/event-stream format, fed in pieces of any size (WHATWG HTML, server-sent events).</summary>
-public sealed class SseParser
+/// A line or an event's data past <c>maxChars</c> is cut (and the event marked truncated), so an endless line never grows memory.
+public sealed class SseParser(int maxChars = 1_000_000)
 {
+    readonly int _max = Math.Max(16, maxChars);
     readonly StringBuilder _line = new();
+    bool _lineCut;
+    bool _dataCut;
     StringBuilder? _data;
     string? _type;
     string? _lastId;
@@ -18,6 +22,8 @@ public sealed class SseParser
     /// <summary>The reconnection time the stream asked for, in ms (0: none).</summary>
     public int Retry { get; private set; }
     public string? LastEventId => _lastId;
+    /// <summary>Characters held for the line and event being read.</summary>
+    public int BufferedChars => _line.Length + (_data?.Length ?? 0);
 
     public IEnumerable<SseEvent> Feed(string chunk)
     {
@@ -31,7 +37,11 @@ public sealed class SseParser
                 Line(events);
             }
             else if (c == '\r') { Line(events); _lastWasCr = true; }
-            else { _lastWasCr = false; _line.Append(c); }
+            else
+            {
+                _lastWasCr = false;
+                if (_line.Length < _max) _line.Append(c); else _lineCut = true;
+            }
         }
         return events;
     }
@@ -39,13 +49,16 @@ public sealed class SseParser
     void Line(List<SseEvent> events)
     {
         var line = _line.ToString();
+        var lineCut = _lineCut;
         _line.Clear();
+        _lineCut = false;
         if (line.Length == 0)
         {
             // The data buffer ends with one newline per data line; the last one is not part of the data.
             if (_data is not null)
-                events.Add(new SseEvent(_type is { Length: > 0 } t ? t : "message", _data.Length > 0 && _data[^1] == '\n' ? _data.ToString(0, _data.Length - 1) : _data.ToString(), _lastId));
+                events.Add(new SseEvent(_type is { Length: > 0 } t ? t : "message", _data.Length > 0 && _data[^1] == '\n' ? _data.ToString(0, _data.Length - 1) : _data.ToString(), _lastId, _dataCut));
             _data = null;
+            _dataCut = false;
             _type = null;
             return;
         }
@@ -56,7 +69,14 @@ public sealed class SseParser
         if (value.StartsWith(' ')) value = value[1..];
         switch (field)
         {
-            case "data": (_data ??= new StringBuilder()).Append(value).Append('\n'); break;
+            case "data":
+                _data ??= new StringBuilder();
+                if (lineCut) _dataCut = true;
+                var room = _max - _data.Length - 1;
+                if (room <= 0) { _dataCut = true; break; }
+                if (value.Length > room) { value = value[..room]; _dataCut = true; }
+                _data.Append(value).Append('\n');
+                break;
             case "event": _type = value; break;
             case "id": if (!value.Contains('\0')) _lastId = value; break;
             case "retry": if (value.Length > 0 && value.All(char.IsAsciiDigit) && int.TryParse(value, out var ms)) Retry = ms; break;
@@ -127,8 +147,7 @@ public sealed class SseSession : IStreamSession
                 foreach (var e in _parser.Feed(new string(buffer, 0, n)))
                 {
                     var size = Encoding.UTF8.GetByteCount(e.Data);
-                    var data = e.Data.Length > 1_000_000 ? e.Data[..1_000_000] : e.Data;
-                    Log.Add(new ProtocolMessage(DateTimeOffset.Now, "in", "event", data, size, data.Length < e.Data.Length, e.Event));
+                    Log.Add(new ProtocolMessage(DateTimeOffset.Now, "in", "event", e.Data, size, e.Truncated, e.Event));
                 }
             }
             Closed("Closed: the server ended the stream");

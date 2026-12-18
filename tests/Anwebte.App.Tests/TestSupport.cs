@@ -65,6 +65,14 @@ public sealed class LocalServer : IAsyncDisposable
             {
                 var r = await ws.ReceiveAsync(buf, default);
                 if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) { await ws.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", default); return; }
+                var text = System.Text.Encoding.UTF8.GetString(buf, 0, r.Count);
+                if (text.StartsWith("flood:"))
+                {
+                    // "flood:N" answers with N small messages as fast as possible.
+                    for (var i = 0; i < int.Parse(text[6..]); i++)
+                        await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes("m" + i), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+                    continue;
+                }
                 await ws.SendAsync(buf.AsMemory(0, r.Count), r.MessageType, true, default);
             }
         });

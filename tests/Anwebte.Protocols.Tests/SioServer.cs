@@ -52,6 +52,7 @@ public sealed class SioServer : IAsyncDisposable
                     else if (text.StartsWith("42[\"echo\"")) await Send(text);
                     else if (text.StartsWith("421[\"sum\",")) { var nums = text["421[\"sum\",".Length..^1].Split(',').Sum(int.Parse); await Send($"431[{nums}]"); }
                     else if (text.StartsWith("42[\"other\"")) await Send("42[\"noise\",1]");
+                    else if (text.StartsWith("42[\"bad\"")) { await Send("42{bad"); await Send("42[1]"); await Send("4299999999999999[\"x\"]"); await Send("42[\"after\",1]"); }
                 }
             }
             catch (WebSocketException) { }

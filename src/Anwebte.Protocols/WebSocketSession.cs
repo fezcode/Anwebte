@@ -114,6 +114,12 @@ public sealed class WebSocketSession : IStreamSession
         {
             Closed("Connection lost: " + (e.InnerException?.Message ?? e.Message));
         }
+        catch (Exception e)
+        {
+            // Anything else (a listener that failed) still ends with a reason, and the socket is let go.
+            Closed("Connection lost: " + e.Message);
+            try { _ws.Abort(); } catch (ObjectDisposedException) { }
+        }
     }
 
     void Closed(string why)
