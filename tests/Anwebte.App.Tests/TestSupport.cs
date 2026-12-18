@@ -54,6 +54,20 @@ public sealed class LocalServer : IAsyncDisposable
         b.Logging.ClearProviders();
         b.WebHost.ConfigureKestrel(k => k.Listen(IPAddress.Loopback, 0));
         var app = b.Build();
+        app.UseWebSockets();
+        app.Map("/ws", async (HttpContext ctx) =>
+        {
+            if (!ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 400; return; }
+            using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
+            await ws.SendAsync(System.Text.Encoding.UTF8.GetBytes("{\"welcome\":\"" + ctx.Request.Headers["X-Test"] + "\"}"), System.Net.WebSockets.WebSocketMessageType.Text, true, default);
+            var buf = new byte[65536];
+            while (true)
+            {
+                var r = await ws.ReceiveAsync(buf, default);
+                if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) { await ws.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", default); return; }
+                await ws.SendAsync(buf.AsMemory(0, r.Count), r.MessageType, true, default);
+            }
+        });
         app.Map("/echo", async (HttpContext ctx) =>
         {
             using var r = new StreamReader(ctx.Request.Body);

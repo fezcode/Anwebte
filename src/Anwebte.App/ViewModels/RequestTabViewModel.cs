@@ -34,6 +34,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Body.Changed += Touch;
         Auth.Changed += Touch;
         Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
+        Socket = new SocketPaneViewModel(session, this);
+        Socket.SavedMessagesChanged += Touch;
         LoadSpec(item.Spec);
         Body.FetchSchema = FetchSchemaAsync;
         LoadCachedSchema();
@@ -100,6 +102,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     partial void OnMethodChanged(string value)
     {
+        OnPropertyChanged(nameof(TabTag));
         OnPropertyChanged(nameof(MethodOptions));
         OnPropertyChanged(nameof(MethodChoice));
         Touch();
@@ -234,6 +237,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         PreScript = spec.Scripts.Pre;
         TestScript = spec.Scripts.Test;
         Checks.Load(spec.Assertions, spec.Captures);
+        KindChoice = KindChoices.FirstOrDefault(k => k.Value == spec.Kind) ?? KindChoices[0];
+        Socket.Load(spec.Socket);
         FollowRedirects = spec.Settings.FollowRedirects;
         VerifyTls = spec.Settings.VerifyTls;
         TimeoutMs = spec.Settings.TimeoutMs?.ToString() ?? "";
@@ -276,7 +281,38 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },
         Assertions = Checks.ToAssertions(),
         Captures = Checks.ToCaptures(),
+        Kind = KindChoice.Value,
+        Socket = SocketWithMessages(),
     };
+
+    SocketSpec SocketWithMessages()
+    {
+        var s = _loaded.Socket.Clone();
+        s.Messages = Socket.SavedMessages.ToList();
+        return s;
+    }
+
+    // ---- request kind ----
+
+    public sealed record KindOption(string Value, string Label);
+
+    public static IReadOnlyList<KindOption> KindChoices { get; } =
+        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP")];
+
+    [ObservableProperty] KindOption _kindChoice = KindChoices[0];
+    public bool IsStreaming => RequestKinds.IsStreaming(KindChoice.Value);
+    /// <summary>What the tab strip shows: the method, or WS/SIO/SSE.</summary>
+    public string TabTag => RequestKinds.Tag(KindChoice.Value, Method ?? "GET");
+    public bool IsHttpLike => !IsStreaming;
+    public SocketPaneViewModel Socket { get; }
+
+    partial void OnKindChoiceChanged(KindOption value)
+    {
+        OnPropertyChanged(nameof(IsStreaming));
+        OnPropertyChanged(nameof(IsHttpLike));
+        OnPropertyChanged(nameof(TabTag));
+        Touch();
+    }
 
     // ---- scripts, checks, trace ----
 
@@ -445,6 +481,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     [RelayCommand]
     async Task SendAsync()
     {
+        // Streaming requests connect instead (Ctrl+Enter included).
+        if (IsStreaming) { if (!Socket.IsConnected) await Socket.ConnectAsync(); return; }
         if (IsSending) return;
         IsSending = true;
         _cts = new CancellationTokenSource();
@@ -613,6 +651,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         get
         {
             if (!ShowCode) return "";
+            if (IsStreaming) return "Code generation is for HTTP requests.";
             try { return CodeGenerator.Generate(Render(CodeResolveVariables)); }
             catch (ArgumentException e) { return "Cannot generate code: " + e.Message.Split(" (Parameter")[0]; }
         }
@@ -673,5 +712,6 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         _cts?.Cancel();
         Response?.Dispose();
+        Socket.Dispose();
     }
 }
