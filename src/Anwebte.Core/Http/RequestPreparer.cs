@@ -58,6 +58,19 @@ public static partial class RequestPreparer
         }
 
         message.Content = BuildBody(spec.Body, ctx.WorkspaceRoot, R);
+        if (spec.Kind == RequestKinds.Soap)
+        {
+            // SOAP 1.1: text/xml and a SOAPAction header; SOAP 1.2: the action rides in the content type. A header the user set wins.
+            var action = R(spec.Soap.Action);
+            message.Content ??= new ByteArrayContent([]);
+            if (!contentHeaders.Any(h => h.Name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)))
+            {
+                message.Content.Headers.Remove("Content-Type");
+                message.Content.Headers.TryAddWithoutValidation("Content-Type", Soap.Envelope.ContentType(spec.Soap.Version, action));
+            }
+            if (spec.Soap.Version == Soap.SoapVersion.Soap11 && !message.Headers.Contains("SOAPAction"))
+                message.Headers.TryAddWithoutValidation("SOAPAction", "\"" + action + "\"");
+        }
         if (contentHeaders.Count > 0)
         {
             message.Content ??= new ByteArrayContent([]);

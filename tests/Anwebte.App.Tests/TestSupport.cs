@@ -78,6 +78,9 @@ public sealed class LocalServer : IAsyncDisposable
         app.MapPost("/oauth/token", () => Results.Json(new { access_token = "cc-token", token_type = "Bearer", expires_in = 3600 }));
         app.Map("/xml", () => Results.Text("<a><b>1</b><b>2</b></a>", "application/xml"));
         app.MapPost("/graphql", () => Results.Text(GraphQLSchema, "application/json"));
+        app.MapPost("/soap", (HttpContext c) => Results.Text(
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"><s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>action was "
+            + c.Request.Headers["SOAPAction"] + "</faultstring></s:Fault></s:Body></s:Envelope>", "text/xml", statusCode: 500));
         app.Map("/binary", () => Results.Bytes(new byte[] { 0, 1, 2, 0xFF }, "application/octet-stream"));
         await app.StartAsync();
         return new LocalServer(app, app.Urls.First());

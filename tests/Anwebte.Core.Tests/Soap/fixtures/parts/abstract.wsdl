@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:tns="urn:shop" targetNamespace="urn:shop">
+  <types>
+    <xsd:schema targetNamespace="urn:shop"><xsd:import namespace="urn:shop:types" schemaLocation="types.xsd"/></xsd:schema>
+  </types>
+  <message name="GetPriceRequest"><part name="sku" type="xsd:string"/><part name="qty" type="xsd:int"/></message>
+  <message name="GetPriceResponse"><part name="price" type="xsd:decimal"/></message>
+  <portType name="ShopPort">
+    <operation name="GetPrice"><input message="tns:GetPriceRequest"/><output message="tns:GetPriceResponse"/></operation>
+  </portType>
+</definitions>

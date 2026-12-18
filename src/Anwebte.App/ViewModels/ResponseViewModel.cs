@@ -113,6 +113,9 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _filter = "";
     [ObservableProperty] string _filterStatus = "";
     [ObservableProperty] string? _filteredText;
+    /// <summary>"SOAP Fault code: reason" when the body is a SOAP Fault, else null.</summary>
+    [ObservableProperty] string? _soapFaultText;
+
     /// <summary>Test results of the send (scripts, assertions); set by the request tab.</summary>
     [ObservableProperty] IReadOnlyList<TestRow> _tests = [];
     public bool HasTests => Tests.Count > 0;
@@ -268,6 +271,8 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
         _xml = r.Xml;
         View = IsBinary ? "hex" : CanPretty ? "pretty" : "raw";
         IsLoading = false;
+        if (Language == "xml" && RawText is { } xml && Core.Soap.SoapFault.TryRead(xml) is { } fault)
+            SoapFaultText = $"SOAP Fault {fault.Code}: {fault.Reason}".Replace(" : ", ": ");
         OnPropertyChanged(nameof(CanFilter));
         OnPropertyChanged(nameof(CanPreview));
     }

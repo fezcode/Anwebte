@@ -238,6 +238,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         TestScript = spec.Scripts.Test;
         Checks.Load(spec.Assertions, spec.Captures);
         KindChoice = KindChoices.FirstOrDefault(k => k.Value == spec.Kind) ?? KindChoices[0];
+        SoapVersion12 = spec.Soap.Version == Core.Soap.SoapVersion.Soap12;
+        SoapAction = spec.Soap.Action;
         Socket.Load(spec.Socket);
         FollowRedirects = spec.Settings.FollowRedirects;
         VerifyTls = spec.Settings.VerifyTls;
@@ -283,6 +285,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Captures = Checks.ToCaptures(),
         Kind = KindChoice.Value,
         Socket = SocketWithMessages(),
+        Soap = new Core.Soap.SoapSpec { Version = SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11, Action = SoapAction },
     };
 
     SocketSpec SocketWithMessages()
@@ -300,6 +303,11 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP")];
 
     [ObservableProperty] KindOption _kindChoice = KindChoices[0];
+    [ObservableProperty] bool _soapVersion12;
+    [ObservableProperty] string _soapAction = "";
+    public bool IsSoap => KindChoice.Value == RequestKinds.Soap;
+    partial void OnSoapVersion12Changed(bool value) => Touch();
+    partial void OnSoapActionChanged(string value) => Touch();
     public bool IsStreaming => RequestKinds.IsStreaming(KindChoice.Value);
     /// <summary>What the tab strip shows: the method, or WS/SIO/SSE.</summary>
     public string TabTag => RequestKinds.Tag(KindChoice.Value, Method ?? "GET");
@@ -308,6 +316,18 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     partial void OnKindChoiceChanged(KindOption value)
     {
+        OnPropertyChanged(nameof(IsSoap));
+        // A request turned into SOAP gets POST and an envelope to fill in.
+        if (!_loading && value.Value == RequestKinds.Soap)
+        {
+            Method = "POST";
+            if (Body.Mode != BodyMode.Raw || Body.Raw.Trim().Length == 0)
+            {
+                Body.Mode = BodyMode.Raw;
+                Body.Language = RawLanguage.Xml;
+                Body.Raw = Core.Soap.Envelope.Wrap("<Operation xmlns=\"urn:example\"/>", SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11);
+            }
+        }
         OnPropertyChanged(nameof(IsStreaming));
         OnPropertyChanged(nameof(IsHttpLike));
         OnPropertyChanged(nameof(TabTag));

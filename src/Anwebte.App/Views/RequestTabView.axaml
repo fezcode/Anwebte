@@ -287,6 +287,14 @@
       </TabItem>
       <TabItem Header="Settings">
         <ScrollViewer Margin="-14,0,0,0">
+          <StackPanel>
+          <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto" Margin="18,14,18,0" HorizontalAlignment="Left" IsVisible="{Binding IsSoap}">
+            <TextBlock Classes="fieldLabel" Text="SOAP version"/>
+            <CheckBox Grid.Column="1" Content="SOAP 1.2 (unchecked: 1.1)" IsChecked="{Binding SoapVersion12}"/>
+            <TextBlock Grid.Row="2" Classes="fieldLabel" Text="SOAPAction"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Width="360" HorizontalAlignment="Left" Text="{Binding SoapAction}" Watermark="http://tempuri.org/Operation"
+                     FontFamily="{StaticResource Mono}"/>
+          </Grid>
           <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto,10,Auto,10,Auto,10,Auto,10,Auto" Margin="18,14" HorizontalAlignment="Left">
             <TextBlock Classes="fieldLabel" Text="Follow redirects"/>
             <CheckBox Grid.Column="1" IsChecked="{Binding FollowRedirects}"/>
@@ -304,6 +312,7 @@
             <TextBlock Grid.Row="10" Classes="fieldLabel" Text="Max response size (bytes)"/>
             <TextBox Grid.Row="10" Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding MaxResponseBytes}" Watermark="unlimited"/>
           </Grid>
+          </StackPanel>
         </ScrollViewer>
       </TabItem>
       <TabItem Header="Messages" IsVisible="{Binding IsStreaming}">

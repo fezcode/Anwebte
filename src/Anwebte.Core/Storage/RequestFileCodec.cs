@@ -32,6 +32,12 @@ public static class RequestFileCodec
         if (spec.Assertions.Count > 0) root.Add("assertions", ChecksCodec.WriteAssertions(spec.Assertions));
         if (spec.Captures.Count > 0) root.Add("captures", ChecksCodec.WriteCaptures(spec.Captures));
         if (WriteSocket(spec.Socket) is { } socket) root.Add("socket", socket);
+        if (spec.Kind == RequestKinds.Soap)
+        {
+            var soap = new PimlObject { { "version", new PimlString(spec.Soap.Version == Soap.SoapVersion.Soap12 ? "1.2" : "1.1") } };
+            if (spec.Soap.Action.Length > 0) soap.Add("action", new PimlString(spec.Soap.Action));
+            root.Add("soap", soap);
+        }
         return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
     }
 
@@ -58,6 +64,8 @@ public static class RequestFileCodec
         }
         spec.Kind = Str(root, "kind") is { } kind && RequestKinds.All.Contains(kind) ? kind : RequestKinds.Http;
         if (Obj(root, "socket") is { } socketObj) spec.Socket = ReadSocket(socketObj);
+        if (Obj(root, "soap") is { } soapObj)
+            spec.Soap = new Soap.SoapSpec { Version = Str(soapObj, "version") == "1.2" ? Soap.SoapVersion.Soap12 : Soap.SoapVersion.Soap11, Action = Str(soapObj, "action") ?? "" };
         spec.Assertions = ChecksCodec.ReadAssertions(root);
         spec.Captures = ChecksCodec.ReadCaptures(root);
         return spec;

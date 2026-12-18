@@ -41,6 +41,13 @@ public partial class MainWindow : Window
 
     void ConsoleClick(object? sender, RoutedEventArgs e) { if (Vm is { } vm) vm.Console.IsOpen = !vm.Console.IsOpen; }
 
+    async void ImportWsdlUrlClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var url = await Dialogs.PromptAsync(this, "Import WSDL from a URL", "WSDL address", "https://", "Import");
+        if (url is not null) await Vm.ImportWsdlFromUrlAsync(url);
+    }
+
     async void ImportClick(object? sender, RoutedEventArgs e) => await ImportAsync();
 
     async Task ImportAsync()
@@ -48,9 +55,9 @@ public partial class MainWindow : Window
         if (Vm is null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import a Postman collection, environment, globals or data dump",
+            Title = "Import a Postman collection, environment, globals, data dump or a WSDL",
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Postman exports") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType("Postman exports and WSDL") { Patterns = ["*.json", "*.wsdl", "*.xml"] }, FilePickerFileTypes.All],
         });
         await Vm.ImportFilesAsync(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
     }

@@ -137,7 +137,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 try
                 {
-                    var r = Core.Interop.Importers.Import(File.ReadAllText(path), store);
+                    var r = Core.Interop.Importers.ImportFile(path, store);
                     report.Collections += r.Collections;
                     report.Folders += r.Folders;
                     report.Requests += r.Requests;
@@ -158,6 +158,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EnvironmentChoices));
         if (report.Collections + report.Environments + report.Requests > 0 || report.Warnings.Count > 0)
             InfoText = report.Summary() + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Distinct()) : "");
+    }
+
+    /// <summary>Imports a WSDL from a URL the user typed, following its imports on the same server (only on the user's request).</summary>
+    public async Task ImportWsdlFromUrlAsync(string url)
+    {
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var start) || start.Scheme is not ("http" or "https")) { ErrorText = "Give the WSDL's http(s) address."; return; }
+        var engine = Session.Engine;
+        var vault = Session.Vault;
+        var root = Session.Workspace.Root;
+        async Task<string> Fetch(Uri u)
+        {
+            var prepared = Core.Http.RequestPreparer.Prepare(new Core.Http.RequestContext(new RequestSpec { Url = u.ToString() },
+                new AuthSpec { Type = "none" }, "", new Core.Variables.VariableScopes(), vault, root));
+            Core.Http.ResponseResult r;
+            try { r = await engine.SendAsync(prepared, new RequestSettings(), CancellationToken.None); }
+            finally { prepared.Message.Dispose(); }
+            using var body = r.Body;
+            if (r.IsError || r.Status >= 400) throw new IOException($"{u} answered {(r.IsError ? r.ErrorMessage : $"{r.Status} {r.Reason}")}");
+            return body?.ReadText() ?? "";
+        }
+        try
+        {
+            var report = await Task.Run(async () =>
+            {
+                var text = await Fetch(start);
+                var result = Core.Soap.WsdlImporter.Read(text, location => Fetch(new Uri(start, location)).GetAwaiter().GetResult());
+                return Core.Soap.WsdlImporter.Import(result, Session.Store);
+            });
+            SidebarVm.Rebuild();
+            InfoText = report.Summary() + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Distinct()) : "");
+        }
+        catch (Exception e) when (e is FormatException or IOException or HttpRequestException)
+        {
+            ErrorText = "Could not import the WSDL: " + e.Message;
+        }
     }
 
     /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>

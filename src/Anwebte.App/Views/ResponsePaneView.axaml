@@ -38,6 +38,8 @@
         <TextBlock Grid.Column="2" Classes="numeric muted" Text="{Binding SizeText}" Margin="16,2,0,0" VerticalAlignment="Center" IsVisible="{Binding !IsError}"/>
         <StackPanel Grid.Column="3" Orientation="Horizontal">
           <TextBlock Classes="numeric faint" Text="{Binding HttpVersionText}" Margin="16,2,0,0" VerticalAlignment="Center" FontSize="12" IsVisible="{Binding !IsExample}"/>
+          <TextBlock Text="{Binding SoapFaultText}" IsVisible="{Binding SoapFaultText, Converter={x:Static ObjectConverters.IsNotNull}}" Margin="14,2,0,0"
+                     VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource StatusServerError}" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
           <Border IsVisible="{Binding IsExample}" Margin="12,0,0,0" Height="18" CornerRadius="3" Padding="7,0" VerticalAlignment="Center"
                   BorderBrush="{DynamicResource SignalFill}" BorderThickness="1">
             <TextBlock Text="EXAMPLE" FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="{DynamicResource SignalInk}"/>
