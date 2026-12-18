@@ -1,0 +1,15 @@
+syntax = "proto3";
+package shop.common;
+option csharp_namespace = "Anwebte.Protocols.Tests.Shop.Common";
+
+message Money {
+  string currency = 1;
+  int64 units = 2;
+  int32 nanos = 3;
+}
+
+enum Tier {
+  TIER_UNSPECIFIED = 0;
+  TIER_SILVER = 1;
+  TIER_GOLD = 2;
+}

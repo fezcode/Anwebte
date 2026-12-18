@@ -1,0 +1,22 @@
+syntax = "proto3";
+package shop;
+option csharp_namespace = "Anwebte.Protocols.Tests.Shop";
+
+import "shop/shapes.proto";
+import "google/protobuf/empty.proto";
+
+service Catalog {
+  rpc Echo (Shapes) returns (Shapes);
+  rpc GetItem (ItemRequest) returns (Item);
+  rpc ListItems (ListRequest) returns (stream Item);
+  rpc AddItems (stream Item) returns (Summary);
+  rpc Chat (stream ChatLine) returns (stream ChatLine);
+  rpc Fail (FailRequest) returns (google.protobuf.Empty);
+}
+
+message ItemRequest { int32 id = 1; }
+message Item { int32 id = 1; string name = 2; }
+message ListRequest { int32 count = 1; int32 delay_ms = 2; }
+message Summary { int32 count = 1; repeated string names = 2; }
+message ChatLine { string text = 1; }
+message FailRequest { int32 code = 1; string message = 2; int32 sleep_ms = 3; }
