@@ -1,0 +1,123 @@
+using System.Globalization;
+using System.Text;
+using Anwebte.Core.Model;
+using Anwebte.Core.Storage;
+using Piml;
+using static Anwebte.Core.Storage.PimlMap;
+
+namespace Anwebte.Core.State;
+
+public sealed record HistoryEntry(
+    DateTimeOffset At, string Method, string Url, int? Status, double TotalMs, long Bytes,
+    string? Error, RequestSpec Request, string? BodyHead);
+
+/// <summary>Sent requests, one PIML file per local day.</summary>
+public sealed class HistoryStore(string dir)
+{
+    public const int MaxBodyHead = 256 * 1024;
+    readonly object _gate = new();
+
+    string DayFile(DateOnly day) => Path.Combine(dir, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".piml");
+
+    public void Add(HistoryEntry e)
+    {
+        if (e.BodyHead is { Length: > MaxBodyHead }) e = e with { BodyHead = e.BodyHead[..MaxBodyHead] };
+        var day = DateOnly.FromDateTime(e.At.LocalDateTime);
+        lock (_gate)
+        {
+            Directory.CreateDirectory(dir);
+            var entries = Day(day).ToList();
+            entries.Add(e);
+            var arr = new PimlArray();
+            foreach (var x in entries) arr.Add(ToPiml(x));
+            AtomicFile.WriteAllText(DayFile(day), Piml.Piml.Write(new PimlObject { { "entries", arr } }));
+        }
+    }
+
+    public IReadOnlyList<DateOnly> Days()
+    {
+        if (!Directory.Exists(dir)) return [];
+        return Directory.EnumerateFiles(dir, "*.piml")
+            .Select(f => DateOnly.TryParseExact(Path.GetFileNameWithoutExtension(f), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : (DateOnly?)null)
+            .Where(d => d is not null).Select(d => d!.Value).OrderByDescending(d => d).ToList();
+    }
+
+    public IReadOnlyList<HistoryEntry> Day(DateOnly day)
+    {
+        var file = DayFile(day);
+        if (!File.Exists(file)) return [];
+        try
+        {
+            var root = Piml.Piml.Parse(File.ReadAllText(file));
+            return Items(root, "entries").Select(FromPiml).ToList();
+        }
+        catch (PimlException) { return []; }
+    }
+
+    public IReadOnlyList<HistoryEntry> Search(string text, int max = 200)
+    {
+        var result = new List<HistoryEntry>();
+        foreach (var day in Days())
+        {
+            foreach (var e in Day(day).Reverse())
+            {
+                if (e.Url.Contains(text, StringComparison.OrdinalIgnoreCase) || e.Method.Equals(text, StringComparison.OrdinalIgnoreCase)
+                    || e.Request.Name.Contains(text, StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(e);
+                    if (result.Count >= max) return result;
+                }
+            }
+        }
+        return result;
+    }
+
+    static PimlObject ToPiml(HistoryEntry e)
+    {
+        var o = new PimlObject
+        {
+            { "at", new PimlString(e.At.ToString("O", CultureInfo.InvariantCulture)) },
+            { "method", new PimlString(e.Method) },
+            { "url", new PimlString(e.Url) },
+            { "ms", e.TotalMs },
+            { "bytes", e.Bytes },
+        };
+        if (e.Status is { } s) o.Add("status", s);
+        if (e.Error is not null) o.Add("error", new PimlString(e.Error));
+        var output = RequestFileCodec.Write(e.Request, "h");
+        o.Add("request", Encode(output.Text));
+        if (output.Sidecars.Count > 0)
+        {
+            var files = new PimlArray();
+            foreach (var (name, content) in output.Sidecars)
+                files.Add(new PimlObject { { "name", new PimlString(name) }, { "content", Encode(content) } });
+            o.Add("files", files);
+        }
+        if (e.BodyHead is not null) o.Add("body", Encode(e.BodyHead));
+        return o;
+    }
+
+    static HistoryEntry FromPiml(PimlObject o)
+    {
+        var requestText = Decode(Str(o, "request"));
+        var files = Items(o, "files").ToDictionary(f => Str(f, "name") ?? "", f => Decode(Str(f, "content")) ?? "");
+        var request = requestText is null ? new RequestSpec() : RequestFileCodec.Read(requestText, n => files.GetValueOrDefault(n, ""));
+        return new HistoryEntry(
+            DateTimeOffset.Parse(Str(o, "at") ?? DateTimeOffset.MinValue.ToString("O"), CultureInfo.InvariantCulture),
+            Str(o, "method") ?? "", Str(o, "url") ?? "",
+            Long(o, "status") is { } s ? (int)s : null,
+            o.TryGetValue("ms", out var ms) ? ms switch { PimlFloat f => f.Value, PimlInteger i => i.Value, _ => 0 } : 0,
+            Long(o, "bytes") ?? 0,
+            Str(o, "error"), request, Decode(Str(o, "body")));
+    }
+
+    // Base64 keeps arbitrary text (CRLF, trailing spaces) exact inside a single PIML value.
+    static PimlString Encode(string s) => new(Convert.ToBase64String(Encoding.UTF8.GetBytes(s)));
+
+    static string? Decode(string? s)
+    {
+        if (s is null) return null;
+        try { return Encoding.UTF8.GetString(Convert.FromBase64String(s)); }
+        catch (FormatException) { return s; }
+    }
+}
