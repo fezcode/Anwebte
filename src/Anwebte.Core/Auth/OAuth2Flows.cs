@@ -8,29 +8,36 @@ namespace Anwebte.Core.Auth;
 /// <summary>OAuth 2.0 grants: client credentials, password, refresh, authorization code (+PKCE) and implicit through the system browser.</summary>
 public static class OAuth2Flows
 {
-    static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    /// <summary>Sends a token request. The engine passes its own (proxy, certificates, CA); the fallback never follows redirects.</summary>
+    public delegate Task<HttpResponseMessage> Sender(HttpRequestMessage request, CancellationToken ct);
 
-    public static Task<OAuth2Token> ClientCredentialsAsync(IReadOnlyDictionary<string, string> f, CancellationToken ct) =>
-        TokenRequestAsync(f, new() { ["grant_type"] = "client_credentials" }, ct);
+    static readonly HttpClient Fallback = new(new SocketsHttpHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(60) };
 
-    public static Task<OAuth2Token> PasswordAsync(IReadOnlyDictionary<string, string> f, CancellationToken ct) =>
+    static Sender Default => (r, ct) => Fallback.SendAsync(r, ct);
+
+    public static Task<OAuth2Token> ClientCredentialsAsync(IReadOnlyDictionary<string, string> f, CancellationToken ct, Sender? send = null) =>
+        TokenRequestAsync(f, new() { ["grant_type"] = "client_credentials" }, ct, send);
+
+    public static Task<OAuth2Token> PasswordAsync(IReadOnlyDictionary<string, string> f, CancellationToken ct, Sender? send = null) =>
         TokenRequestAsync(f, new()
         {
             ["grant_type"] = "password",
             ["username"] = f.GetValueOrDefault("username", ""),
             ["password"] = f.GetValueOrDefault("password", ""),
-        }, ct);
+        }, ct, send);
 
-    public static async Task<OAuth2Token> RefreshAsync(IReadOnlyDictionary<string, string> f, string refreshToken, CancellationToken ct)
+    public static async Task<OAuth2Token> RefreshAsync(IReadOnlyDictionary<string, string> f, string refreshToken, CancellationToken ct, Sender? send = null)
     {
-        var t = await TokenRequestAsync(f, new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken }, ct).ConfigureAwait(false);
+        var t = await TokenRequestAsync(f, new() { ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken }, ct, send).ConfigureAwait(false);
         return t.RefreshToken is null ? t with { RefreshToken = refreshToken } : t;
     }
 
     /// <summary>Opens the authorize URL with <paramref name="openBrowser"/>, waits on the loopback redirect, exchanges the code.</summary>
-    public static async Task<OAuth2Token> AuthorizationCodeAsync(IReadOnlyDictionary<string, string> f, Func<Uri, Task> openBrowser, TimeSpan timeout, CancellationToken ct)
+    public static async Task<OAuth2Token> AuthorizationCodeAsync(IReadOnlyDictionary<string, string> f, Func<Uri, Task> openBrowser, TimeSpan timeout,
+        CancellationToken ct, Sender? send = null)
     {
-        using var listener = Listener(f);
+        var authorize = CheckedBase(f.GetValueOrDefault("auth_url", ""));
+        using var listener = new LoopbackListener(f.GetValueOrDefault("redirect_uri"));
         var state = Random(16);
         var verifier = Random(48);
         var query = new Dictionary<string, string>
@@ -48,7 +55,7 @@ public static class OAuth2Flows
             query["code_challenge_method"] = pkce;
         }
         var waiting = listener.WaitForQueryAsync(listener.CallbackPath, forwardFragment: false, timeout, ct);
-        await openBrowser(BuildUri(f.GetValueOrDefault("auth_url", ""), query)).ConfigureAwait(false);
+        await openBrowser(BuildUri(authorize, query)).ConfigureAwait(false);
         var result = await waiting.ConfigureAwait(false);
         if (result.TryGetValue("error", out var error)) throw new AuthException($"Authorization was refused: {error} {result.GetValueOrDefault("error_description")}".Trim());
         if (result.GetValueOrDefault("state") != state) throw new AuthException("The sign-in answer did not match this request (state mismatch).");
@@ -59,12 +66,13 @@ public static class OAuth2Flows
             ["redirect_uri"] = listener.RedirectUri,
         };
         if (pkce is "S256" or "plain") form["code_verifier"] = verifier;
-        return await TokenRequestAsync(f, form, ct).ConfigureAwait(false);
+        return await TokenRequestAsync(f, form, ct, send).ConfigureAwait(false);
     }
 
     public static async Task<OAuth2Token> ImplicitAsync(IReadOnlyDictionary<string, string> f, Func<Uri, Task> openBrowser, TimeSpan timeout, CancellationToken ct)
     {
-        using var listener = Listener(f);
+        var authorize = CheckedBase(f.GetValueOrDefault("auth_url", ""));
+        using var listener = new LoopbackListener(f.GetValueOrDefault("redirect_uri"));
         var state = Random(16);
         var query = new Dictionary<string, string>
         {
@@ -75,7 +83,7 @@ public static class OAuth2Flows
         };
         AddOptional(query, f, "scope", "audience", "resource");
         var waiting = listener.WaitForQueryAsync("/token", forwardFragment: true, timeout, ct);
-        await openBrowser(BuildUri(f.GetValueOrDefault("auth_url", ""), query)).ConfigureAwait(false);
+        await openBrowser(BuildUri(authorize, query)).ConfigureAwait(false);
         var result = await waiting.ConfigureAwait(false);
         if (result.TryGetValue("error", out var error)) throw new AuthException($"Authorization was refused: {error}");
         if (result.GetValueOrDefault("state") != state) throw new AuthException("The sign-in answer did not match this request (state mismatch).");
@@ -84,18 +92,10 @@ public static class OAuth2Flows
             result.GetValueOrDefault("token_type", "Bearer"), result.GetValueOrDefault("scope", ""));
     }
 
-    static LoopbackListener Listener(IReadOnlyDictionary<string, string> f)
-    {
-        if (f.GetValueOrDefault("redirect_uri") is { Length: > 0 } r && Uri.TryCreate(r, UriKind.Absolute, out var u)
-            && u.Scheme == "http" && (u.Host is "127.0.0.1" or "localhost"))
-            return new LoopbackListener(u.Port, u.AbsolutePath);
-        return new LoopbackListener();
-    }
-
-    static async Task<OAuth2Token> TokenRequestAsync(IReadOnlyDictionary<string, string> f, Dictionary<string, string> form, CancellationToken ct)
+    static async Task<OAuth2Token> TokenRequestAsync(IReadOnlyDictionary<string, string> f, Dictionary<string, string> form, CancellationToken ct, Sender? send)
     {
         var url = f.GetValueOrDefault("access_token_url", "");
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) throw new AuthException("Set the access token URL first.");
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) throw new AuthException("Set an http(s) access token URL first.");
         AddOptional(form, f, "scope", "audience", "resource");
         using var req = new HttpRequestMessage(HttpMethod.Post, uri);
         var id = f.GetValueOrDefault("client_id", "");
@@ -110,14 +110,19 @@ public static class OAuth2Flows
         req.Content = new FormUrlEncodedContent(form);
         req.Headers.Accept.ParseAdd("application/json");
         HttpResponseMessage resp;
-        try { resp = await Http.SendAsync(req, ct).ConfigureAwait(false); }
+        try { resp = await (send ?? Default)(req, ct).ConfigureAwait(false); }
         catch (HttpRequestException e) { throw new AuthException($"Could not reach the token endpoint: {e.Message}", e); }
+        catch (TaskCanceledException e) when (!ct.IsCancellationRequested) { throw new AuthException("The token endpoint did not answer in time.", e); }
         using (resp)
         {
+            // Never follow a redirect with client secrets, passwords or codes in the body.
+            if ((int)resp.StatusCode is >= 300 and < 400)
+                throw new AuthException($"The token endpoint redirected to {resp.Headers.Location}; ANWEBTE does not resend credentials to a redirect. Use the final URL.");
             var text = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
             JsonElement json;
             try { json = JsonDocument.Parse(text).RootElement; }
             catch (JsonException) { throw new AuthException($"The token endpoint answered {(int)resp.StatusCode} without JSON."); }
+            if (json.ValueKind != JsonValueKind.Object) throw new AuthException($"The token endpoint answered {(int)resp.StatusCode} with JSON that is not an object.");
             if (!resp.IsSuccessStatusCode || !json.TryGetProperty("access_token", out var at))
             {
                 var err = json.TryGetProperty("error", out var e) ? e.GetString() : $"HTTP {(int)resp.StatusCode}";
@@ -136,9 +141,16 @@ public static class OAuth2Flows
             if (f.GetValueOrDefault(k) is { Length: > 0 } v) target[k] = v;
     }
 
+    /// <summary>Only http(s) authorization URLs are opened: the value can come from a collection someone else committed.</summary>
+    static string CheckedBase(string baseUrl)
+    {
+        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https"))
+            throw new AuthException("The authorization URL must be an http:// or https:// address.");
+        return baseUrl;
+    }
+
     static Uri BuildUri(string baseUrl, Dictionary<string, string> query)
     {
-        if (!Uri.TryCreate(baseUrl, UriKind.Absolute, out _)) throw new AuthException("Set the authorization URL first.");
         var q = string.Join("&", query.Select(p => Uri.EscapeDataString(p.Key) + "=" + Uri.EscapeDataString(p.Value)));
         return new Uri(baseUrl + (baseUrl.Contains('?') ? "&" : "?") + q);
     }

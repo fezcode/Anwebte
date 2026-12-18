@@ -91,27 +91,40 @@ public sealed class TestServer : IAsyncLifetime
         {
             var form = await ctx.Request.ReadFormAsync();
             var basic = ctx.Request.Headers.Authorization.ToString();
-            var clientOk = basic == "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("client:secret"))
-                           || (form["client_id"] == "client" && form["client_secret"] == "secret");
+            var basicClient = basic.StartsWith("Basic ") ? Encoding.UTF8.GetString(Convert.FromBase64String(basic[6..])) : "";
+            var clientId = basicClient.Length > 0 ? Uri.UnescapeDataString(basicClient.Split(':')[0]) : form["client_id"].ToString();
+            var clientOk = (basicClient.StartsWith("client") && basicClient.EndsWith(":secret"))
+                           || (form["client_id"].ToString().StartsWith("client") && form["client_secret"] == "secret");
             if (!clientOk) return Results.Json(new { error = "invalid_client" }, statusCode: 401);
             return form["grant_type"].ToString() switch
             {
                 "client_credentials" => Results.Json(new { access_token = "cc-token", token_type = "Bearer", expires_in = 3600, scope = form["scope"].ToString() }),
                 "password" when form["username"] == "ada" && form["password"] == "pw" => Results.Json(new { access_token = "pw-token", token_type = "Bearer", refresh_token = "r1", expires_in = 1 }),
                 "refresh_token" when form["refresh_token"] == "r1" => Results.Json(new { access_token = "refreshed-token", token_type = "Bearer", expires_in = 3600, refresh_token = "r2" }),
-                "authorization_code" when form["code"] == "the-code" && OAuthChallengeOk(form["code_verifier"].ToString()) =>
+                "authorization_code" when form["code"] == "the-code" && OAuthChallengeOk(clientId, form["code_verifier"].ToString()) =>
                     Results.Json(new { access_token = "ac-token", token_type = "Bearer", expires_in = 3600, refresh_token = "ac-refresh" }),
                 _ => Results.Json(new { error = "invalid_grant" }, statusCode: 400),
             };
         });
         app.MapGet("/oauth/authorize", (HttpContext ctx) =>
         {
-            LastChallenge = ctx.Request.Query["code_challenge"].ToString();
+            var client = ctx.Request.Query["client_id"].ToString();
+            Challenges[client] = ctx.Request.Query["code_challenge"].ToString();
+            RedirectUris[client] = ctx.Request.Query["redirect_uri"].ToString();
             var redirect = ctx.Request.Query["redirect_uri"].ToString();
             var state = ctx.Request.Query["state"].ToString();
             return ctx.Request.Query["response_type"] == "token"
                 ? Results.Redirect($"{redirect}#access_token=implicit-token&token_type=Bearer&expires_in=3600&state={state}")
                 : Results.Redirect($"{redirect}?code=the-code&state={state}");
+        });
+        app.MapPost("/oauth/token-redirect", () => Results.Redirect("/oauth/token", permanent: false, preserveMethod: true));
+        app.MapPost("/oauth/rotating", async (HttpContext ctx) =>
+        {
+            var form = await ctx.Request.ReadFormAsync();
+            Interlocked.Increment(ref RotatingRefreshCalls);
+            if (form["refresh_token"] != "rot-1") return Results.Json(new { error = "invalid_grant" }, statusCode: 400);
+            await Task.Delay(200);
+            return Results.Json(new { access_token = "rot-access", token_type = "Bearer", expires_in = 3600, refresh_token = "rot-2" });
         });
         app.MapGet("/oauth/me", (HttpContext ctx) => Results.Text(ctx.Request.Headers.Authorization.ToString()));
         app.Map("/needs-retry", (HttpContext ctx) => ctx.Request.Headers.ContainsKey("X-Retry") ? Results.Ok("ok") : Results.StatusCode(401));
@@ -128,13 +141,16 @@ public sealed class TestServer : IAsyncLifetime
         HttpsUrl = addresses.First(a => a.StartsWith("https://", StringComparison.Ordinal));
     }
 
-    public static string LastChallenge = "";
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> Challenges = new();
+    public static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> RedirectUris = new();
+    public static int RotatingRefreshCalls;
 
-    static bool OAuthChallengeOk(string verifier)
+    static bool OAuthChallengeOk(string clientId, string verifier)
     {
-        if (LastChallenge.Length == 0) return true;
+        var challenge = Challenges.GetValueOrDefault(clientId, "");
+        if (challenge.Length == 0) return true;
         var computed = Convert.ToBase64String(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        return computed == LastChallenge;
+        return computed == challenge;
     }
 
     public const string DigestUser = "ada", DigestPassword = "s3cret", DigestRealm = "test@anwebte", DigestNonce = "dcd98b7102dd2f0e8b11d0f600bfb0c093";

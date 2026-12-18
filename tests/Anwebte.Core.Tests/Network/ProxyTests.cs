@@ -75,6 +75,7 @@ public sealed class TestProxy : IDisposable
             rewritten.Append(l).Append("\r\n");
         rewritten.Append("Connection: close\r\n\r\n");
         await s.WriteAsync(Encoding.ASCII.GetBytes(rewritten.ToString()));
+        var upload = stream.CopyToAsync(s);
         await s.CopyToAsync(stream);
     }
 

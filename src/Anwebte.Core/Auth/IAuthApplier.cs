@@ -27,4 +27,8 @@ public interface IAuthPreflight
 }
 
 /// <summary>What a preflight may need besides fields: the vault and where the auth lives.</summary>
-public sealed record AuthContext(State.SecretVault Vault, string OwnerPath, Func<string, string> Resolve);
+public sealed record AuthContext(State.SecretVault Vault, string OwnerPath, Func<string, string> Resolve)
+{
+    /// <summary>How auth side requests (token endpoints) are sent: through the engine's network settings.</summary>
+    public OAuth2Flows.Sender? Send { get; init; }
+}

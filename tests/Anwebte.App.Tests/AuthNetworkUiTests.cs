@@ -186,3 +186,75 @@ public class AuthNetworkRenderTests : IDisposable
         w.Close();
     }
 }
+
+public class ReviewFix02AppTests : IDisposable
+{
+    readonly TempDir _dir = new();
+    readonly WorkspaceSession _session;
+    readonly CollectionItem _coll;
+
+    public ReviewFix02AppTests()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        _session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        _coll = _session.Store.CreateCollection("C");
+    }
+
+    public void Dispose()
+    {
+        _session.Dispose();
+        _dir.Dispose();
+    }
+
+    [Fact]
+    public async Task TokenPanel_BusyPort_ReportsInsteadOfThrowing()
+    {
+        using var blocker = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        blocker.Start();
+        var port = ((System.Net.IPEndPoint)blocker.LocalEndpoint).Port;
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        t.Auth.Type = "oauth2";
+        t.Auth.Row("grant").Value = "authorization_code";
+        t.Auth.Row("auth_url").Value = "https://auth.example.com/authorize";
+        t.Auth.Row("redirect_uri").Value = $"http://127.0.0.1:{port}/cb";
+        await t.Auth.OAuth2!.GetNewTokenAsync(_ => Task.CompletedTask);
+        Assert.Contains("in use", t.Auth.OAuth2.Status);
+        Assert.False(t.Auth.OAuth2.Busy);
+    }
+
+    [Fact]
+    public async Task TokenPanel_BrowserLaunchFailure_ReportsInsteadOfThrowing()
+    {
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        t.Auth.Type = "oauth2";
+        t.Auth.Row("grant").Value = "authorization_code";
+        t.Auth.Row("auth_url").Value = "https://auth.example.com/authorize";
+        await t.Auth.OAuth2!.GetNewTokenAsync(_ => throw new System.ComponentModel.Win32Exception("no browser"));
+        Assert.Contains("no browser", t.Auth.OAuth2.Status);
+    }
+
+    [Fact]
+    public async Task QueryToken_NeverReachesHistory()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var spec = new RequestSpec { Url = server.Url + "/echo" };
+        spec.Auth.Type = "oauth2";
+        spec.Auth.Fields["access_token"] = "{{tok}}";
+        spec.Auth.Fields["add_to"] = "query";
+        var env = _session.Store.CreateEnvironment("E");
+        env.Variables.Add(new VariableDef("tok", "secret-token-value", Secret: true));
+        _session.Store.SaveEnvironment(env);
+        _session.ActiveEnvironment = env;
+        var r = _session.Store.CreateRequest(_coll, "R", spec);
+        var result = await _session.SendAsync(r, r.Spec, default);
+        Assert.Equal(200, result.Status);
+        var history = string.Concat(Directory.GetFiles(Path.Combine(_session.StateDir, "history")).Select(File.ReadAllText));
+        var decoded = string.Concat(history.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 20 && !l.Contains(' ')).Select(l =>
+        {
+            try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(l)); } catch (FormatException) { return ""; }
+        }));
+        Assert.DoesNotContain("secret-token-value", history);
+        Assert.DoesNotContain("secret-token-value", decoded);
+    }
+}

@@ -51,6 +51,14 @@ public sealed class HttpEngine : IDisposable
 
     public void SetDefaultTimeout(int ms) => DefaultTimeoutMs = Math.Max(0, ms);
 
+    /// <summary>Sends a side request (OAuth token endpoint) with the network settings, no redirects, no cookies.</summary>
+    public async Task<HttpResponseMessage> SendRawAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        return await Invoker(new RequestSettings(), request.RequestUri!).SendAsync(request, timeout.Token).ConfigureAwait(false);
+    }
+
     public async Task<ResponseResult> SendAsync(PreparedRequest prepared, RequestSettings settings, CancellationToken ct)
     {
         var msg = prepared.Message;
@@ -66,6 +74,7 @@ public sealed class HttpEngine : IDisposable
         using var timeoutCts = timeout > 0 ? new CancellationTokenSource(timeout) : new CancellationTokenSource();
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
         var start = Stopwatch.GetTimestamp();
+        IReadOnlySet<string> authQueryKeys = new HashSet<string>();
 
         ResponseResult Fail(ErrorKind kind, string message) => new()
         {
@@ -77,7 +86,12 @@ public sealed class HttpEngine : IDisposable
         try
         {
             if (prepared.AuthApplier is Auth.IAuthPreflight preflight && prepared.AuthContext is { } authContext)
-                await preflight.PrepareAsync(msg, prepared.AuthFields, authContext, linked.Token).ConfigureAwait(false);
+            {
+                var sendSettings = settings;
+                await preflight.PrepareAsync(msg, prepared.AuthFields,
+                    authContext with { Send = (req, ct2) => Invoker(sendSettings, req.RequestUri!).SendAsync(req, ct2) }, linked.Token).ConfigureAwait(false);
+            }
+            authQueryKeys = QueryKeys(msg.RequestUri!).Except(QueryKeys(new Uri(prepared.ResolvedUrl)), StringComparer.Ordinal).ToHashSet(StringComparer.Ordinal);
             if (msg.Content is not null && (settings.FollowRedirects || prepared.AuthApplier is Auth.IAuthHandshake))
                 await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
             var credential = prepared.AuthApplier is Auth.ICredentialAuth ca ? ca.Credentials(prepared.AuthFields) : ((System.Net.ICredentials, string)?)null;
@@ -88,7 +102,9 @@ public sealed class HttpEngine : IDisposable
             while (true)
             {
                 hopStart = Stopwatch.GetTimestamp();
-                response = await Invoker(settings, current.RequestUri!, credential).SendAsync(current, linked.Token).ConfigureAwait(false);
+                // Handler credentials (NTLM) go only to the origin the user addressed, as curl does without --location-trusted.
+                var onOrigin = SameOrigin(msg.RequestUri!, current.RequestUri!);
+                response = await Invoker(settings, current.RequestUri!, onOrigin ? credential : null).SendAsync(current, linked.Token).ConfigureAwait(false);
                 if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
                     _cookies.Store(current.RequestUri!, setCookies);
                 if (!settings.FollowRedirects || !IsRedirect(response.StatusCode) || response.Headers.Location is not { } location) break;
@@ -105,6 +121,7 @@ public sealed class HttpEngine : IDisposable
             }
             // One answer to a challenge (Digest, NTLM): the scheme builds the retry from the 401 it got.
             if (response.StatusCode == HttpStatusCode.Unauthorized && prepared.AuthApplier is Auth.IAuthHandshake handshake
+                && SameOrigin(msg.RequestUri!, current.RequestUri!)
                 && await handshake.OnResponseAsync(current, response, prepared.AuthFields, linked.Token).ConfigureAwait(false) is { } retry)
             {
                 retry.Version = current.Version;
@@ -135,7 +152,7 @@ public sealed class HttpEngine : IDisposable
                 Headers = response.Headers.Concat(response.Content.Headers)
                     .SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList(),
                 Body = body,
-                ResolvedUrl = current.RequestUri?.OriginalString ?? prepared.ResolvedUrl,
+                ResolvedUrl = Redact(current.RequestUri!, authQueryKeys),
                 Redirects = hops,
                 Method = msg.Method.Method,
                 RequestHeaders = requestHeaders,
@@ -168,6 +185,24 @@ public sealed class HttpEngine : IDisposable
         {
             return Fail(ErrorKind.Protocol, e.Message);
         }
+    }
+
+    static bool SameOrigin(Uri a, Uri b) =>
+        Uri.Compare(a, b, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+
+    static IEnumerable<string> QueryKeys(Uri u) =>
+        u.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p => p.Split('=', 2)[0]);
+
+    /// <summary>The URL with values of auth-added query parameters (access_token, oauth_*, jwt...) blanked, for history and display.</summary>
+    static string Redact(Uri u, IReadOnlySet<string> keys)
+    {
+        if (keys.Count == 0 || u.Query.Length == 0) return u.OriginalString;
+        var parts = u.Query.TrimStart('?').Split('&').Select(p =>
+        {
+            var kv = p.Split('=', 2);
+            return keys.Contains(kv[0]) ? kv[0] + "=REDACTED" : p;
+        });
+        return u.GetLeftPart(UriPartial.Path) + "?" + string.Join("&", parts);
     }
 
     static bool IsRedirect(HttpStatusCode code) => (int)code is 301 or 302 or 303 or 307 or 308;
@@ -264,7 +299,7 @@ public sealed class HttpEngine : IDisposable
             else if (!string.IsNullOrEmpty(_network.CaBundlePath))
             {
                 var bundle = _caBundle ??= _network.LoadCaBundle();
-                handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+                handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, serverChain, errors) =>
                 {
                     if (errors == SslPolicyErrors.None) return true;
                     if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0 || certificate is null) return false;
@@ -272,6 +307,9 @@ public sealed class HttpEngine : IDisposable
                     chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
                     chain.ChainPolicy.CustomTrustStore.AddRange(bundle);
                     chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+                    // Intermediates the server sent, so a bundle holding only the root works offline.
+                    if (serverChain is not null)
+                        foreach (var element in serverChain.ChainElements) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
                     return chain.Build(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
                 };
             }

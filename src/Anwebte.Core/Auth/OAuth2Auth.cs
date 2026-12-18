@@ -49,24 +49,37 @@ public sealed class OAuth2Auth : IAuthApplier, IAuthPreflight
         }
     }
 
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> Gates = new();
+
+    /// <summary>One fetch or refresh per token at a time: with rotating refresh tokens a second refresh would be rejected.</summary>
     static async Task<string?> TokenAsync(IReadOnlyDictionary<string, string> f, AuthContext context, CancellationToken ct)
     {
         var store = new OAuth2TokenStore(context.Vault);
         var name = f.GetValueOrDefault("token_name") is { Length: > 0 } n ? n : "default";
+        var current = store.Get(context.OwnerPath, name);
+        if (current is not null && current.IsValid(DateTimeOffset.UtcNow)) return current.AccessToken;
+        var gate = Gates.GetOrAdd(context.OwnerPath + "|" + name, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(ct).ConfigureAwait(false);
+        try { return await TokenLockedAsync(f, context, store, name, ct).ConfigureAwait(false); }
+        finally { gate.Release(); }
+    }
+
+    static async Task<string?> TokenLockedAsync(IReadOnlyDictionary<string, string> f, AuthContext context, OAuth2TokenStore store, string name, CancellationToken ct)
+    {
         var stored = store.Get(context.OwnerPath, name);
         if (stored is not null && stored.IsValid(DateTimeOffset.UtcNow)) return stored.AccessToken;
         OAuth2Token? fresh = null;
         if (stored?.RefreshToken is { Length: > 0 } refresh)
         {
-            try { fresh = await OAuth2Flows.RefreshAsync(f, refresh, ct).ConfigureAwait(false); }
+            try { fresh = await OAuth2Flows.RefreshAsync(f, refresh, ct, context.Send).ConfigureAwait(false); }
             catch (AuthException) { fresh = null; }
         }
         if (fresh is null)
         {
             fresh = f.GetValueOrDefault("grant") switch
             {
-                "client_credentials" => await OAuth2Flows.ClientCredentialsAsync(f, ct).ConfigureAwait(false),
-                "password" => await OAuth2Flows.PasswordAsync(f, ct).ConfigureAwait(false),
+                "client_credentials" => await OAuth2Flows.ClientCredentialsAsync(f, ct, context.Send).ConfigureAwait(false),
+                "password" => await OAuth2Flows.PasswordAsync(f, ct, context.Send).ConfigureAwait(false),
                 _ => null,
             };
         }

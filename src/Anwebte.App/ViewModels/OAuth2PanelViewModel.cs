@@ -44,25 +44,28 @@ public sealed partial class OAuth2PanelViewModel : ObservableObject
     /// <summary>Runs the configured grant; browser grants call <paramref name="openBrowser"/> with the authorization URL.</summary>
     public async Task GetNewTokenAsync(Func<Uri, Task> openBrowser)
     {
+        if (Busy) return;
         var f = _fields();
         Busy = true;
+        Core.Auth.OAuth2Flows.Sender send = (req, ct) => _session.Engine.SendRawAsync(req, ct);
         Status = f.GetValueOrDefault("grant") is "authorization_code" or "implicit" ? "Waiting for the browser sign-in…" : "Requesting a token…";
         try
         {
             var token = f.GetValueOrDefault("grant") switch
             {
-                "client_credentials" => await OAuth2Flows.ClientCredentialsAsync(f, default),
-                "password" => await OAuth2Flows.PasswordAsync(f, default),
+                "client_credentials" => await OAuth2Flows.ClientCredentialsAsync(f, default, send),
+                "password" => await OAuth2Flows.PasswordAsync(f, default, send),
                 "implicit" => await OAuth2Flows.ImplicitAsync(f, openBrowser, TimeSpan.FromMinutes(5), default),
-                _ => await OAuth2Flows.AuthorizationCodeAsync(f, openBrowser, TimeSpan.FromMinutes(5), default),
+                _ => await OAuth2Flows.AuthorizationCodeAsync(f, openBrowser, TimeSpan.FromMinutes(5), default, send),
             };
             var name = f.GetValueOrDefault("token_name") is { Length: > 0 } n ? n : "default";
             Store.Save(_owner(), name, token);
             Status = $"Got a token \"{name}\"; requests use it from now on.";
         }
-        catch (AuthException e)
+        catch (Exception e)
         {
-            Status = e.Message;
+            // Busy port, no browser, a timeout, an unreadable answer: shown here, never thrown into the UI.
+            Status = e is AuthException ? e.Message : $"Could not get a token: {e.Message}";
         }
         finally
         {

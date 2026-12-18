@@ -21,6 +21,17 @@ public sealed class AwsSigV4Auth : IAuthApplier
         new("timestamp", "Timestamp", AuthFieldKind.Text, Hint: "Empty: now (yyyyMMddTHHmmssZ)"),
     ];
 
+    public static string CanonicalPath(string absolutePath, string service)
+    {
+        // Every service but S3 encodes each segment twice (AWS docs, botocore); S3 once.
+        var path = string.Join("/", absolutePath.Split('/').Select(seg =>
+        {
+            var once = Uri.EscapeDataString(Uri.UnescapeDataString(seg));
+            return service == "s3" ? once : Uri.EscapeDataString(once);
+        }));
+        return path.Length == 0 ? "/" : path;
+    }
+
     public void Apply(HttpRequestMessage m, IReadOnlyDictionary<string, string> f)
     {
         var amzDate = f.GetValueOrDefault("timestamp") is { Length: > 0 } ts ? ts : DateTime.UtcNow.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
@@ -42,8 +53,7 @@ public sealed class AwsSigV4Auth : IAuthApplier
         var signedHeaders = string.Join(";", signed.Keys);
         var canonicalHeaders = string.Concat(signed.Select(h => $"{h.Key}:{h.Value}\n"));
 
-        var path = string.Join("/", uri.AbsolutePath.Split('/').Select(seg => Uri.EscapeDataString(Uri.UnescapeDataString(seg))));
-        if (path.Length == 0) path = "/";
+        var path = CanonicalPath(uri.AbsolutePath, service);
         var query = string.Join("&", uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
             .Select(p => p.Split('=', 2))
             .Select(p => (K: Uri.EscapeDataString(Uri.UnescapeDataString(p[0])), V: Uri.EscapeDataString(Uri.UnescapeDataString(p.Length > 1 ? p[1] : ""))))

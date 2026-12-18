@@ -72,6 +72,7 @@ public static partial class RequestPreparer
         if (!message.Headers.Contains("Accept")) message.Headers.TryAddWithoutValidation("Accept", "*/*");
         if (!message.Headers.Contains("Accept-Encoding")) message.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate, br");
 
+        var beforeAuth = message.RequestUri!.OriginalString;
         var (applier, authFields) = Auth.AuthResolver.Apply(message, ctx, R);
 
         var sensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Authorization", "Proxy-Authorization", "Cookie" };
@@ -80,7 +81,8 @@ public static partial class RequestPreparer
         return new PreparedRequest
         {
             Message = message,
-            ResolvedUrl = message.RequestUri!.OriginalString,
+            // What history and the response pane show: the URL as written, before auth added anything to its query.
+            ResolvedUrl = beforeAuth,
             Unresolved = unresolved.DistinctBy(u => u.Name).ToList(),
             SensitiveHeaders = sensitive,
             AuthApplier = applier,

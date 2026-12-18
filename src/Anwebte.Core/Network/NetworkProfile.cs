@@ -49,7 +49,7 @@ public sealed record ClientCertificate(string Host, string? PfxPath, string? Crt
         }
         catch (CryptographicException e)
         {
-            throw new NetworkConfigException($"Could not read the client certificate for {Host}: {e.Message}", e);
+            throw new NetworkConfigException($"Could not read the client certificate {PfxPath ?? CrtPath} for {Host}: {e.Message}", e);
         }
     }
 }
@@ -77,6 +77,7 @@ public sealed record NetworkProfile(IReadOnlyList<ClientCertificate> ClientCerti
         var collection = new X509Certificate2Collection();
         try { collection.ImportFromPemFile(CaBundlePath); }
         catch (CryptographicException e) { throw new NetworkConfigException($"Could not read the CA certificates in {CaBundlePath}: {e.Message}", e); }
+        if (collection.Count == 0) throw new NetworkConfigException($"No PEM certificates found in {CaBundlePath}");
         return collection;
     }
 }

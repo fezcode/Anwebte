@@ -24,10 +24,20 @@ public static class ProxyConfig
 
     static RoutingProxy Routing(ProxySettings s)
     {
-        var proxy = new RoutingProxy(Parse(s.HttpProxy), Parse(s.HttpsProxy) ?? Parse(s.HttpProxy), s.Bypass);
+        var http = Parse(s.HttpProxy);
+        var https = Parse(s.HttpsProxy) ?? http;
+        var proxy = new RoutingProxy(StripUser(http), StripUser(https), s.Bypass);
         if (!string.IsNullOrEmpty(s.Username)) proxy.Credentials = new NetworkCredential(s.Username, s.Password ?? "");
+        else if ((https ?? http) is { UserInfo.Length: > 0 } withUser)
+        {
+            // curl accepts http://user:pass@proxy:port; so does ANWEBTE.
+            var parts = withUser.UserInfo.Split(':', 2);
+            proxy.Credentials = new NetworkCredential(Uri.UnescapeDataString(parts[0]), parts.Length > 1 ? Uri.UnescapeDataString(parts[1]) : "");
+        }
         return proxy;
     }
+
+    static Uri? StripUser(Uri? u) => u is null || u.UserInfo.Length == 0 ? u : new UriBuilder(u) { UserName = "", Password = "" }.Uri;
 
     static Uri? Parse(string? url)
     {
