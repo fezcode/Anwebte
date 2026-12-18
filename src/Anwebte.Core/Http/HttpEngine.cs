@@ -1,0 +1,251 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using Anwebte.Core.Model;
+using Anwebte.Core.State;
+
+namespace Anwebte.Core.Http;
+
+/// <summary>Sends prepared requests. Never throws for network failures: they come back as <see cref="ErrorKind"/>.</summary>
+public sealed class HttpEngine : IDisposable
+{
+    readonly CookieJar _cookies;
+    readonly string _tempDir;
+    readonly Dictionary<(bool Verify, bool Follow), HttpMessageInvoker> _invokers = new();
+    readonly object _gate = new();
+
+    static HttpEngine() => _ = TlsEventListener.Instance;
+
+    public HttpEngine(CookieJar cookies, string tempDir)
+    {
+        _cookies = cookies;
+        _tempDir = tempDir;
+    }
+
+    /// <summary>Name resolution; replaceable for tests and for a hosts-file style override later.</summary>
+    public Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; set; } = (host, ct) => Dns.GetHostAddressesAsync(host, ct);
+
+    /// <summary>Used when a request has no timeout of its own. 0 means none.</summary>
+    public int DefaultTimeoutMs { get; set; } = 30000;
+
+    public async Task<ResponseResult> SendAsync(PreparedRequest prepared, RequestSettings settings, CancellationToken ct)
+    {
+        var msg = prepared.Message;
+        msg.Version = settings.HttpVersion switch { "2" => HttpVersion.Version20, "3" => HttpVersion.Version30, _ => HttpVersion.Version11 };
+        msg.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
+        if (settings.UseCookies && msg.RequestUri is { } uri && _cookies.HeaderFor(uri) is { } jarCookies)
+        {
+            var existing = msg.Headers.TryGetValues("Cookie", out var v) ? string.Join("; ", v) : null;
+            msg.Headers.Remove("Cookie");
+            msg.Headers.TryAddWithoutValidation("Cookie", existing is null ? jarCookies : existing + "; " + jarCookies);
+        }
+        var requestHeaders = SnapshotHeaders(msg);
+
+        var recorder = new TimingRecorder();
+        msg.Options.Set(TimingRecorder.Key, recorder);
+        var timeout = settings.TimeoutMs ?? DefaultTimeoutMs;
+        using var timeoutCts = timeout > 0 ? new CancellationTokenSource(timeout) : new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeoutCts.Token);
+        var start = Stopwatch.GetTimestamp();
+
+        ResponseResult Fail(ErrorKind kind, string message) => new()
+        {
+            ErrorKind = kind, ErrorMessage = message, ResolvedUrl = prepared.ResolvedUrl, Method = msg.Method.Method,
+            RequestHeaders = requestHeaders,
+            Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, default, default, Stopwatch.GetElapsedTime(start)),
+        };
+
+        try
+        {
+            using var response = await Invoker(settings).SendAsync(msg, linked.Token).ConfigureAwait(false);
+            var headersAt = Stopwatch.GetTimestamp();
+            if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
+                _cookies.Store(response.RequestMessage?.RequestUri ?? msg.RequestUri!, setCookies);
+            var body = await ReadBodyAsync(response, settings.MaxResponseBytes, linked.Token).ConfigureAwait(false);
+            var end = Stopwatch.GetTimestamp();
+            var toHeaders = Stopwatch.GetElapsedTime(start, headersAt);
+            var wait = toHeaders - recorder.Dns - recorder.Connect - recorder.Tls;
+            return new ResponseResult
+            {
+                Status = (int)response.StatusCode,
+                Reason = response.ReasonPhrase ?? "",
+                HttpVersion = response.Version,
+                Headers = response.Headers.Concat(response.Content.Headers)
+                    .SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList(),
+                Body = body,
+                ResolvedUrl = response.RequestMessage?.RequestUri?.OriginalString ?? prepared.ResolvedUrl,
+                Method = msg.Method.Method,
+                RequestHeaders = requestHeaders,
+                Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, wait < TimeSpan.Zero ? TimeSpan.Zero : wait,
+                    Stopwatch.GetElapsedTime(headersAt, end), Stopwatch.GetElapsedTime(start, end)),
+            };
+        }
+        catch (OperationCanceledException) when (timeoutCts.IsCancellationRequested && !ct.IsCancellationRequested)
+        {
+            return Fail(ErrorKind.Timeout, $"No response within {timeout} ms");
+        }
+        catch (OperationCanceledException)
+        {
+            return Fail(ErrorKind.Cancelled, "Cancelled");
+        }
+        catch (HttpRequestException e)
+        {
+            var (kind, message) = Classify(e);
+            return Fail(kind, message);
+        }
+        catch (Exception e) when (e is IOException or InvalidOperationException or NotSupportedException or InvalidDataException)
+        {
+            return Fail(ErrorKind.Protocol, e.Message);
+        }
+    }
+
+    static IReadOnlyList<KeyValuePair<string, string>> SnapshotHeaders(HttpRequestMessage msg)
+    {
+        IEnumerable<KeyValuePair<string, IEnumerable<string>>> all = msg.Headers;
+        if (msg.Content is not null) all = all.Concat(msg.Content.Headers);
+        return all.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
+    }
+
+    static (ErrorKind, string) Classify(HttpRequestException e)
+    {
+        for (Exception? x = e; x is not null; x = x.InnerException)
+        {
+            if (x is AuthenticationException) return (ErrorKind.Tls, x.Message);
+            if (x is SocketException se)
+            {
+                return se.SocketErrorCode switch
+                {
+                    SocketError.HostNotFound or SocketError.NoData or SocketError.TryAgain => (ErrorKind.Dns, se.Message),
+                    SocketError.ConnectionRefused => (ErrorKind.Refused, se.Message),
+                    SocketError.TimedOut => (ErrorKind.Timeout, se.Message),
+                    _ => (ErrorKind.Other, se.Message),
+                };
+            }
+        }
+        return e.HttpRequestError switch
+        {
+            HttpRequestError.NameResolutionError => (ErrorKind.Dns, e.Message),
+            HttpRequestError.SecureConnectionError => (ErrorKind.Tls, e.Message),
+            HttpRequestError.ConnectionError => (ErrorKind.Refused, e.Message),
+            HttpRequestError.InvalidResponse or HttpRequestError.ResponseEnded or HttpRequestError.HttpProtocolError
+                or HttpRequestError.VersionNegotiationError => (ErrorKind.Protocol, e.Message),
+            _ => (ErrorKind.Other, e.Message),
+        };
+    }
+
+    HttpMessageInvoker Invoker(RequestSettings s)
+    {
+        lock (_gate)
+        {
+            var key = (s.VerifyTls, s.FollowRedirects);
+            if (_invokers.TryGetValue(key, out var inv)) return inv;
+            var handler = new SocketsHttpHandler
+            {
+                UseCookies = false,
+                AutomaticDecompression = DecompressionMethods.None,
+                AllowAutoRedirect = s.FollowRedirects,
+                MaxAutomaticRedirections = 10,
+                PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
+                UseProxy = false,
+                ConnectCallback = (ctx, token) =>
+                {
+                    ctx.InitialRequestMessage.Options.TryGetValue(TimingRecorder.Key, out var rec);
+                    return ConnectAsync(ctx, rec, Resolve, token);
+                },
+            };
+            if (!s.VerifyTls)
+                handler.SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true };
+            inv = new HttpMessageInvoker(handler, disposeHandler: true);
+            _invokers[key] = inv;
+            return inv;
+        }
+    }
+
+    static async ValueTask<Stream> ConnectAsync(SocketsHttpConnectionContext ctx, TimingRecorder? rec,
+        Func<string, CancellationToken, Task<IPAddress[]>> resolve, CancellationToken ct)
+    {
+        var t0 = Stopwatch.GetTimestamp();
+        var addresses = IPAddress.TryParse(ctx.DnsEndPoint.Host, out var ip)
+            ? [ip]
+            : await resolve(ctx.DnsEndPoint.Host, ct).ConfigureAwait(false);
+        var t1 = Stopwatch.GetTimestamp();
+        var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        try
+        {
+            await socket.ConnectAsync(addresses, ctx.DnsEndPoint.Port, ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            socket.Dispose();
+            throw;
+        }
+        if (rec is not null)
+        {
+            rec.Dns = Stopwatch.GetElapsedTime(t0, t1);
+            rec.Connect = Stopwatch.GetElapsedTime(t1);
+            if (ctx.InitialRequestMessage.RequestUri?.Scheme == Uri.UriSchemeHttps) TlsEventListener.Expect(ctx.DnsEndPoint.Host, rec);
+        }
+        return new NetworkStream(socket, ownsSocket: true);
+    }
+
+    async Task<ResponseBody> ReadBodyAsync(HttpResponseMessage response, long max, CancellationToken ct)
+    {
+        var contentType = response.Content.Headers.ContentType?.ToString();
+        await using var raw = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        await using var stream = ContentDecoding.Decode(raw, response.Content.Headers.ContentEncoding);
+        var mem = new MemoryStream();
+        FileStream? file = null;
+        string? filePath = null;
+        long total = 0;
+        var truncated = false;
+        var buffer = new byte[81920];
+        try
+        {
+            while (true)
+            {
+                var n = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+                if (n == 0) break;
+                if (max > 0 && total + n > max)
+                {
+                    n = (int)(max - total);
+                    truncated = true;
+                }
+                if (file is null && mem.Length + n > ResponseBody.SpoolThreshold)
+                {
+                    Directory.CreateDirectory(_tempDir);
+                    filePath = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".body");
+                    file = new FileStream(filePath, FileMode.CreateNew, FileAccess.Write, FileShare.Read, 81920, useAsync: true);
+                    mem.Position = 0;
+                    await mem.CopyToAsync(file, ct).ConfigureAwait(false);
+                    mem = new MemoryStream();
+                }
+                if (file is not null) await file.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
+                else mem.Write(buffer, 0, n);
+                total += n;
+                if (truncated) break;
+            }
+        }
+        catch
+        {
+            if (file is not null)
+            {
+                await file.DisposeAsync().ConfigureAwait(false);
+                File.Delete(filePath!);
+            }
+            throw;
+        }
+        if (file is not null) await file.DisposeAsync().ConfigureAwait(false);
+        return new ResponseBody(file is null ? mem.ToArray() : null, filePath, total, contentType, truncated);
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            foreach (var inv in _invokers.Values) inv.Dispose();
+            _invokers.Clear();
+        }
+    }
+}
