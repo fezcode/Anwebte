@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.2.0" src="https://img.shields.io/badge/version-0.2.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.3.0" src="https://img.shields.io/badge/version-0.3.0-F2C230?labelColor=23271F&style=flat-square">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
@@ -168,14 +168,16 @@ you edit it. Any theme can take your own accent color and glass level.
 ## Roadmap
 
 ANWEBTE ships in phases. Each one is a complete, usable release. **0.1** brought workspaces, every body
-type, variables and secrets, cookies, history, the response pane and themes. **0.2** (out now) adds every
-auth scheme (Digest, NTLM, OAuth 1.0, OAuth 2.0 with browser sign-in and token refresh, Hawk, AWS SigV4,
-EdgeGrid, JWT, ASAP), client certificates, custom CA trust, proxy settings and a cookie manager.
+type, variables and secrets, cookies, history, the response pane and themes. **0.2** added every auth
+scheme, client certificates, custom CA trust, proxy settings and a cookie manager. **0.3** (out now)
+completes phase 1: Postman v2.1 import and export, copy as cURL and code in 17 languages, the redirect
+and TLS waterfall, structural response diff, environment compare, split view, saved examples, bulk
+edit, pasting cURL, HAR or raw HTTP into the URL bar, and an offline HTML preview.
 
 | Phase | Scope |
 |---|---|
-| **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, captures, Postman import and export, cURL paste, code generation, themes. |
-| **2. Scripts and runs** | The `pm` script API and libraries, console, assertions, snapshots, variable trace, collection runner with data files, the `anwebte run` CLI, single-request benchmark. |
+| **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
+| **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte run` CLI, single-request benchmark. |
 | **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, gRPC, MQTT, SOAP. |
 | **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
 | **5. Flows** | Visual, node-based request chaining. |
