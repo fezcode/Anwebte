@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:Anwebte.App.ViewModels"
         xmlns:c="using:Anwebte.App.Controls"
+        xmlns:views="using:Anwebte.App.Views"
         x:Class="Anwebte.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -16,6 +17,9 @@
         TransparencyBackgroundFallback="{DynamicResource WindowFallback}"
         FontFamily="{StaticResource Text}" FontSize="13"
         Foreground="{DynamicResource PageInk}">
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:SidebarViewModel"><views:SidebarView/></DataTemplate>
+  </Window.DataTemplates>
   <Grid Name="Root" RowDefinitions="40,*,26">
     <Grid.ColumnDefinitions>
       <ColumnDefinition Width="208" MinWidth="160" MaxWidth="480"/>

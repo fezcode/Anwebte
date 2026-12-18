@@ -1,5 +1,6 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:Anwebte.App.Controls">
   <!--
     The WHDM look, rebuilt for Avalonia: olive surfaces, one signal color, compact metrics.
     Brushes come from ThemeManager as DynamicResources named after the palette keys.
@@ -11,6 +12,7 @@
     <FontFamily x:Key="Text">Segoe UI</FontFamily>
     <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
     <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+    <c:LevelIndentConverter x:Key="LevelIndent"/>
   </Styles.Resources>
 
   <!-- Icon glyphs -->
@@ -296,6 +298,68 @@
     <Setter Property="FontSize" Value="13"/>
     <Setter Property="MinHeight" Value="30"/>
     <Setter Property="Padding" Value="10,0"/>
+  </Style>
+
+  <!-- Sidebar tree: WHDM nav rows (30 px, rounded box, 3×14 signal marker) with a chevron and per-level indent. -->
+  <Style Selector="TreeView.nav">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="TreeView.nav TreeViewItem">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Template">
+      <ControlTemplate TargetType="TreeViewItem">
+        <StackPanel>
+          <Panel Name="PART_Row" Height="30" Margin="0,1" Background="Transparent">
+            <Border Name="PART_LayoutRoot" CornerRadius="5" Background="Transparent"/>
+            <Border Name="Marker" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left"
+                    Background="{DynamicResource SignalFill}" IsVisible="False"/>
+            <Grid ColumnDefinitions="20,*" Margin="{TemplateBinding Level, Converter={StaticResource LevelIndent}}">
+              <ToggleButton Name="PART_ExpandCollapseChevron" Classes="chevron" Focusable="False"
+                            IsChecked="{TemplateBinding IsExpanded, Mode=TwoWay}"/>
+              <ContentPresenter Name="PART_HeaderPresenter" Grid.Column="1" Content="{TemplateBinding Header}"
+                                ContentTemplate="{TemplateBinding HeaderTemplate}" VerticalAlignment="Center" Focusable="False"/>
+            </Grid>
+          </Panel>
+          <ItemsPresenter Name="PART_ItemsPresenter" IsVisible="{TemplateBinding IsExpanded}" ItemsPanel="{TemplateBinding ItemsPanel}"/>
+        </StackPanel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TreeView.nav TreeViewItem /template/ Panel#PART_Row:pointerover > Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+  </Style>
+  <Style Selector="TreeView.nav TreeViewItem:selected /template/ Border#PART_LayoutRoot">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+  </Style>
+  <Style Selector="TreeView.nav TreeViewItem:selected /template/ Border#Marker">
+    <Setter Property="IsVisible" Value="True"/>
+  </Style>
+  <Style Selector="TreeView.nav TreeViewItem:empty /template/ ToggleButton#PART_ExpandCollapseChevron">
+    <Setter Property="IsVisible" Value="False"/>
+  </Style>
+  <Style Selector="ToggleButton.chevron">
+    <Setter Property="Width" Value="20"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="Transparent">
+          <TextBlock Name="Glyph" Classes="icon" Text="&#xE76C;" FontSize="9" Foreground="{TemplateBinding Foreground}"
+                     RenderTransformOrigin="50%,50%"/>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ToggleButton.chevron:checked /template/ TextBlock#Glyph">
+    <Setter Property="RenderTransform" Value="rotate(90deg)"/>
+  </Style>
+  <Style Selector="ToggleButton.chevron:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
   </Style>
 
   <Style Selector="GridSplitter.rule">

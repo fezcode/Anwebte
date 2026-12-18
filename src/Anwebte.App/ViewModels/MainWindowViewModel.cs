@@ -10,6 +10,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         Session = session;
         Themes = themes;
+        SidebarVm = new SidebarViewModel(session);
+        Sidebar = SidebarVm;
         Session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(WorkspaceSession.Workspace)) OnPropertyChanged(nameof(Title));
@@ -17,6 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     public WorkspaceSession Session { get; }
+    public SidebarViewModel SidebarVm { get; }
     public ThemeManager Themes { get; }
 
     public string WorkspaceName => Session.Workspace.Name;

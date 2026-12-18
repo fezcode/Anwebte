@@ -1,3 +1,4 @@
+using Avalonia.VisualTree;
 using Anwebte.App.Controls;
 using Anwebte.App.Theming;
 using Anwebte.App.ViewModels;
@@ -134,5 +135,40 @@ public class ShellLayoutTests : IDisposable
             Assert.True(File.Exists(path));
             w.Close();
         }
+    }
+}
+
+public class SidebarRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public void Sidebar_RendersTreeWithTags_AndSnapshot()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "Demo APIs");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var c = session.Store.CreateCollection("Users API");
+        session.Store.CreateRequest(c, "List users");
+        session.Store.CreateRequest(c, "Create user", new Anwebte.Core.Model.RequestSpec { Method = "POST" });
+        session.Store.CreateRequest(c, "Delete user", new Anwebte.Core.Model.RequestSpec { Method = "DELETE" });
+        session.ActiveEnvironment = session.Store.CreateEnvironment("Local");
+        session.Store.CreateEnvironment("Staging");
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        vm.SidebarVm.Collections[0].IsExpanded = true;
+        vm.SidebarVm.Selected = vm.SidebarVm.Collections[0].Children[0];
+        var w = new MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var frame = w.CaptureRenderedFrame()!;
+        Directory.CreateDirectory(ShellLayoutTests.ArtifactDir);
+        frame.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "sidebar-olive-dark.png"));
+        var tags = w.GetVisualDescendants().OfType<MethodTag>().Where(t => t.IsVisible).Select(t => t.Label).ToList();
+        Assert.Equal(["GET", "POST", "DEL"], tags);
+        w.Close();
     }
 }

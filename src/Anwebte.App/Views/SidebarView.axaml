@@ -1,0 +1,102 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:core="using:Anwebte.Core.Storage"
+             x:Class="Anwebte.App.Views.SidebarView"
+             x:DataType="vm:SidebarViewModel">
+  <UserControl.Styles>
+    <Style Selector="TreeView#Tree TreeViewItem" x:DataType="vm:TreeNodeViewModel">
+      <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+    </Style>
+    <Style Selector="Button.add">
+      <Setter Property="Width" Value="24"/>
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="Margin" Value="0,0,2,4"/>
+    </Style>
+  </UserControl.Styles>
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+    <StackPanel Margin="8,12,8,8">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Classes="groupLabel" Text="Collections"/>
+        <Button Grid.Column="1" Classes="icon add" Click="NewCollectionClick" ToolTip.Tip="New collection">
+          <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
+        </Button>
+      </Grid>
+      <TreeView Name="Tree" Classes="nav" ItemsSource="{Binding Collections}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                DragDrop.AllowDrop="True" KeyDown="TreeKeyDown">
+        <TreeView.ItemTemplate>
+          <TreeDataTemplate DataType="vm:TreeNodeViewModel" ItemsSource="{Binding Children}">
+            <Grid ColumnDefinitions="Auto,*,Auto" Background="Transparent" Height="28" Margin="0,0,8,0"
+                  Tapped="NodeTapped" PointerPressed="NodePointerPressed" PointerMoved="NodePointerMoved">
+              <Grid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Open" Click="MenuOpen" IsVisible="{Binding IsRequest}"/>
+                  <MenuItem Header="New request" Click="MenuNewRequest" IsVisible="{Binding IsFolder}"/>
+                  <MenuItem Header="New folder" Click="MenuNewFolder" IsVisible="{Binding IsFolder}"/>
+                  <MenuItem Header="Settings…" Click="MenuSettings" IsVisible="{Binding IsFolder}"/>
+                  <Separator/>
+                  <MenuItem Header="Rename" InputGesture="F2" Click="MenuRename"/>
+                  <MenuItem Header="Duplicate" InputGesture="Ctrl+D" Click="MenuDuplicate" IsVisible="{Binding IsRequest}"/>
+                  <MenuItem Header="Delete" InputGesture="Delete" Click="MenuDelete"/>
+                </ContextMenu>
+              </Grid.ContextMenu>
+              <c:MethodTag Method="{Binding Method}" IsVisible="{Binding IsRequest}" Margin="0,0,8,0" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Text="{Binding Name}" IsVisible="{Binding !IsRenaming}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <TextBox Grid.Column="1" Classes="cell" Text="{Binding EditName, Mode=TwoWay}" IsVisible="{Binding IsRenaming}"
+                       KeyDown="RenameKeyDown" LostFocus="RenameLostFocus" AttachedToVisualTree="RenameAttached"/>
+              <TextBlock Grid.Column="2" Classes="numeric faint" FontSize="12" Text="{Binding Count}" IsVisible="{Binding ShowCount}"
+                         VerticalAlignment="Center" Margin="8,2,0,0"/>
+            </Grid>
+          </TreeDataTemplate>
+        </TreeView.ItemTemplate>
+      </TreeView>
+
+      <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+        <TextBlock Classes="groupLabel" Text="Environments"/>
+        <Button Grid.Column="1" Classes="icon add" Click="NewEnvironmentClick" ToolTip.Tip="New environment">
+          <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
+        </Button>
+      </Grid>
+      <ListBox Classes="nav" ItemsSource="{Binding Environments}" Name="EnvList" SelectionMode="Single" Tapped="EnvTapped">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:EnvironmentRowViewModel">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource StatusOk}" IsVisible="{Binding IsActive}"/>
+              <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource FaintInk}" IsVisible="{Binding !IsActive}"/>
+              <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="2" Classes="numeric faint" FontSize="12" Text="{Binding Count}" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <TextBlock Classes="groupLabel" Text="History" Margin="10,14,0,4"/>
+      <ListBox Classes="nav" ItemsSource="{Binding History}" Name="HistoryList" SelectionMode="Single" Tapped="HistoryTapped">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:HistoryDayViewModel">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="numeric faint" FontSize="12" Text="{Binding Count}" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <StackPanel IsVisible="{Binding HasProblems}" Margin="0,14,0,0">
+        <TextBlock Classes="groupLabel" Text="{Binding Problems.Count, StringFormat='Problems ({0})'}" Foreground="{DynamicResource StatusServerError}"/>
+        <ItemsControl ItemsSource="{Binding Problems}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="core:LoadError">
+              <StackPanel Margin="10,2,4,6" ToolTip.Tip="{Binding Message}">
+                <TextBlock Text="{Binding RelativePath}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Text="{Binding Message}" FontSize="11" Classes="faint" TextWrapping="Wrap" MaxLines="2"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

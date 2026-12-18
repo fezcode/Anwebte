@@ -68,6 +68,22 @@ public sealed class ThemeManager : IDisposable
             app.Resources[key] = new SolidColorBrush(color);
             app.Resources[key + "Color"] = color;
         }
+        // Fluent's tree and list items read these keys; route them to the palette.
+        var hover = new SolidColorBrush(colors["RowHover"]);
+        var selected = new SolidColorBrush(colors["RowSelected"]);
+        var ink = new SolidColorBrush(colors["PageInk"]);
+        app.Resources["TreeViewItemBackground"] = Brushes.Transparent;
+        app.Resources["TreeViewItemBackgroundPointerOver"] = hover;
+        app.Resources["TreeViewItemBackgroundPressed"] = selected;
+        app.Resources["TreeViewItemBackgroundSelected"] = selected;
+        app.Resources["TreeViewItemBackgroundSelectedPointerOver"] = selected;
+        app.Resources["TreeViewItemBackgroundSelectedPressed"] = selected;
+        foreach (var k in new[] { "", "PointerOver", "Pressed", "Selected", "SelectedPointerOver", "SelectedPressed" })
+        {
+            app.Resources["TreeViewItemForeground" + k] = ink;
+            app.Resources["TreeViewItemBorderBrush" + k] = Brushes.Transparent;
+        }
+        app.Resources["TreeViewItemMinHeight"] = 30d;
         // Shown where the system has no Mica/acrylic: the list surface, opaque.
         var list = colors["ListFill"];
         app.Resources["WindowFallback"] = new SolidColorBrush(ThemeFile.Composite(list, dark ? Colors.Black : Colors.White));
