@@ -16,6 +16,9 @@ public sealed partial class OpenApiDocument
     public const int MaxBytes = 5 * 1024 * 1024;
     const int MaxDepth = 64;
     const int MaxNodes = 1_000_000;
+    // Characters, counted with aliases expanded: a long anchored string repeated by aliases is still bounded.
+    const long MaxChars = 50_000_000;
+    const int MaxFiles = 100;
 
     public JsonObject Root { get; }
     readonly string? _dir;
@@ -32,6 +35,8 @@ public sealed partial class OpenApiDocument
         Notes = notes;
     }
 
+    /// <summary>Other files read for $refs (each once, by full path).</summary>
+    public int LoadedFiles => _others.Values.Count(d => d is not null);
     public bool IsSwagger2 => Root["swagger"] is JsonValue;
     public bool IsOpenApi3 => Root["openapi"] is JsonValue;
 
@@ -76,8 +81,9 @@ public sealed partial class OpenApiDocument
     sealed class YamlReader(string text)
     {
         readonly Parser _parser = new(new StringReader(text));
-        readonly Dictionary<string, (JsonNode? Node, int Size)> _anchors = new();
+        readonly Dictionary<string, (JsonNode? Node, int Size, long Chars)> _anchors = new();
         int _nodes;
+        long _chars;
 
         public JsonNode? Read()
         {
@@ -92,10 +98,11 @@ public sealed partial class OpenApiDocument
             catch (YamlException e) { throw new ImportException($"The YAML is not valid (line {e.Start.Line}): {e.Message}", e); }
         }
 
-        void Count(int n)
+        void Count(int n, long chars = 0)
         {
             _nodes += n;
-            if (_nodes > MaxNodes) throw new ImportException("The document is too large once its YAML aliases are expanded.");
+            _chars += chars;
+            if (_nodes > MaxNodes || _chars > MaxChars) throw new ImportException("The document is too large once its YAML aliases are expanded.");
         }
 
         JsonNode? ReadNode(int depth)
@@ -104,23 +111,24 @@ public sealed partial class OpenApiDocument
             if (_parser.TryConsume<AnchorAlias>(out var alias))
             {
                 if (!_anchors.TryGetValue(alias.Value.Value, out var target)) throw new ImportException($"The YAML alias *{alias.Value} is not defined.");
-                Count(target.Size);
+                Count(target.Size, target.Chars);
                 return target.Node?.DeepClone();
             }
             if (_parser.TryConsume<Scalar>(out var scalar))
             {
-                Count(1);
+                Count(1, scalar.Value.Length);
                 var value = scalar.Style == ScalarStyle.Plain ? Plain(scalar.Value) : JsonValue.Create(scalar.Value);
-                if (!scalar.Anchor.IsEmpty) _anchors[scalar.Anchor.Value] = (value?.DeepClone(), 1);
+                if (!scalar.Anchor.IsEmpty) _anchors[scalar.Anchor.Value] = (value?.DeepClone(), 1, scalar.Value.Length);
                 return value;
             }
             var before = _nodes;
+            var beforeChars = _chars;
             if (_parser.TryConsume<SequenceStart>(out var seq))
             {
                 Count(1);
                 var array = new JsonArray();
                 while (!_parser.TryConsume<SequenceEnd>(out _)) array.Add(ReadNode(depth + 1));
-                if (!seq.Anchor.IsEmpty) _anchors[seq.Anchor.Value] = (array.DeepClone(), _nodes - before);
+                if (!seq.Anchor.IsEmpty) _anchors[seq.Anchor.Value] = (array.DeepClone(), _nodes - before, _chars - beforeChars);
                 return array;
             }
             if (_parser.TryConsume<MappingStart>(out var map))
@@ -139,7 +147,7 @@ public sealed partial class OpenApiDocument
                     }
                     obj[k] = value;
                 }
-                if (!map.Anchor.IsEmpty) _anchors[map.Anchor.Value] = (obj.DeepClone(), _nodes - before);
+                if (!map.Anchor.IsEmpty) _anchors[map.Anchor.Value] = (obj.DeepClone(), _nodes - before, _chars - beforeChars);
                 return obj;
             }
             throw new ImportException("The YAML has a construct that cannot be read here.");
@@ -157,7 +165,8 @@ public sealed partial class OpenApiDocument
                 case ".nan" or ".NaN": return JsonValue.Create("NaN");
             }
             if (IntPattern().IsMatch(s) && long.TryParse(s, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var l)) return JsonValue.Create(l);
-            if (FloatPattern().IsMatch(s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d)) return JsonValue.Create(d);
+            // A number too large for a double stays text (JSON cannot write infinity).
+            if (FloatPattern().IsMatch(s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d)) return JsonValue.Create(d);
             return JsonValue.Create(s);
         }
     }
@@ -212,23 +221,32 @@ public sealed partial class OpenApiDocument
             Note($"{file} could not be read (the document was not opened from a file).");
             return null;
         }
-        if (_others.TryGetValue(file, out var known)) return known;
-        OpenApiDocument? doc = null;
         var l = file.Trim();
         var full = Path.GetFullPath(Path.Combine(_dir, l));
-        var inside = !Path.IsPathRooted(l) && !l.Contains(':') && full.StartsWith(_dir.TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        // The folder files may come from is the first document's: every file shares it (and one cache, by full path).
+        var root = (_rootDir ??= _dir).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        if (_file is not null && full.Equals(Path.GetFullPath(_file), StringComparison.OrdinalIgnoreCase)) return this;
+        if (_others.TryGetValue(full, out var known)) return known;
+        OpenApiDocument? doc = null;
+        var inside = !Path.IsPathRooted(l) && !l.Contains(':') && full.StartsWith(root, StringComparison.OrdinalIgnoreCase);
         var ext = Path.GetExtension(full).ToLowerInvariant();
         if (!inside) Note($"{file} is outside the document's folder and was not read.");
         else if (ext is not (".yaml" or ".yml" or ".json")) Note($"{file} is not a .yaml or .json file and was not read.");
         else if (!File.Exists(full)) Note($"{file} was not found.");
+        else if (new FileInfo(full).Length > MaxBytes) Note($"{file} is larger than 5 MB and was not read.");
+        else if (_others.Count(d => d.Value is not null) >= MaxFiles) Note($"{file} was not read: more than {MaxFiles} files are referenced.");
         else
         {
-            try { doc = new OpenApiDocument(ParseRoot(File.ReadAllText(full)), full, _others, Notes); }
+            try { doc = new OpenApiDocument(ParseRoot(File.ReadAllText(full)), full, _others, Notes) { _rootDir = _rootDir }; }
             catch (ImportException e) { Note($"{file}: {e.Message}"); }
         }
-        _others[file] = doc;
+        _others[full] = doc;
         return doc;
     }
+
+    string? _rootDir;
+
+    public void AddNote(string note) => Note(note);
 
     void Note(string note)
     {

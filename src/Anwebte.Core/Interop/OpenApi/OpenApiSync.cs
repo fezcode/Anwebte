@@ -96,7 +96,10 @@ public static class OpenApiSync
         AtomicFile.WriteAllText(System.IO.Path.Combine(store.DirOf(c), FileName), Piml.Piml.Write(root));
     }
 
-    public static SyncReport Sync(CollectionItem collection, WorkspaceStore store, OpenApiDocument doc)
+    public static SyncReport Sync(CollectionItem collection, WorkspaceStore store, OpenApiDocument doc) =>
+        Credentials.Guard(() => SyncCore(collection, store, doc));
+
+    static SyncReport SyncCore(CollectionItem collection, WorkspaceStore store, OpenApiDocument doc)
     {
         var api = OpenApiImporter.Generate(doc);
         var report = new SyncReport();

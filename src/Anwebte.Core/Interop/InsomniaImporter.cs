@@ -20,7 +20,7 @@ public static partial class InsomniaImporter
         {
             using var doc = JsonDocument.Parse(t);
             var r = doc.RootElement;
-            return r.ValueKind == JsonValueKind.Object && r.TryGetProperty("_type", out var type) && type.GetString() == "export"
+            return r.ValueKind == JsonValueKind.Object && r.TryGetProperty("_type", out var type) && type.ValueKind == JsonValueKind.String && type.GetString() == "export"
                 && r.TryGetProperty("resources", out var res) && res.ValueKind == JsonValueKind.Array;
         }
         catch (JsonException) { return false; }
@@ -29,22 +29,26 @@ public static partial class InsomniaImporter
     [GeneratedRegex(@"\{\{\s*(?:_\.)?([A-Za-z0-9_\-\.]+)\s*\}\}")]
     private static partial Regex Variable();
 
-    [GeneratedRegex("(secret|password|passwd|token|api[_-]?key|apikey|private|credential)", RegexOptions.IgnoreCase)]
-    private static partial Regex SecretName();
-
     static string V(string? s) => s is null ? "" : Variable().Replace(s, "{{$1}}");
 
     sealed record Res(string Id, string Type, string? Parent, JsonElement El);
 
-    public static ImportReport Import(string text, WorkspaceStore store)
+    public static ImportReport Import(string text, WorkspaceStore store) => Credentials.Guard(() => ImportCore(text, store));
+
+    static ImportReport ImportCore(string text, WorkspaceStore store)
     {
         JsonDocument doc;
         try { doc = JsonDocument.Parse(text); }
         catch (JsonException e) { throw new ImportException("The Insomnia export is not valid JSON: " + e.Message, e); }
         using (doc)
         {
-            var all = doc.RootElement.GetProperty("resources").EnumerateArray()
-                .Select(e => new Res(Str(e, "_id") ?? "", Str(e, "_type") ?? "", Str(e, "parentId"), e)).Where(r => r.Id.Length > 0).ToList();
+            if (!doc.RootElement.TryGetProperty("resources", out var resources) || resources.ValueKind != JsonValueKind.Array)
+                throw new ImportException("The Insomnia export has no resources.");
+            // One resource per id: a repeated id (a malformed or hostile file) is ignored after the first.
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            var all = resources.EnumerateArray()
+                .Select(e => new Res(Str(e, "_id") ?? "", Str(e, "_type") ?? "", Str(e, "parentId"), e))
+                .Where(r => r.Id.Length > 0 && seenIds.Add(r.Id)).ToList();
             var children = all.GroupBy(r => r.Parent ?? "").ToDictionary(g => g.Key, g => g.ToList());
             var report = new ImportReport();
             var workspaces = all.Where(r => r.Type == "workspace").ToList();
@@ -66,8 +70,9 @@ public static partial class InsomniaImporter
                         report.Environments++;
                     }
                 }
+                var secrets = new Dictionary<string, string>(StringComparer.Ordinal);
+                Fill(c, c, w.Id, children, store, report, new HashSet<string>(StringComparer.Ordinal) { w.Id }, secrets);
                 store.SaveFolder(c);
-                Fill(c, w.Id, children, store, report);
                 if (children.GetValueOrDefault(w.Id, []).Any(r => r.Type == "cookie_jar"))
                     report.Warnings.Add("Left out the cookie jar (session values).");
             }
@@ -75,11 +80,14 @@ public static partial class InsomniaImporter
         }
     }
 
-    static void Fill(FolderItem folder, string parentId, Dictionary<string, List<Res>> children, WorkspaceStore store, ImportReport report)
+    static void Fill(CollectionItem collection, FolderItem folder, string parentId, Dictionary<string, List<Res>> children, WorkspaceStore store, ImportReport report,
+        HashSet<string> visited, Dictionary<string, string> secrets)
     {
         var items = children.GetValueOrDefault(parentId, []).OrderBy(r => r.El.TryGetProperty("metaSortKey", out var k) && k.TryGetDouble(out var d) ? d : 0).ToList();
         foreach (var r in items)
         {
+            // A group seen before (a parent loop) is not entered again.
+            if (!visited.Add(r.Id)) continue;
             if (r.Type == "request_group")
             {
                 var f = store.CreateFolder(folder, Str(r.El, "name") ?? "Folder");
@@ -87,11 +95,13 @@ public static partial class InsomniaImporter
                 f.Description = Str(r.El, "description") ?? "";
                 if (r.El.TryGetProperty("authentication", out var fa) && Auth(fa, report) is { } folderAuth) f.Auth = folderAuth;
                 store.SaveFolder(f);
-                Fill(f, r.Id, children, store, report);
+                Fill(collection, f, r.Id, children, store, report, visited, secrets);
             }
             else if (r.Type == "request")
             {
-                store.CreateRequest(folder, Str(r.El, "name") ?? "Request", Request(r.El, report));
+                var spec = Request(r.El, report);
+                Credentials.Sift(spec, collection, secrets, report);
+                store.CreateRequest(folder, Str(r.El, "name") ?? "Request", spec);
                 report.Requests++;
             }
             else if (r.Type is "grpc_request" or "websocket_request")
@@ -126,8 +136,9 @@ public static partial class InsomniaImporter
                 spec.Body = new RequestBody
                 {
                     Mode = BodyMode.FormData,
+                    // A file row names a file on the exporting machine: kept empty, to pick again (never uploaded from an imported path).
                     FormData = Array(body, "params").Select(p => Str(p, "type") == "file"
-                        ? new FormRow(V(Str(p, "name")), Str(p, "fileName") ?? "", FormRowKind.File, !Bool(p, "disabled"))
+                        ? new FormRow(V(Str(p, "name")), "", FormRowKind.File, !Bool(p, "disabled"))
                         : new FormRow(V(Str(p, "name")), V(Str(p, "value")), FormRowKind.Text, !Bool(p, "disabled"))).ToList(),
                 };
         }
@@ -174,7 +185,7 @@ public static partial class InsomniaImporter
         foreach (var p in data.EnumerateObject())
         {
             var value = p.Value.ValueKind == JsonValueKind.String ? p.Value.GetString() ?? "" : p.Value.GetRawText();
-            var secret = SecretName().IsMatch(p.Name);
+            var secret = Credentials.IsSecretName(p.Name);
             if (secret && value.Length > 0) report.SecretsMoved++;
             yield return new VariableDef(p.Name, V(value), secret);
         }

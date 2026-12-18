@@ -9,12 +9,23 @@ namespace Anwebte.Core.Interop.OpenApi;
 public static class SchemaSample
 {
     const int MaxDepth = 12;
+    // A sample is cut short past this many values (schemas whose $refs fan out would otherwise grow exponentially).
+    const int MaxNodes = 20_000;
 
-    public static JsonNode? For(OpenApiDocument doc, JsonNode? schema) => Sample(doc, schema, new HashSet<string>(), 0);
+    sealed class Budget { public int Left = MaxNodes; public bool Noted; }
 
-    static JsonNode? Sample(OpenApiDocument doc, JsonNode? schema, HashSet<string> visiting, int depth)
+    public static JsonNode? For(OpenApiDocument doc, JsonNode? schema) => Sample(doc, schema, new HashSet<string>(), 0, new Budget());
+
+    static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    static JsonNode? Sample(OpenApiDocument doc, JsonNode? schema, HashSet<string> visiting, int depth, Budget budget)
     {
         if (schema is not JsonObject s || depth > MaxDepth) return null;
+        if (--budget.Left < 0)
+        {
+            if (!budget.Noted) { budget.Noted = true; doc.AddNote("A schema is too large to sample in full; its sample body is cut short."); }
+            return null;
+        }
         if (s["$ref"] is JsonValue r && r.TryGetValue<string>(out var reference))
         {
             var key = reference;
@@ -22,7 +33,7 @@ public static class SchemaSample
             try
             {
                 var (target, owner) = doc.Resolve(reference);
-                return target is null ? new JsonObject() : Sample(owner, target, visiting, depth + 1);
+                return target is null ? new JsonObject() : Sample(owner, target, visiting, depth + 1, budget);
             }
             finally { visiting.Remove(key); }
         }
@@ -35,16 +46,16 @@ public static class SchemaSample
         {
             var merged = new JsonObject();
             foreach (var part in all)
-                if (Sample(doc, part, visiting, depth + 1) is JsonObject o)
+                if (Sample(doc, part, visiting, depth + 1, budget) is JsonObject o)
                     foreach (var (k, v) in o) merged[k] = v?.DeepClone();
             return merged;
         }
-        if ((s["oneOf"] ?? s["anyOf"]) is JsonArray { Count: > 0 } choices) return Sample(doc, choices[0], visiting, depth + 1);
+        if ((s["oneOf"] ?? s["anyOf"]) is JsonArray { Count: > 0 } choices) return Sample(doc, choices[0], visiting, depth + 1, budget);
 
         var type = s["type"] switch
         {
             JsonValue v when v.TryGetValue<string>(out var t) => t,
-            JsonArray a => a.Select(x => x?.GetValue<string>()).FirstOrDefault(x => x is not null and not "null"),
+            JsonArray a => a.Select(Str).FirstOrDefault(x => x is not null and not "null"),
             _ => s["properties"] is not null ? "object" : s["items"] is not null ? "array" : null,
         };
         switch (type)
@@ -53,16 +64,16 @@ public static class SchemaSample
             {
                 var o = new JsonObject();
                 if (s["properties"] is JsonObject props)
-                    foreach (var (name, prop) in props) o[name] = Sample(doc, prop, visiting, depth + 1);
+                    foreach (var (name, prop) in props) o[name] = Sample(doc, prop, visiting, depth + 1, budget);
                 return o;
             }
             case "array":
-                return s["items"] is { } items && Sample(doc, items, visiting, depth + 1) is var item && item is not null ? new JsonArray(item) : new JsonArray();
+                return s["items"] is { } items && Sample(doc, items, visiting, depth + 1, budget) is var item && item is not null ? new JsonArray(item) : new JsonArray();
             case "integer": return JsonValue.Create(0);
             case "number": return JsonValue.Create(0);
             case "boolean": return JsonValue.Create(true);
             case "string":
-                return JsonValue.Create((s["format"] as JsonValue)?.GetValue<string>() switch
+                return JsonValue.Create(Str(s["format"]) switch
                 {
                     "date-time" => "2026-01-01T00:00:00Z",
                     "date" => "2026-01-01",

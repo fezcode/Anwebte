@@ -71,8 +71,11 @@ for CI.
 documentation generated from a collection. Code generation for cURL, PowerShell, C#, JavaScript,
 Python, Go, Java, Kotlin, PHP, Ruby, Rust, Swift and more.
 
-**Moves in and out freely.** Import Postman collections and environments, OpenAPI and Swagger,
-cURL, HAR, Insomnia and Bruno. Export back to Postman v2.1, OpenAPI or cURL at any time.
+**Moves in and out freely.** Import Postman collections and environments, OpenAPI 3 and Swagger 2
+(JSON or YAML), HAR recordings, Insomnia exports, Bruno collection folders, WSDL, `.proto` files and
+cURL. Export back to Postman v2.1, OpenAPI 3.1 or cURL at any time. Credentials found in an import go
+to the vault, never into your files. Generate a self-contained HTML documentation page for any
+collection, in the app or with `anwebte-cli docs`.
 
 **Secrets stay secret.** Passwords, tokens and keys never land in your collection files. They are
 kept in an encrypted vault on your machine, and the files hold a placeholder, so committing a
@@ -225,15 +228,17 @@ phase 1: Postman import and export, code generation, the waterfall, response dif
 ran your scripts: the `pm` API and its libraries, a console, a Tests tab, assertions and captures
 without code, and a variable trace. **0.5** completed phase 2 with the collection runner and data
 files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark. **0.6**
-added GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import. **0.7** (out now) completes
-phase 3 with gRPC and MQTT, in the app, the runner and the CLI.
+added GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import. **0.7** completed phase 3
+with gRPC and MQTT. **0.8** (out now) starts phase 4 with OpenAPI and Swagger import, sync and export,
+contract checking, HAR, Insomnia and Bruno import, and API documentation. Mock servers, performance and
+scheduled runs come in 0.9; the visualizer and capture proxy in 0.10.
 
 | Phase | Scope |
 |---|---|
 | **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
 | **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
 | **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL, gRPC, MQTT. **Done in 0.7.** |
-| **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
+| **4. Tooling** | OpenAPI import, sync, export and contract checking, HAR/Insomnia/Bruno import, API docs (**0.8**); mock servers, performance and scheduled runs (0.9); visualizer and capture proxy (0.10). |
 | **5. Flows** | Visual, node-based request chaining. |
 
 The full design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-18-anwebte-design.md).

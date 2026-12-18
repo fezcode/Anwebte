@@ -19,6 +19,7 @@ referenced below. Versions and download sources of the bundled JavaScript files 
 | [Google.Protobuf](https://github.com/protocolbuffers/protobuf) | Protobuf descriptors and well-known types | BSD 3-Clause, Copyright Google Inc. |
 | [protobuf-net and protobuf-net.Reflection](https://github.com/protobuf-net/protobuf-net) | Reading `.proto` files without `protoc` | Apache 2.0, Copyright Marc Gravell |
 | [MQTTnet](https://github.com/dotnet/MQTTnet) | MQTT client | MIT, Copyright (c) .NET Foundation and Contributors |
+| [YamlDotNet](https://github.com/aaubry/YamlDotNet) | Reading OpenAPI and Swagger YAML | MIT, Copyright (c) Antoine Aubry and contributors |
 | [chai](https://github.com/chaijs/chai) 4.5.0 | `pm.expect` assertions (bundled JS) | MIT, Copyright (c) Jake Luer and contributors |
 | [lodash](https://github.com/lodash/lodash) 4.17.21 | `_` and `require('lodash')` (bundled JS) | MIT, Copyright OpenJS Foundation and other contributors |
 | [moment](https://github.com/moment/moment) 2.30.1 | `require('moment')` (bundled JS) | MIT, Copyright (c) JS Foundation and other contributors |

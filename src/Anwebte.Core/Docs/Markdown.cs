@@ -12,7 +12,8 @@ public static partial class Markdown
 {
     public static string ToHtml(string markdown)
     {
-        var lines = markdown.Replace("\r\n", "\n").Split('\n');
+        // NUL is the placeholder for code spans below: never taken from the input.
+        var lines = markdown.Replace("\0", "").Replace("\r\n", "\n").Split('\n');
         var sb = new StringBuilder();
         var paragraph = new List<string>();
         void Flush()

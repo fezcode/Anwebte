@@ -27,13 +27,13 @@ public static partial class HarImporter
         catch (JsonException) { return false; }
     }
 
-    [GeneratedRegex(@"(secret|password|passwd|token|api[_-]?key|apikey|private|credential|session|auth)", RegexOptions.IgnoreCase)]
-    private static partial Regex SecretHeader();
-
     static readonly string[] AssetTypes = ["image/", "font/", "text/css", "application/javascript", "text/javascript", "application/x-javascript", "video/", "audio/"];
     static readonly string[] AssetExtensions = [".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".css", ".js", ".mjs", ".woff", ".woff2", ".ttf", ".map"];
 
-    public static ImportReport Import(string text, WorkspaceStore store, string name, bool includeAssets = false)
+    public static ImportReport Import(string text, WorkspaceStore store, string name, bool includeAssets = false) =>
+        Credentials.Guard(() => ImportCore(text, store, name, includeAssets));
+
+    static ImportReport ImportCore(string text, WorkspaceStore store, string name, bool includeAssets)
     {
         JsonDocument doc;
         try { doc = JsonDocument.Parse(text); }
@@ -53,7 +53,13 @@ public static partial class HarImporter
                 if (!entry.TryGetProperty("request", out var req) || HarParser.ParseRequest(req) is not { } spec) continue;
                 var response = entry.TryGetProperty("response", out var r) && r.ValueKind == JsonValueKind.Object ? r : default;
                 if (!includeAssets && IsAsset(spec.Url, response)) { skipped++; continue; }
-                Sift(spec, collection, secrets, report);
+                // A file row names a file on the recording machine: never kept (it would be uploaded on send).
+                if (spec.Body.FormData.Any(f => f.Kind == FormRowKind.File && f.Value.Length > 0))
+                {
+                    report.Warnings.Add($"Cleared the file fields of {spec.Method} {spec.Url}: pick the files again.");
+                    spec.Body.FormData = spec.Body.FormData.Select(f => f.Kind == FormRowKind.File ? f with { Value = "" } : f).ToList();
+                }
+                Credentials.Sift(spec, collection, secrets, report);
                 var item = store.CreateRequest(collection, spec.Name.Length > 0 ? spec.Name : spec.Method + " " + spec.Url, spec);
                 report.Requests++;
                 if (response.ValueKind == JsonValueKind.Object && Example(response) is { } example) { store.SaveExample(item, example); report.Examples++; }
@@ -66,94 +72,42 @@ public static partial class HarImporter
 
     static bool IsAsset(string url, JsonElement response)
     {
-        var mime = response.ValueKind == JsonValueKind.Object && response.TryGetProperty("content", out var c) && c.TryGetProperty("mimeType", out var m) ? m.GetString() ?? "" : "";
+        var mime = response.ValueKind == JsonValueKind.Object && response.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.Object
+            && c.TryGetProperty("mimeType", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "" : "";
         if (AssetTypes.Any(t => mime.StartsWith(t, StringComparison.OrdinalIgnoreCase))) return true;
         var path = Uri.TryCreate(url, UriKind.Absolute, out var u) ? u.AbsolutePath : url;
         return AssetExtensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>Moves credentials out of the request: auth (vaulted) or secret collection variables, never literal in a file.</summary>
-    static void Sift(RequestSpec spec, CollectionItem collection, Dictionary<string, string> secrets, ImportReport report)
-    {
-        var kept = new List<KeyValueRow>();
-        foreach (var h in spec.Headers)
-        {
-            if (h.Value.Contains("{{", StringComparison.Ordinal)) { kept.Add(h); continue; }
-            if (h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
-            {
-                var value = h.Value.Trim();
-                if (value.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
-                {
-                    spec.Auth = new AuthSpec { Type = "bearer" };
-                    spec.Auth.Fields["token"] = value[7..].Trim();
-                    report.SecretsMoved++;
-                    continue;
-                }
-                if (value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase) && Decode(value[6..].Trim()) is { } pair)
-                {
-                    var colon = pair.IndexOf(':');
-                    spec.Auth = new AuthSpec { Type = "basic" };
-                    spec.Auth.Fields["username"] = colon < 0 ? pair : pair[..colon];
-                    spec.Auth.Fields["password"] = colon < 0 ? "" : pair[(colon + 1)..];
-                    report.SecretsMoved++;
-                    continue;
-                }
-            }
-            if (h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) || h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase)
-                || h.Key.Equals("Proxy-Authorization", StringComparison.OrdinalIgnoreCase) || SecretHeader().IsMatch(h.Key))
-            {
-                kept.Add(h with { Value = "{{" + VariableFor(h.Key, h.Value, collection, secrets, report) + "}}" });
-                continue;
-            }
-            kept.Add(h);
-        }
-        spec.Headers = kept;
-    }
-
-    static string VariableFor(string header, string value, CollectionItem collection, Dictionary<string, string> secrets, ImportReport report)
-    {
-        if (secrets.TryGetValue(value, out var known)) return known;
-        var baseName = Slug.From(header).Replace('-', '_');
-        var name = baseName;
-        for (var i = 2; collection.Variables.Any(v => v.Key == name); i++) name = $"{baseName}_{i}";
-        collection.Variables.Add(new VariableDef(name, value, Secret: true));
-        secrets[value] = name;
-        report.SecretsMoved++;
-        return name;
-    }
-
-    static string? Decode(string b64)
-    {
-        try { return Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
-        catch (FormatException) { return null; }
-    }
-
     static ExampleSpec? Example(JsonElement response)
     {
-        var status = response.TryGetProperty("status", out var s) && s.TryGetInt32(out var code) ? code : 0;
+        static string? Str(JsonElement e, string n) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+        var status = response.TryGetProperty("status", out var s) && s.ValueKind == JsonValueKind.Number && s.TryGetInt32(out var code) ? code : 0;
         if (status <= 0) return null;
         var headers = new List<KeyValueRow>();
         if (response.TryGetProperty("headers", out var hs) && hs.ValueKind == JsonValueKind.Array)
             foreach (var h in hs.EnumerateArray())
             {
-                var n = h.TryGetProperty("name", out var hn) ? hn.GetString() ?? "" : "";
-                // Cookies a server set are session values: not kept in a file.
-                if (n.Length == 0 || n.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)) continue;
-                headers.Add(new KeyValueRow(n, h.TryGetProperty("value", out var hv) ? hv.GetString() ?? "" : ""));
+                var n = Str(h, "name") ?? "";
+                // Credentials a server sent (cookies, tokens) are not kept in a file.
+                if (n.Length == 0 || Credentials.IsCredentialHeader(n)) continue;
+                headers.Add(new KeyValueRow(n, Str(h, "value") ?? ""));
             }
         var body = "";
         var mime = "";
         if (response.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.Object)
         {
-            mime = content.TryGetProperty("mimeType", out var m) ? m.GetString() ?? "" : "";
-            var encoded = content.TryGetProperty("encoding", out var enc) && enc.GetString() == "base64";
-            if (!encoded && content.TryGetProperty("text", out var t)) body = t.GetString() ?? "";
+            mime = Str(content, "mimeType") ?? "";
+            var encoded = Str(content, "encoding") == "base64";
+            if (!encoded) body = Str(content, "text") ?? "";
+            if (mime.Contains("json", StringComparison.OrdinalIgnoreCase)) body = Credentials.RedactJson(body);
         }
+        var reason = Str(response, "statusText") ?? "";
         return new ExampleSpec
         {
-            Name = $"{status} {(response.TryGetProperty("statusText", out var st) ? st.GetString() : "")}".Trim(),
+            Name = $"{status} {reason}".Trim(),
             Status = status,
-            Reason = response.TryGetProperty("statusText", out var reason) ? reason.GetString() ?? "" : "",
+            Reason = reason,
             Headers = headers,
             Body = body,
             Language = mime.Contains("json", StringComparison.OrdinalIgnoreCase) ? "json" : mime.Contains("xml", StringComparison.OrdinalIgnoreCase) ? "xml" : mime.Contains("html") ? "html" : "text",

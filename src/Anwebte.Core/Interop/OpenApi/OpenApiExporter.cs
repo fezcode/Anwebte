@@ -60,8 +60,10 @@ public static partial class OpenApiExporter
                 var value = spec.PathVariables.FirstOrDefault(p => p.Key == v)?.Value ?? "";
                 parameters.Add(Param(v, "path", value, required: true));
             }
-            foreach (var p in spec.Params.Where(p => p.Key.Length > 0)) parameters.Add(Param(p.Key, "query", p.Value, required: false));
-            foreach (var h in spec.Headers.Where(h => h.Key.Length > 0 && !h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && !h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase)))
+            // Credentials stay out: secret-named parameters keep their name but no example; credential headers are left out.
+            foreach (var p in spec.Params.Where(p => p.Key.Length > 0))
+                parameters.Add(Param(p.Key, "query", Credentials.IsSecretName(p.Key) ? "" : p.Value, required: false));
+            foreach (var h in spec.Headers.Where(h => h.Key.Length > 0 && !h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && !Credentials.IsCredentialHeader(h.Key)))
                 parameters.Add(Param(h.Key, "header", h.Value, required: false));
             if (parameters.Count > 0) op["parameters"] = parameters;
             if (Body(spec.Body) is { } body) op["requestBody"] = body;
@@ -73,7 +75,7 @@ public static partial class OpenApiExporter
                 var resp = new JsonObject { ["description"] = e.Name };
                 var type = e.Headers.FirstOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value.Split(';')[0].Trim()
                     ?? (e.Language == "json" ? "application/json" : "text/plain");
-                if (e.Body.Length > 0) resp["content"] = new JsonObject { [type] = new JsonObject { ["example"] = ExampleValue(e.Body, type) } };
+                if (e.Body.Length > 0) resp["content"] = new JsonObject { [type] = new JsonObject { ["example"] = Credentials.Redact(ExampleValue(e.Body, type), "string") } };
                 responses[code] = resp;
             }
             if (responses.Count == 0) responses["200"] = new JsonObject { ["description"] = "OK" };
@@ -136,7 +138,7 @@ public static partial class OpenApiExporter
         {
             case BodyMode.Raw when b.Raw.Trim().Length > 0:
                 var type = b.Language switch { RawLanguage.Json => "application/json", RawLanguage.Xml => "application/xml", RawLanguage.Html => "text/html", _ => "text/plain" };
-                return Content(type, new JsonObject { ["example"] = ExampleValue(b.Raw, type) });
+                return Content(type, new JsonObject { ["example"] = Credentials.Redact(ExampleValue(b.Raw, type), "string") });
             case BodyMode.UrlEncoded when b.UrlEncoded.Count > 0:
                 return Content("application/x-www-form-urlencoded", new JsonObject { ["schema"] = Props(b.UrlEncoded.Select(r => r.Key)) });
             case BodyMode.FormData when b.FormData.Count > 0:

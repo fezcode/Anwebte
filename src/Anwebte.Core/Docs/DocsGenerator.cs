@@ -81,26 +81,41 @@ public static class DocsGenerator
         var s = r.Spec;
         var tag = RequestKinds.Tag(s.Kind, s.Method);
         b.Append($"<section class=\"request\" id=\"{id}\"><h3>{E(r.Name)}</h3>");
-        b.Append($"<div class=\"line\"><span class=\"m m-{E(tag.ToLowerInvariant())}\">{E(tag)}</span><code>{E(s.Url)}</code></div>");
+        b.Append($"<div class=\"line\"><span class=\"m m-{E(tag.ToLowerInvariant())}\">{E(tag)}</span><code>{E(UrlShown(s))}</code></div>");
         if (s.Description.Length > 0) b.Append("<div class=\"md\">").Append(Markdown.ToHtml(s.Description)).Append("</div>");
         if (AuthText(s.Auth) is { } a) b.Append($"<p class=\"muted\">Auth: {E(a)}</p>");
-        if (s.PathVariables.Count > 0) b.Append(Table("Path variables", s.PathVariables.Where(p => p.Enabled).Select(p => (p.Key, p.Value))));
-        if (s.Params.Count > 0) b.Append(Table("Query parameters", s.Params.Where(p => p.Enabled).Select(p => (p.Key, p.Value))));
-        if (s.Headers.Count > 0) b.Append(Table("Headers", s.Headers.Where(p => p.Enabled).Select(p => (p.Key, p.Value))));
+        if (s.PathVariables.Count > 0) b.Append(Table("Path variables", s.PathVariables.Where(p => p.Enabled).Select(p => (p.Key, Shown(p.Key, p.Value)))));
+        if (s.Params.Count > 0) b.Append(Table("Query parameters", s.Params.Where(p => p.Enabled).Select(p => (p.Key, Shown(p.Key, p.Value)))));
+        if (s.Headers.Count > 0) b.Append(Table("Headers", s.Headers.Where(p => p.Enabled).Select(p => (p.Key, Shown(p.Key, p.Value, header: true)))));
         switch (s.Body.Mode)
         {
-            case BodyMode.Raw when s.Body.Raw.Length > 0: b.Append("<h4>Body</h4><pre>").Append(E(s.Body.Raw)).Append("</pre>"); break;
-            case BodyMode.UrlEncoded: b.Append(Table("Body (form)", s.Body.UrlEncoded.Where(p => p.Enabled).Select(p => (p.Key, p.Value)))); break;
-            case BodyMode.FormData: b.Append(Table("Body (multipart)", s.Body.FormData.Where(p => p.Enabled).Select(p => (p.Key, p.Kind == FormRowKind.File ? "(file)" : p.Value)))); break;
+            case BodyMode.Raw when s.Body.Raw.Length > 0:
+                b.Append("<h4>Body</h4><pre>").Append(E(s.Body.Language == RawLanguage.Json ? Interop.Credentials.RedactJson(s.Body.Raw) : s.Body.Raw)).Append("</pre>"); break;
+            case BodyMode.UrlEncoded: b.Append(Table("Body (form)", s.Body.UrlEncoded.Where(p => p.Enabled).Select(p => (p.Key, Shown(p.Key, p.Value))))); break;
+            case BodyMode.FormData: b.Append(Table("Body (multipart)", s.Body.FormData.Where(p => p.Enabled).Select(p => (p.Key, p.Kind == FormRowKind.File ? "(file)" : Shown(p.Key, p.Value))))); break;
             case BodyMode.GraphQL: b.Append("<h4>GraphQL</h4><pre>").Append(E(s.Body.GraphQLQuery)).Append("</pre>"); break;
         }
         var examples = store.Examples(r);
         foreach (var ex in examples)
         {
             b.Append($"<h4>Example: {E(ex.Name)} <span class=\"status s{ex.Status / 100}\">{ex.Status}</span></h4>");
-            if (ex.Body.Length > 0) b.Append("<pre>").Append(E(ex.Body.Length > 20_000 ? ex.Body[..20_000] + "…" : ex.Body)).Append("</pre>");
+            var shown = ex.Language == "json" ? Interop.Credentials.RedactJson(ex.Body) : ex.Body;
+            if (shown.Length > 0) b.Append("<pre>").Append(E(shown.Length > 20_000 ? shown[..20_000] + "…" : shown)).Append("</pre>");
         }
         b.Append("</section>");
+    }
+
+    /// <summary>A credential's value is not shown (a page of docs is meant to be shared); a {{variable}} reference is.</summary>
+    static string Shown(string key, string value, bool header = false) =>
+        value.Length > 0 && !Interop.Credentials.IsReference(value) && (header ? Interop.Credentials.IsCredentialHeader(key) : Interop.Credentials.IsSecretName(key)) ? "(secret)" : value;
+
+    static string UrlShown(RequestSpec s)
+    {
+        var url = s.Url;
+        foreach (var p in s.Params.Where(p => p.Value.Length > 0 && Interop.Credentials.IsSecretName(p.Key) && !Interop.Credentials.IsReference(p.Value)))
+            foreach (var raw in new[] { p.Value, Uri.EscapeDataString(p.Value) }.Distinct())
+                url = url.Replace(p.Key + "=" + raw, p.Key + "=(secret)", StringComparison.Ordinal);
+        return url;
     }
 
     static string Table(string title, IEnumerable<(string Key, string Value)> rows)

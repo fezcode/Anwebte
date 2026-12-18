@@ -87,27 +87,46 @@ public static class BrunoImporter
 {
     static readonly string[] Methods = ["get", "post", "put", "delete", "patch", "options", "head"];
 
-    public static ImportReport Import(string folder, WorkspaceStore store)
+    public static ImportReport Import(string folder, WorkspaceStore store) => Credentials.Guard(() => ImportCore(folder, store));
+
+    sealed class Context(string root, CollectionItem collection, ImportReport report)
+    {
+        public string Root { get; } = Path.GetFullPath(root).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        public CollectionItem Collection { get; } = collection;
+        public ImportReport Report { get; } = report;
+        public Dictionary<string, string> Secrets { get; } = new(StringComparer.Ordinal);
+        public bool Translated;
+    }
+
+    static ImportReport ImportCore(string folder, WorkspaceStore store)
     {
         var config = Path.Combine(folder, "bruno.json");
         if (!File.Exists(config)) throw new ImportException("This folder is not a Bruno collection (no bruno.json).");
         string name;
-        try { name = JsonDocument.Parse(File.ReadAllText(config)).RootElement.TryGetProperty("name", out var n) ? n.GetString() ?? "Bruno" : "Bruno"; }
+        try
+        {
+            var root = JsonDocument.Parse(File.ReadAllText(config)).RootElement;
+            if (root.ValueKind != JsonValueKind.Object) throw new ImportException("bruno.json is not a Bruno collection file.");
+            name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "Bruno" : "Bruno";
+        }
         catch (JsonException e) { throw new ImportException("bruno.json is not valid JSON: " + e.Message, e); }
         var report = new ImportReport();
         var collection = store.CreateCollection(name);
         report.Collections++;
-        if (File.Exists(Path.Combine(folder, "collection.bru"))) ApplyFolder(collection, BruFile.Parse(File.ReadAllText(Path.Combine(folder, "collection.bru"))), report);
+        var ctx = new Context(folder, collection, report);
+        if (File.Exists(Path.Combine(folder, "collection.bru"))) ApplyFolder(collection, BruFile.Parse(File.ReadAllText(Path.Combine(folder, "collection.bru"))), ctx);
         store.SaveFolder(collection);
-        var translated = false;
-        Fill(collection, folder, store, report, ref translated);
+        Fill(collection, folder, store, ctx);
+        store.SaveFolder(collection);
+        var translated = ctx.Translated;
         var envDir = Path.Combine(folder, "environments");
         if (Directory.Exists(envDir))
             foreach (var file in Directory.GetFiles(envDir, "*.bru").Order(StringComparer.OrdinalIgnoreCase))
             {
                 var bru = BruFile.Parse(File.ReadAllText(file));
                 var env = store.CreateEnvironment(Path.GetFileNameWithoutExtension(file));
-                foreach (var p in bru.Pairs("vars")) env.Variables.Add(new VariableDef(p.Key, p.Value, false, p.Enabled));
+                // A secret-looking value is kept as a secret (vaulted), not written into the environment file.
+                foreach (var p in bru.Pairs("vars")) env.Variables.Add(new VariableDef(p.Key, p.Value, Credentials.IsSecretName(p.Key) && p.Value.Length > 0, p.Enabled));
                 // Bruno keeps secret values on the machine that set them, not in the file: the names come over, empty.
                 foreach (var s in bru.List("vars:secret")) env.Variables.Add(new VariableDef(s, "", true));
                 store.SaveEnvironment(env);
@@ -117,8 +136,9 @@ public static class BrunoImporter
         return report;
     }
 
-    static void Fill(FolderItem target, string dir, WorkspaceStore store, ImportReport report, ref bool translated)
+    static void Fill(FolderItem target, string dir, WorkspaceStore store, Context ctx)
     {
+        var report = ctx.Report;
         var requests = new List<(int Seq, string Name, RequestSpec Spec)>();
         foreach (var file in Directory.GetFiles(dir, "*.bru"))
         {
@@ -129,7 +149,8 @@ public static class BrunoImporter
             catch (ImportException e) { report.Warnings.Add($"{fileName}: {e.Message}"); continue; }
             var meta = bru.Dict("meta");
             if (meta.GetValueOrDefault("type") is { } type && type != "http" && type != "graphql") { report.Warnings.Add($"Left out {fileName} ({type})."); continue; }
-            var spec = Request(bru, dir, report, ref translated);
+            var spec = Request(bru, dir, ctx);
+            Credentials.Sift(spec, ctx.Collection, ctx.Secrets, report);
             requests.Add((int.TryParse(meta.GetValueOrDefault("seq"), out var seq) ? seq : int.MaxValue, meta.GetValueOrDefault("name") ?? Path.GetFileNameWithoutExtension(file), spec));
         }
         foreach (var (_, n, spec) in requests.OrderBy(r => r.Seq).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
@@ -148,24 +169,26 @@ public static class BrunoImporter
             {
                 var bru = BruFile.Parse(File.ReadAllText(Path.Combine(sub, "folder.bru")));
                 if (bru.Dict("meta").GetValueOrDefault("name") is { Length: > 0 } fn) f.Name = fn;
-                ApplyFolder(f, bru, report);
+                ApplyFolder(f, bru, ctx);
             }
             store.SaveFolder(f);
-            Fill(f, sub, store, report, ref translated);
+            Fill(f, sub, store, ctx);
         }
     }
 
-    static void ApplyFolder(FolderItem f, BruFile bru, ImportReport report)
+    static void ApplyFolder(FolderItem f, BruFile bru, Context ctx)
     {
+        var report = ctx.Report;
         if (bru.Text("docs") is { Length: > 0 } docs) f.Description = docs;
         if (Auth(bru, bru.Names.FirstOrDefault(n => n.StartsWith("auth:", StringComparison.Ordinal))?[5..], report) is { } a) f.Auth = a;
-        foreach (var p in bru.Pairs("vars:pre-request")) f.Variables.Add(new VariableDef(p.Key, p.Value, false, p.Enabled));
+        foreach (var p in bru.Pairs("vars:pre-request")) f.Variables.Add(new VariableDef(p.Key, p.Value, Credentials.IsSecretName(p.Key) && p.Value.Length > 0, p.Enabled));
         foreach (var h in bru.Pairs("headers"))
             report.Warnings.Add($"Folder header {h.Key} was not imported (ANWEBTE sets headers per request).");
     }
 
-    static RequestSpec Request(BruFile bru, string dir, ImportReport report, ref bool translated)
+    static RequestSpec Request(BruFile bru, string dir, Context ctx)
     {
+        var report = ctx.Report;
         var method = Methods.FirstOrDefault(bru.Has) ?? "get";
         var line = bru.Dict(method);
         var spec = new RequestSpec { Method = method.ToUpperInvariant(), Url = line.GetValueOrDefault("url") ?? "" };
@@ -175,7 +198,7 @@ public static class BrunoImporter
         foreach (var p in bru.Pairs("params:query")) spec.Params.Add(new KeyValueRow(p.Key, p.Value, p.Enabled));
         foreach (var p in bru.Pairs("params:path")) spec.PathVariables.Add(new KeyValueRow(p.Key, p.Value, p.Enabled));
         foreach (var h in bru.Pairs("headers")) spec.Headers.Add(new KeyValueRow(h.Key, h.Value, h.Enabled));
-        spec.Body = Body(bru, line.GetValueOrDefault("body") ?? "none", dir);
+        spec.Body = Body(bru, line.GetValueOrDefault("body") ?? "none", dir, ctx);
         var authMode = line.GetValueOrDefault("auth") ?? "none";
         spec.Auth = authMode switch
         {
@@ -187,12 +210,18 @@ public static class BrunoImporter
 
         var pre = new StringBuilder();
         foreach (var v in bru.Pairs("vars:pre-request").Where(v => v.Enabled))
-            pre.AppendLine($"pm.variables.set({JsonSerializer.Serialize(v.Key)}, {JsonSerializer.Serialize(v.Value)});");
-        if (bru.Text("script:pre-request") is { Length: > 0 } preScript) { pre.AppendLine(Translate(preScript)); translated = true; }
+        {
+            // A secret-named value becomes a secret collection variable (vaulted), not a literal in the script.
+            var value = Credentials.IsSecretName(v.Key) && v.Value.Length > 0 && !v.Value.Contains("{{")
+                ? $"pm.variables.replaceIn({JsonSerializer.Serialize("{{" + Credentials.VariableFor(v.Key, v.Value, ctx.Collection, ctx.Secrets, report) + "}}")})"
+                : JsonSerializer.Serialize(v.Value);
+            pre.AppendLine($"pm.variables.set({JsonSerializer.Serialize(v.Key)}, {value});");
+        }
+        if (bru.Text("script:pre-request") is { Length: > 0 } preScript) { pre.AppendLine(Translate(preScript)); ctx.Translated = true; }
         spec.Scripts.Pre = pre.ToString().Trim();
         var test = new StringBuilder();
-        if (bru.Text("script:post-response") is { Length: > 0 } post) { test.AppendLine(Translate(post)); translated = true; }
-        if (bru.Text("tests") is { Length: > 0 } tests) { test.AppendLine(Translate(tests)); translated = true; }
+        if (bru.Text("script:post-response") is { Length: > 0 } post) { test.AppendLine(Translate(post)); ctx.Translated = true; }
+        if (bru.Text("tests") is { Length: > 0 } tests) { test.AppendLine(Translate(tests)); ctx.Translated = true; }
         foreach (var v in bru.Pairs("vars:post-response").Where(v => v.Enabled))
             test.AppendLine($"pm.variables.set({JsonSerializer.Serialize(v.Key)}, {Translate(v.Value)});");
         spec.Scripts.Test = test.ToString().Trim();
@@ -200,7 +229,17 @@ public static class BrunoImporter
         return spec;
     }
 
-    static RequestBody Body(BruFile bru, string mode, string dir) => mode switch
+    /// <summary>A @file(...) row is kept only when the file is inside the imported folder (it is uploaded on send).</summary>
+    static string FileRow(string spec, string dir, Context ctx)
+    {
+        var raw = spec.Split('|')[0].Trim();
+        var full = Path.GetFullPath(Path.IsPathRooted(raw) ? raw : Path.Combine(dir, raw));
+        if (!Path.IsPathRooted(raw) && !raw.StartsWith(@"\\", StringComparison.Ordinal) && full.StartsWith(ctx.Root, StringComparison.OrdinalIgnoreCase)) return full;
+        ctx.Report.Warnings.Add($"Cleared a file field that pointed outside the collection folder ({raw}): pick the file again.");
+        return "";
+    }
+
+    static RequestBody Body(BruFile bru, string mode, string dir, Context ctx) => mode switch
     {
         "json" => new RequestBody { Mode = BodyMode.Raw, Language = RawLanguage.Json, Raw = bru.Text("body:json") },
         "xml" => new RequestBody { Mode = BodyMode.Raw, Language = RawLanguage.Xml, Raw = bru.Text("body:xml") },
@@ -213,7 +252,7 @@ public static class BrunoImporter
             {
                 var file = Regex.Match(p.Value, @"^@file\((.*)\)$");
                 return file.Success
-                    ? new FormRow(p.Key, Path.GetFullPath(Path.Combine(dir, file.Groups[1].Value.Split('|')[0])), FormRowKind.File, p.Enabled)
+                    ? new FormRow(p.Key, FileRow(file.Groups[1].Value, dir, ctx), FormRowKind.File, p.Enabled)
                     : new FormRow(p.Key, p.Value, FormRowKind.Text, p.Enabled);
             }).ToList(),
         },
