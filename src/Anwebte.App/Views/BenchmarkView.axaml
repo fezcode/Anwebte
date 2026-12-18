@@ -1,0 +1,78 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             x:Class="Anwebte.App.Views.BenchmarkView"
+             x:DataType="vm:BenchmarkPageViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="18,14" Spacing="14" MaxWidth="1100" HorizontalAlignment="Left">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{Binding Title, StringFormat='Benchmark · {0}'}" FontFamily="{StaticResource Numeric}" FontSize="17"/>
+        <TextBlock Text="{Binding Target}" Classes="muted" FontFamily="{StaticResource Mono}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap"
+                   Text="Sends the request as it is now (variables, auth, cookies, network settings), without its scripts. Nothing is counted or limited."/>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Text="Send" VerticalAlignment="Center"/>
+        <TextBox Classes="cell" Width="80" Text="{Binding Count}" Name="CountBox"/>
+        <TextBlock Text="times, at once" VerticalAlignment="Center"/>
+        <TextBox Classes="cell" Width="60" Text="{Binding Concurrency}"/>
+        <Button Classes="signal" Width="80" Height="30" HorizontalContentAlignment="Center" Content="Run" Click="RunClick" IsVisible="{Binding !IsRunning}" Margin="8,0,0,0"/>
+        <Button Classes="text" Content="Stop" Click="StopClick" IsVisible="{Binding IsRunning}" Margin="8,0,0,0"/>
+        <TextBlock Text="{Binding ProgressText}" Classes="numeric muted" VerticalAlignment="Center"/>
+      </StackPanel>
+      <TextBlock Text="{Binding Error}" Foreground="{DynamicResource StatusServerError}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+
+      <StackPanel Spacing="14" IsVisible="{Binding HasResult}">
+        <ItemsControl ItemsSource="{Binding Tiles}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:StatTile">
+              <Border Background="{DynamicResource HeaderFill}" CornerRadius="6" Padding="14,10" Margin="0,0,10,10" MinWidth="110">
+                <StackPanel Spacing="2">
+                  <TextBlock Text="{Binding Value}" FontFamily="{StaticResource Numeric}" FontSize="20"/>
+                  <TextBlock Text="{Binding Label}" Classes="muted" FontSize="12"/>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="{Binding StatusText}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="groupLabel" Text="Latency" Margin="0"/>
+          <ToggleButton Grid.Column="1" Classes="text" Content="Table" IsChecked="{Binding ShowTable}"/>
+        </Grid>
+        <StackPanel Spacing="4" IsVisible="{Binding !ShowTable}">
+          <Border Height="180" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Name="Plot">
+            <ItemsControl ItemsSource="{Binding Bars}" VerticalAlignment="Bottom">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:HistogramBar">
+                  <Panel Height="180" Background="Transparent" ToolTip.Tip="{Binding Tip}">
+                    <Border VerticalAlignment="Bottom" Margin="1,0" CornerRadius="4,4,0,0" Background="{DynamicResource SignalInk}"
+                            Height="{Binding Height, Converter={x:Static c:ScaleConverter.Instance}, ConverterParameter=172}"/>
+                  </Panel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="{Binding AxisMin}" Classes="faint numeric" FontSize="11"/>
+            <TextBlock Grid.Column="1" Text="{Binding AxisMax}" Classes="faint numeric" FontSize="11"/>
+          </Grid>
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Bars}" IsVisible="{Binding ShowTable}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:HistogramBar">
+              <Grid ColumnDefinitions="200,*" Margin="0,1">
+                <TextBlock Text="{Binding Range}" FontFamily="{StaticResource Mono}" FontSize="12"/>
+                <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="numeric"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

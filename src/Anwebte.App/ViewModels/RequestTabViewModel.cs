@@ -291,6 +291,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     public ChecksEditorViewModel Checks { get; } = new();
 
+    /// <summary>Raised to open the benchmark page for this request as it is now.</summary>
+    public event Action<RequestTabViewModel>? BenchmarkRequested;
+    public void RequestBenchmark() => BenchmarkRequested?.Invoke(this);
+
     // ---- snapshot ----
 
     [ObservableProperty] bool _hasSnapshot;

@@ -248,6 +248,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     RequestTabViewModel AddTab(RequestItem item)
     {
         var tab = new RequestTabViewModel(Session, item);
+        tab.BenchmarkRequested += t =>
+        {
+            ActiveTab = null;
+            Editor = new BenchmarkPageViewModel(Session, t.Item, t.ToSpec());
+        };
         Session.Track(tab);
         Tabs.Add(tab);
         return tab;

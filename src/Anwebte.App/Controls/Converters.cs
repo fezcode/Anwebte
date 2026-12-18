@@ -75,3 +75,13 @@ public sealed class EnumLabelConverter : Avalonia.Data.Converters.IValueConverte
     public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => Label(value);
     public object? ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>A fraction (0–1) times the pixel size in the parameter: bar heights.</summary>
+public sealed class ScaleConverter : Avalonia.Data.Converters.IValueConverter
+{
+    public static readonly ScaleConverter Instance = new();
+    public object? Convert(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) =>
+        value is double d && double.TryParse(parameter?.ToString(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var px)
+            ? Math.Max(d > 0 ? 2 : 0, d * px) : 0.0;
+    public object? ConvertBack(object? value, Type targetType, object? parameter, System.Globalization.CultureInfo culture) => throw new NotSupportedException();
+}

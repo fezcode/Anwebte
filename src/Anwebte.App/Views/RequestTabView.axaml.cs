@@ -135,4 +135,6 @@ public partial class RequestTabView : UserControl
     }
 
     void SaveSnapshotIgnoreClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.SaveSnapshotIgnore();
+
+    void BenchmarkClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.RequestBenchmark();
 }

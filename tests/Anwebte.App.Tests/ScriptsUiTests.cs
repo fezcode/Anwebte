@@ -211,3 +211,71 @@ public class SnapshotUiTests : IDisposable
         Assert.Null(s.Store.LoadSnapshot(r));
     }
 }
+
+public class BenchmarkUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task BenchmarkPage_RunsAndShowsResults()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("C"), "Echo", new RequestSpec { Url = server.Url + "/echo" });
+        var vm = new MainWindowViewModel(s, new ThemeManager());
+        vm.SidebarVm.Rebuild();
+        var tab = vm.Open(r);
+        tab.RequestBenchmark();
+        var page = Assert.IsType<BenchmarkPageViewModel>(vm.Editor);
+        Assert.Equal("Echo", page.Title);
+        page.Count = "12";
+        page.Concurrency = "3";
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.NotNull(page.Result);
+        Assert.Equal("12 / 12", page.ProgressText);
+        Assert.Contains(page.Tiles, t => t.Label == "p95");
+        Assert.Contains(page.Tiles, t => t.Label == "requests/s");
+        Assert.NotEmpty(page.Bars);
+        Assert.All(page.Bars, b => Assert.InRange(b.Height, 0.0, 1.0));
+        Assert.Contains(page.Bars, b => b.Height == 1.0);
+        Assert.All(page.Bars, b => Assert.Matches(@"^\d+(\.\d)?–\d+(\.\d)? ms: \d+ requests?$", b.Tip));
+        Assert.Equal("200 × 12", page.StatusText);
+        page.Count = "0";
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Contains("at least 1", page.Error);
+    }
+}
+
+public class BenchmarkRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public async Task Benchmark_Render()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("Users API"), "List users", new RequestSpec { Url = server.Url + "/echo" });
+        var vm = new MainWindowViewModel(s, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        vm.Open(r).RequestBenchmark();
+        var page = (BenchmarkPageViewModel)vm.Editor!;
+        page.Count = "200";
+        page.Concurrency = "8";
+        await page.RunCommand.ExecuteAsync(null);
+        var w = new Views.MainWindow { DataContext = vm, Width = 1280, Height = 800 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "benchmark-olive-dark.png"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "p95");
+        w.Close();
+    }
+}

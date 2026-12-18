@@ -108,6 +108,7 @@
         <DataTemplate DataType="vm:HistoryDayPageViewModel"><views:HistoryDayView/></DataTemplate>
         <DataTemplate DataType="vm:CookieManagerViewModel"><views:CookieManagerView/></DataTemplate>
         <DataTemplate DataType="vm:EnvironmentCompareViewModel"><views:EnvironmentCompareView/></DataTemplate>
+        <DataTemplate DataType="vm:BenchmarkPageViewModel"><views:BenchmarkView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
     <GridSplitter Grid.Column="1" Name="SplitSplitter" Classes="rule" ResizeDirection="Columns" Background="{DynamicResource Rule}" Width="1"
