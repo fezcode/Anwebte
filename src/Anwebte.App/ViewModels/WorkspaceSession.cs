@@ -130,7 +130,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     {
         var env = ActiveEnvironment;
         var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root);
-        var outcome = await pipeline.RunAsync(item, editing, new Core.Run.SendOptions(ScopesFor(item), env), ct).ConfigureAwait(false);
+        var scopes = ScopesFor(item);
+        // Scripts are synchronous JavaScript: run the whole pipeline on the thread pool so the window never waits on them.
+        var outcome = await Task.Run(() => pipeline.RunAsync(item, editing, new Core.Run.SendOptions(scopes, env), ct), ct).ConfigureAwait(false);
         var result = outcome.Response;
 
         if (outcome.Changes.Count > 0)
@@ -154,7 +156,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
         _dispatch(() => Completed?.Invoke(item, outcome));
         if (outcome.Skipped) return outcome;
         var entry = new HistoryEntry(DateTimeOffset.Now, result.Method, result.ResolvedUrl, result.Status,
-            result.Timings.Total.TotalMilliseconds, result.Body?.Length ?? 0, result.ErrorMessage, outcome.Sent.Clone(),
+            result.Timings.Total.TotalMilliseconds, result.Body?.Length ?? 0, result.ErrorMessage, editing.Clone(),
             result.Body is { IsBinary: false } b ? b.ReadText(HistoryStore.MaxBodyHead) : null,
             outcome.Tests.Count > 0 ? outcome.Tests.Select(t => new HistoryTest(t.Name, t.Passed)).ToList() : null);
         try

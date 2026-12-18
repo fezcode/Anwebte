@@ -8,9 +8,13 @@
 
   // ---- crypto.getRandomValues (uuid needs it) ----------------------------------------------------
 
+  // Fills every byte of the array (Uint32Array elements get 32 random bits), at most 65,536 bytes as in browsers.
   function randomInto(arr) {
-    var bin = s.atob(s.randomBytes(arr.length));
-    for (var i = 0; i < arr.length; i++) arr[i] = bin.charCodeAt(i);
+    if (!arr || !ArrayBuffer.isView(arr)) throw new TypeError('getRandomValues needs a typed array');
+    if (arr.byteLength > 65536) { var e = new Error('getRandomValues takes at most 65536 bytes, not ' + arr.byteLength); e.name = 'QuotaExceededError'; throw e; }
+    var bytes = new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength);
+    var bin = s.atob(s.randomBytes(bytes.length));
+    for (var i = 0; i < bytes.length; i++) bytes[i] = bin.charCodeAt(i);
     return arr;
   }
   g.crypto = {
@@ -207,7 +211,9 @@
     function Sel(ids) {
       this._ids = ids;
       this.length = ids.length;
-      for (var i = 0; i < ids.length; i++) this[i] = node(ids[i]);
+      // One host call for all nodes (a page can have tens of thousands).
+      var nodes = ids.length ? JSON.parse(s.htmlNodes(JSON.stringify(ids))) : [];
+      for (var i = 0; i < nodes.length; i++) { nodes[i].__id = ids[i]; this[i] = nodes[i]; }
     }
     Sel.prototype = {
       text: function () { return s.htmlText(JSON.stringify(this._ids)); },

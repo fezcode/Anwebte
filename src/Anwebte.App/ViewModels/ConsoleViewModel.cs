@@ -41,7 +41,7 @@ public sealed partial class ConsoleGroup : ObservableObject
 /// <summary>The window's console: one group per send, newest last, with level filters.</summary>
 public sealed partial class ConsoleViewModel : ObservableObject
 {
-    public const int MaxGroups = 200;
+    public const int MaxGroups = 50;
     static readonly HashSet<string> Masked = new(StringComparer.OrdinalIgnoreCase) { "Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key" };
 
     public ObservableCollection<ConsoleGroup> Groups { get; } = new();

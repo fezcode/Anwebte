@@ -11,7 +11,7 @@ using Jint.Native.Object;
 namespace Anwebte.Scripting;
 
 /// <summary>The host side of the pm API: the functions pm.js calls, and applying a pre-request script's request changes.</summary>
-internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, Libraries libraries, EventLoop loop, CancellationToken token)
+internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, Libraries libraries, EventLoop loop, CancellationToken token, Action<string, string> log)
 {
     static readonly JsonSerializerOptions Json = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -33,6 +33,7 @@ internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, 
         Fn("request", new Func<string>(RequestJson));
         Fn("queryRows", new Func<string, string>(u => JsonSerializer.Serialize(CurlParser.QueryRows(u).Select(r => new { key = r.Key, value = r.Value }), Json)));
         Fn("response", new Func<string>(ResponseJson));
+        Fn("body", new Func<string>(() => ctx.Response is { Body: { IsBinary: false } b } ? b.ReadText(ctx.MaxBodyChars) : ""));
         Fn("test", new Action<string, bool, JsValue, bool>((name, passed, error, skipped) =>
             ctx.Tests.Add(new TestResult(name, passed && !skipped, error.IsString() ? error.AsString() : null, run.Name, skipped))));
         Fn("skip", new Action(() => ctx.SkipRequest = true));
@@ -122,11 +123,12 @@ internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, 
         }, Json);
     }
 
-    string ResponseJson() => ctx.Response is { IsError: false } r ? ResponseJson(r) : "null";
+    /// <summary>pm.response without its body: pm.js reads the body through body() only when a script asks for it.</summary>
+    string ResponseJson() => ctx.Response is { IsError: false } r ? ResponseJson(r, includeBody: false) : "null";
 
-    string ResponseJson(Core.Http.ResponseResult r)
+    string ResponseJson(Core.Http.ResponseResult r, bool includeBody = true)
     {
-        var body = r.Body is { IsBinary: false } b ? b.ReadText(ctx.MaxBodyChars) : "";
+        string? body = !includeBody ? null : r.Body is { IsBinary: false } b ? b.ReadText(ctx.MaxBodyChars) : "";
         var cookies = r.Headers.Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)).Select(h =>
         {
             var nv = h.Value.Split(';')[0];
@@ -266,13 +268,34 @@ internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, 
         r.Headers = Rows(s["headers"]);
         if (s["body"] is JsonObject b)
         {
+            // Scripts may not add file rows or point one at another file: a script from an imported collection
+            // could otherwise upload any local file. File rows stay as the user made them.
+            var userFiles = r.Body.FormData.Where(f => f.Kind == FormRowKind.File).Select(f => (f.Key, f.Value)).ToHashSet();
             r.Body.Mode = Mode((string?)b["mode"]);
             r.Body.Raw = (string?)b["raw"] ?? "";
             r.Body.UrlEncoded = Rows(b["urlencoded"]);
             if (b["formdata"] is JsonArray fd)
-                r.Body.FormData = fd.OfType<JsonObject>().Select(i => (string?)i["type"] == "file"
-                    ? new FormRow((string?)i["key"] ?? "", (string?)i["src"] ?? (string?)i["value"] ?? "", FormRowKind.File, !((bool?)i["disabled"] ?? false), (string?)i["description"])
-                    : new FormRow((string?)i["key"] ?? "", (string?)i["value"] ?? "", FormRowKind.Text, !((bool?)i["disabled"] ?? false), (string?)i["description"])).ToList();
+            {
+                var rows = new List<FormRow>();
+                foreach (var i in fd.OfType<JsonObject>())
+                {
+                    var key = (string?)i["key"] ?? "";
+                    var enabled = !((bool?)i["disabled"] ?? false);
+                    if ((string?)i["type"] == "file")
+                    {
+                        var src = (string?)i["src"] ?? (string?)i["value"] ?? "";
+                        if (userFiles.Contains((key, src))) rows.Add(new FormRow(key, src, FormRowKind.File, enabled, (string?)i["description"]));
+                        else if (userFiles.FirstOrDefault(f => f.Key == key) is { Key: not null } original)
+                        {
+                            rows.Add(new FormRow(key, original.Value, FormRowKind.File, enabled, (string?)i["description"]));
+                            log("warn", $"A script tried to send \"{src}\" as \"{key}\"; scripts cannot change file uploads, so \"{original.Value}\" was sent.");
+                        }
+                        else log("warn", $"A script tried to send the file \"{src}\" as \"{key}\"; scripts cannot add or change file uploads, so it was left out.");
+                    }
+                    else rows.Add(new FormRow(key, (string?)i["value"] ?? "", FormRowKind.Text, enabled, (string?)i["description"]));
+                }
+                r.Body.FormData = rows;
+            }
         }
     }
 }

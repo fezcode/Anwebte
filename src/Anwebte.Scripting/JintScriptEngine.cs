@@ -14,6 +14,9 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
 {
     public JintScriptEngine() : this(ScriptLimits.Default) { }
 
+    public const int MaxConsoleLines = 2000;
+    public const int MaxConsoleChars = 10_000;
+
     static readonly Lazy<Prepared<Acornima.Ast.Script>> ConsoleJs = new(() => Engine.PrepareScript(Resource("console.js"), "anwebte:console"));
     static readonly Lazy<Prepared<Acornima.Ast.Script>> PmJs = new(() => Engine.PrepareScript(Resource("pm.js"), "anwebte:pm"));
     static readonly Lazy<Prepared<Acornima.Ast.Script>> ShimsJs = new(() => Engine.PrepareScript(Resource("shims.js"), "anwebte:shims"));
@@ -29,7 +32,18 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
     public async Task<ScriptOutcome> RunAsync(ScriptRun run, ScriptContext context, CancellationToken ct)
     {
         var console = new List<ConsoleEntry>();
-        void Log(string level, string text) { lock (console) console.Add(new ConsoleEntry(DateTimeOffset.Now, level, text, run.Name)); }
+        var dropped = 0;
+        // A runaway logger must not exhaust memory or the console: keep the first lines, count the rest.
+        void Log(string level, string text)
+        {
+            if (text.Length > MaxConsoleChars) text = text[..MaxConsoleChars] + $"… ({text.Length - MaxConsoleChars:N0} more characters)";
+            lock (console)
+            {
+                if (console.Count < MaxConsoleLines || level == "error" && console.Count < MaxConsoleLines + 50) console.Add(new ConsoleEntry(DateTimeOffset.Now, level, text, run.Name));
+                else dropped++;
+            }
+        }
+        var memoryBaseline = GC.GetTotalMemory(false);
 
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(limits.Timeout);
@@ -39,7 +53,7 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
             .LimitRecursion(limits.MaxRecursion)
             .CancellationToken(limit.Token)
             .Strict(false));
-        var loop = new EventLoop(engine);
+        var loop = new EventLoop(engine, limits.MemoryBytes, memoryBaseline);
 
         try
         {
@@ -55,7 +69,7 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 """, "anwebte:timers");
 
             var libraries = new Libraries();
-            var bridge = new PmBridge(engine, run, context, libraries, loop, limit.Token);
+            var bridge = new PmBridge(engine, run, context, libraries, loop, limit.Token, Log);
             bridge.Install();
             engine.Execute(PmJs.Value);
             new ShimHost(engine, context).Install();
@@ -92,7 +106,15 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
             return new ScriptOutcome(false, message, line, Snapshot());
         }
 
-        IReadOnlyList<ConsoleEntry> Snapshot() { lock (console) return console.ToList(); }
+        IReadOnlyList<ConsoleEntry> Snapshot()
+        {
+            lock (console)
+            {
+                var list = console.ToList();
+                if (dropped > 0) list.Add(new ConsoleEntry(DateTimeOffset.Now, "warn", $"… {dropped:N0} more lines were not kept.", run.Name));
+                return list;
+            }
+        }
     }
 
     sealed class AsyncScriptException(string message, int? line) : Exception(message) { public int? Line { get; } = line; }
@@ -162,7 +184,7 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 return ($"{run.Name}: stopped because it ran longer than {limits.MaxStatements:N0} statements.", null);
             case RecursionDepthOverflowException:
                 return ($"{run.Name}: stopped because its calls nested too deep (over {limits.MaxRecursion}).", null);
-            case MemoryLimitExceededException:
+            case MemoryLimitExceededException or EventLoop.RetainedMemoryException:
                 return ($"{run.Name}: stopped because it used too much memory (over {limits.MemoryBytes / (1024 * 1024)} MB).", null);
             case AsyncScriptException a:
                 return (a.Message, a.Line);

@@ -18,6 +18,8 @@ namespace Anwebte.Scripting;
 internal sealed partial class ShimHost(Engine engine, ScriptContext ctx)
 {
     readonly List<INode> _nodes = new();
+    readonly Dictionary<INode, int> _ids = new(ReferenceEqualityComparer.Instance);
+    public const int MaxXmlDepth = 256;
 
     public void Install()
     {
@@ -41,6 +43,7 @@ internal sealed partial class ShimHost(Engine engine, ScriptContext ctx)
         Fn("htmlInner", new Func<int, string>(id => _nodes[id] is IElement e ? e.InnerHtml : _nodes[id].TextContent));
         Fn("htmlOuter", new Func<int, string>(id => _nodes[id] switch { IElement e => e.OuterHtml, IDocument d => d.DocumentElement.OuterHtml, var n => n.TextContent }));
         Fn("htmlNode", new Func<int, string>(NodeJson));
+        Fn("htmlNodes", new Func<string, string>(ids => "[" + string.Join(",", (JsonSerializer.Deserialize<int[]>(ids) ?? []).Where(i => i >= 0 && i < _nodes.Count).Select(NodeJson)) + "]"));
         Fn("htmlChildren", new Func<string, string, string>((ids, sel) => Json(Ids(ids).OfType<IParentNode>().SelectMany(p => p.Children)
             .Where(c => sel.Length == 0 || c.Matches(sel)).Select(Id))));
         Fn("htmlParent", new Func<string, string>(ids => Json(Ids(ids).Select(n => n.ParentElement).OfType<IElement>().Distinct().Select(Id))));
@@ -104,6 +107,10 @@ internal sealed partial class ShimHost(Engine engine, ScriptContext ctx)
         var doc = new XmlDocument { XmlResolver = null };
         try
         {
+            // The conversion recurses per level: refuse documents nested deeper than any real payload first.
+            using (var probe = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+                while (probe.Read())
+                    if (probe.Depth > MaxXmlDepth) throw Err($"XML: the document is nested more than {MaxXmlDepth} levels deep.");
             using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             doc.Load(reader);
         }
@@ -150,9 +157,9 @@ internal sealed partial class ShimHost(Engine engine, ScriptContext ctx)
 
     int Id(INode n)
     {
-        var i = _nodes.IndexOf(n);
-        if (i >= 0) return i;
+        if (_ids.TryGetValue(n, out var i)) return i;
         _nodes.Add(n);
+        _ids[n] = _nodes.Count - 1;
         return _nodes.Count - 1;
     }
 

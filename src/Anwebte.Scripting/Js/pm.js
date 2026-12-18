@@ -216,12 +216,12 @@
       headers: rheaders,
       responseTime: data.time,
       responseSize: data.size,
-      text: function () { return data.body; },
-      json: function () { if (jsonCache === undefined) jsonCache = JSON.parse(data.body); return jsonCache; },
+      text: function () { if (data.body === undefined || data.body === null) data.body = h.body(); return data.body; },
+      json: function () { if (jsonCache === undefined) jsonCache = JSON.parse(r.text()); return jsonCache; },
       reason: function () { return data.reason; },
       size: function () { return { body: data.size, header: 0, total: data.size }; },
       contentInfo: function () { var ct = rheaders.get('content-type') || ''; return { contentType: ct, mimeType: ct.split(';')[0].trim() }; },
-      toJSON: function () { return { code: data.code, status: data.reason, header: rheaders.all(), body: data.body, responseTime: data.time }; }
+      toJSON: function () { return { code: data.code, status: data.reason, header: rheaders.all(), body: r.text(), responseTime: data.time }; }
     };
     Object.defineProperty(r, 'cookies', { get: function () { return new PropertyList(data.cookies || [], false); } });
     Object.defineProperty(r, 'to', { get: function () { return chai.expect(r).to; } });
@@ -464,7 +464,7 @@
     g.request = { url: url.toString(), method: request.method, headers: headers.toObject(), data: body.mode === 'raw' ? body.raw : urlencoded.toObject(), name: h.requestName, id: h.requestId };
   }
   if (response) {
-    g.responseBody = respData.body;
+    Object.defineProperty(g, 'responseBody', { get: function () { return response.text(); }, configurable: true, enumerable: true });
     g.responseCode = { code: respData.code, name: respData.reason, detail: respData.reason };
     g.responseTime = respData.time;
     g.responseHeaders = rheaders.toObject();
