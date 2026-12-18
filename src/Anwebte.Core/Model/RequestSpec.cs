@@ -14,11 +14,14 @@ public sealed class RequestSpec
     public AuthSpec Auth { get; set; } = new();
     public RequestSettings Settings { get; set; } = new();
     public ScriptSet Scripts { get; set; } = new();
+    public List<Assertion> Assertions { get; set; } = new();
+    public List<Capture> Captures { get; set; } = new();
 
     public RequestSpec Clone() => new()
     {
         Name = Name, Description = Description, Method = Method, Url = Url,
         Params = new(Params), PathVariables = new(PathVariables), Headers = new(Headers),
         Body = Body.Clone(), Auth = Auth.Clone(), Settings = Settings.Clone(), Scripts = Scripts.Clone(),
+        Assertions = new(Assertions), Captures = new(Captures),
     };
 }

@@ -75,6 +75,40 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
             if (string.IsNullOrWhiteSpace(set.Test)) continue;
             await RunScript(label + " / test", set.Test).ConfigureAwait(false);
         }
+
+        // Assertions and captures (no code), after the scripts, against the response as sent.
+        var checks = editing.Assertions.Where(a => a.Enabled).ToList();
+        var captures = editing.Captures.Where(c => c.Enabled).ToList();
+        if (!response.IsError && (checks.Count > 0 || captures.Count > 0))
+        {
+            var body = response.Body is { IsBinary: false } rb ? rb.ReadText(ctx.MaxBodyChars) : "";
+            var results = new TestResult?[checks.Count];
+            for (var i = 0; i < checks.Count; i++)
+                if (checks[i].Source != AssertionSource.Schema) results[i] = AssertionEvaluator.Evaluate(checks[i], response, body);
+            var schemas = Enumerable.Range(0, checks.Count).Where(i => checks[i].Source == AssertionSource.Schema).ToList();
+            if (schemas.Count > 0)
+            {
+                // Schema rows use ajv, which lives in the script engine: one generated script checks them all.
+                var source = string.Join("\n", schemas.Select(i =>
+                    $"pm.test({System.Text.Json.JsonSerializer.Serialize("__schema_" + i)}, () => pm.response.to.have.jsonSchema(JSON.parse({System.Text.Json.JsonSerializer.Serialize(checks[i].Expected)})));"));
+                var before = ctx.Tests.Count;
+                var o = await scripts.RunAsync(new ScriptRun(AssertionEvaluator.SourceName, source), ctx, ct).ConfigureAwait(false);
+                var produced = ctx.Tests.Skip(before).ToList();
+                ctx.Tests.RemoveRange(before, produced.Count);
+                foreach (var i in schemas)
+                {
+                    var t = produced.FirstOrDefault(p => p.Name == "__schema_" + i);
+                    results[i] = new TestResult(AssertionEvaluator.Name(checks[i]), t?.Passed ?? false,
+                        t is null ? (o.Error ?? "the schema could not be checked") : t.Error, AssertionEvaluator.SourceName);
+                }
+                if (!o.Ok) console.AddRange(o.Console);
+            }
+            ctx.Tests.AddRange(results.OfType<TestResult>());
+
+            var (changes, captureConsole) = CaptureRunner.Run(captures, response, scopes, body);
+            ctx.Changes.AddRange(changes);
+            console.AddRange(captureConsole);
+        }
         return Outcome(response, skipped: false);
 
         async Task RunScript(string name, string source)

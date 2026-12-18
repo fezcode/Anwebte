@@ -184,3 +184,44 @@ public sealed class PipelineTests : IAsyncLifetime, IDisposable
         Assert.Equal([("ok", true), ("bad", false)], back.Tests!.Select(t => (t.Name, t.Passed)));
     }
 }
+
+public sealed class PipelineChecksTests : IAsyncLifetime, IDisposable
+{
+    readonly TempDir _dir = new();
+    EchoServer _server = null!;
+
+    public async Task InitializeAsync() => _server = await EchoServer.StartAsync();
+    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task Assertions_ShownAsTests_AndCapturesSecretToVault()
+    {
+        var ws = WorkspaceStore.Create(_dir.File("ws"), "W");
+        var vault = SecretVault.Load(_dir.File("v.bin"), new FakeProtector());
+        var store = new WorkspaceStore(ws, vault);
+        var jar = new CookieJar();
+        var env = store.CreateEnvironment("Dev");
+        env.Variables.Add(new VariableDef("echoed", "", Secret: true));
+        store.SaveEnvironment(env);
+        var spec = new RequestSpec { Name = "R", Method = "POST", Url = _server.Url + "/echo" };
+        spec.Body.Mode = BodyMode.Raw;
+        spec.Body.Raw = "secret-" + "body";
+        spec.Scripts.Test = "pm.test('script test', () => {});";
+        spec.Assertions.Add(new Assertion(AssertionSource.Status, "", AssertionOp.Equals, "200"));
+        spec.Assertions.Add(new Assertion(AssertionSource.JsonPath, "$.method", AssertionOp.Equals, "GET"));
+        spec.Assertions.Add(new Assertion(AssertionSource.Schema, "", AssertionOp.Equals, """{"type":"object","required":["method","body"]}"""));
+        spec.Assertions.Add(new Assertion(AssertionSource.Schema, "", AssertionOp.Equals, """{"type":"object","required":["nope"]}"""));
+        spec.Captures.Add(new Capture(CaptureSource.JsonPath, "$.body", "echoed", VariableScope.Environment));
+        var r = store.CreateRequest(store.CreateCollection("C"), "R", spec);
+        var state = new LocalState();
+        var outcome = await new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, _dir.File("tmp")), vault, jar, ws.Root)
+            .RunAsync(r, r.Spec, new SendOptions(VariableScopes.Build(ws, r, env, state, vault), env), CancellationToken.None);
+        Assert.Equal([("script test", true, "Request R / test"), ("status equals 200", true, "assertion"), ("$.method equals GET", false, "assertion"),
+                ("response matches schema", true, "assertion"), ("response matches schema", false, "assertion")],
+            outcome.Tests.Select(t => (t.Name, t.Passed, t.Source)));
+        VariablePersistence.Apply(outcome.Changes, ws, r, env, state, vault);
+        Assert.Equal("secret-body", vault.Get(SecretKeys.Current(VariableScopes.EnvStateId(env.Slug), "echoed")));
+        Assert.False(state.Current.TryGetValue(VariableScopes.EnvStateId(env.Slug), out var cur) && cur.ContainsKey("echoed"));
+    }
+}

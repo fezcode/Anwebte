@@ -28,6 +28,8 @@ public static class RequestFileCodec
         if (WriteSettings(spec.Settings) is { } settings) root.Add("settings", settings);
         var scripts = WriteScripts(spec.Scripts, slug, sidecars);
         if (scripts.Count > 0) root.Add("scripts", scripts);
+        if (spec.Assertions.Count > 0) root.Add("assertions", ChecksCodec.WriteAssertions(spec.Assertions));
+        if (spec.Captures.Count > 0) root.Add("captures", ChecksCodec.WriteCaptures(spec.Captures));
         return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
     }
 
@@ -52,6 +54,8 @@ public static class RequestFileCodec
             spec.Scripts.Pre = ReadText(scripts, "pre", readSidecar);
             spec.Scripts.Test = ReadText(scripts, "test", readSidecar);
         }
+        spec.Assertions = ChecksCodec.ReadAssertions(root);
+        spec.Captures = ChecksCodec.ReadCaptures(root);
         return spec;
     }
 
