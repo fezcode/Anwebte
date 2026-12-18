@@ -106,6 +106,8 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
         var headers = prepared.Headers.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
         var subprotocols = spec.Socket.Subprotocols.Select(p => Core.Variables.VariableResolver.Resolve(p, scopes).Text).ToList();
         var options = SocketConnect.For(session.Engine, wsUri, headers, subprotocols, spec.Settings);
+        if (spec.Kind == RequestKinds.SocketIo)
+            return await SocketIoSession.ConnectAsync(new SocketIoOptions(wsUri, options.Headers, options.Invoker, spec.Socket.Events), CancellationToken.None).ConfigureAwait(false);
         return await WebSocketSession.ConnectAsync(options, CancellationToken.None).ConfigureAwait(false);
     }
 
