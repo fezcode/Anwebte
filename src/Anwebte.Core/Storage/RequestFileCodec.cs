@@ -38,6 +38,24 @@ public static class RequestFileCodec
             if (spec.Soap.Action.Length > 0) soap.Add("action", new PimlString(spec.Soap.Action));
             root.Add("soap", soap);
         }
+        if (spec.Kind == RequestKinds.Grpc)
+        {
+            var g = new PimlObject();
+            if (spec.Grpc.Service.Length > 0) g.Add("service", new PimlString(spec.Grpc.Service));
+            if (spec.Grpc.Method.Length > 0) g.Add("method", new PimlString(spec.Grpc.Method));
+            void List(string key, List<string> values)
+            {
+                if (values.Count == 0) return;
+                var a = new PimlArray();
+                foreach (var v in values) a.Add(new PimlString(v));
+                g.Add(key, a);
+            }
+            List("protos", spec.Grpc.ProtoFiles);
+            List("imports", spec.Grpc.ImportDirs);
+            if (!spec.Grpc.UseReflection) g.Add("reflection", false);
+            if (spec.Grpc.DeadlineMs > 0) g.Add("deadline_ms", spec.Grpc.DeadlineMs);
+            root.Add("grpc", g);
+        }
         return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
     }
 
@@ -66,6 +84,16 @@ public static class RequestFileCodec
         if (Obj(root, "socket") is { } socketObj) spec.Socket = ReadSocket(socketObj);
         if (Obj(root, "soap") is { } soapObj)
             spec.Soap = new Soap.SoapSpec { Version = Str(soapObj, "version") == "1.2" ? Soap.SoapVersion.Soap12 : Soap.SoapVersion.Soap11, Action = Str(soapObj, "action") ?? "" };
+        if (Obj(root, "grpc") is { } grpcObj)
+            spec.Grpc = new GrpcSpec
+            {
+                Service = Str(grpcObj, "service") ?? "",
+                Method = Str(grpcObj, "method") ?? "",
+                ProtoFiles = Strings(grpcObj, "protos").ToList(),
+                ImportDirs = Strings(grpcObj, "imports").ToList(),
+                UseReflection = Bool(grpcObj, "reflection", true),
+                DeadlineMs = (int)(Long(grpcObj, "deadline_ms") ?? 0),
+            };
         spec.Assertions = ChecksCodec.ReadAssertions(root);
         spec.Captures = ChecksCodec.ReadCaptures(root);
         return spec;

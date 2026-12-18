@@ -8,13 +8,35 @@ public static class RequestKinds
     public const string SocketIo = "socketio";
     public const string Sse = "sse";
     public const string Soap = "soap";
+    public const string Grpc = "grpc";
 
-    public static readonly IReadOnlyList<string> All = [Http, WebSocket, SocketIo, Sse, Soap];
+    public static readonly IReadOnlyList<string> All = [Http, WebSocket, SocketIo, Sse, Soap, Grpc];
 
     public static bool IsStreaming(string kind) => kind is WebSocket or SocketIo or Sse;
 
     /// <summary>The short tag a list shows instead of the method for non-HTTP kinds.</summary>
-    public static string Tag(string kind, string method) => kind switch { WebSocket => "WS", SocketIo => "SIO", Sse => "SSE", _ => method };
+    public static string Tag(string kind, string method) => kind switch { WebSocket => "WS", SocketIo => "SIO", Sse => "SSE", Grpc => "gRPC", _ => method };
+}
+
+/// <summary>A gRPC request: which method, and where its types come from (server reflection or .proto files in the workspace).</summary>
+public sealed class GrpcSpec
+{
+    /// <summary>The service's full name, e.g. shop.Catalog.</summary>
+    public string Service { get; set; } = "";
+    public string Method { get; set; } = "";
+    /// <summary>.proto files, relative to the workspace (or absolute).</summary>
+    public List<string> ProtoFiles { get; set; } = new();
+    /// <summary>Folders imports resolve from, relative to the workspace (or absolute).</summary>
+    public List<string> ImportDirs { get; set; } = new();
+    /// <summary>Ask the server for its types (when there are no .proto files).</summary>
+    public bool UseReflection { get; set; } = true;
+    /// <summary>The call's deadline (0: none for the app; runs use the step timeout).</summary>
+    public int DeadlineMs { get; set; }
+
+    public GrpcSpec Clone() => new()
+    {
+        Service = Service, Method = Method, ProtoFiles = new(ProtoFiles), ImportDirs = new(ImportDirs), UseReflection = UseReflection, DeadlineMs = DeadlineMs,
+    };
 }
 
 /// <summary>A message kept with a streaming request, ready to send. Type: text, binary (base64) or json; Event for Socket.IO.</summary>

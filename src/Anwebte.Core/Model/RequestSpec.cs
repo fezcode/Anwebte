@@ -20,12 +20,13 @@ public sealed class RequestSpec
     public List<Capture> Captures { get; set; } = new();
     public SocketSpec Socket { get; set; } = new();
     public Soap.SoapSpec Soap { get; set; } = new();
+    public GrpcSpec Grpc { get; set; } = new();
 
     public RequestSpec Clone() => new()
     {
         Name = Name, Kind = Kind, Description = Description, Method = Method, Url = Url,
         Params = new(Params), PathVariables = new(PathVariables), Headers = new(Headers),
         Body = Body.Clone(), Auth = Auth.Clone(), Settings = Settings.Clone(), Scripts = Scripts.Clone(),
-        Assertions = new(Assertions), Captures = new(Captures), Socket = Socket.Clone(), Soap = Soap.Clone(),
+        Assertions = new(Assertions), Captures = new(Captures), Socket = Socket.Clone(), Soap = Soap.Clone(), Grpc = Grpc.Clone(),
     };
 }
