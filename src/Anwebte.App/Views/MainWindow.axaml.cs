@@ -52,6 +52,11 @@ public partial class MainWindow : Window
 
     void MocksClick(object? sender, RoutedEventArgs e) => Vm?.OpenMocks();
     void FlowsClick(object? sender, RoutedEventArgs e) => Vm?.OpenFlows();
+    async void SendClick(object? sender, RoutedEventArgs e) { if (Vm is { } vm) await vm.SendActiveAsync(); }
+    void StopClick(object? sender, RoutedEventArgs e) => Vm?.StopActive();
+    void RunClick(object? sender, RoutedEventArgs e) => Vm?.RunActiveCollection();
+    void FolderClick(object? sender, RoutedEventArgs e) => Vm?.OpenWorkspaceFolder();
+    void DataFolderClick(object? sender, RoutedEventArgs e) => Vm?.OpenDataFolder();
     void SchedulesClick(object? sender, RoutedEventArgs e) => Vm?.OpenSchedules();
     void CaptureClick(object? sender, RoutedEventArgs e) => Vm?.OpenCapture();
 
@@ -124,7 +129,7 @@ public partial class MainWindow : Window
     public void OpenSettings()
     {
         if (Vm is null) return;
-        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths, Vm.Session.Protector);
+        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths, Vm.Session.Protector) { Session = Vm.Session };
         SettingsLayer.IsVisible = true;
     }
 

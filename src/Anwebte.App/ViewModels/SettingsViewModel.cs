@@ -25,6 +25,8 @@ public sealed class AppSettings
     public double Glass { get; set; } = 1;
     public int DefaultTimeoutMs { get; set; } = 30000;
     public bool ResponseBeside { get; set; }
+    /// <summary>History older than this many days (counting today) is removed; 0 keeps it all.</summary>
+    public int HistoryKeepDays { get; set; }
     public ProxyMode ProxyMode { get; set; } = ProxyMode.System;
     public string HttpProxy { get; set; } = "";
     public string HttpsProxy { get; set; } = "";
@@ -56,6 +58,7 @@ public sealed class AppSettings
             if (root.TryGetValue("glass", out var g)) s.Glass = g switch { PimlFloat f => f.Value, PimlInteger i => i.Value, _ => 1 };
             s.DefaultTimeoutMs = (int)(PimlMap.Long(root, "default_timeout_ms") ?? 30000);
             s.ResponseBeside = PimlMap.Bool(root, "response_beside", false);
+            s.HistoryKeepDays = (int)Math.Max(0, PimlMap.Long(root, "history_keep_days") ?? 0);
             if (PimlMap.Obj(root, "proxy") is { } proxy)
             {
                 if (Enum.TryParse<ProxyMode>(PimlMap.Str(proxy, "mode"), true, out var pm)) s.ProxyMode = pm;
@@ -81,6 +84,7 @@ public sealed class AppSettings
             { "glass", Math.Round(Glass, 3) },
             { "default_timeout_ms", DefaultTimeoutMs },
             { "response_beside", ResponseBeside },
+            { "history_keep_days", HistoryKeepDays },
         };
         if (Accent is { } a) root.Add("accent", new PimlString(a.ToString()));
         var proxy = new PimlObject { { "mode", new PimlString(ProxyMode.ToString().ToLowerInvariant()) } };
@@ -116,6 +120,7 @@ public sealed class AppSettings
     {
         ThemeId = themes.ThemeId, Mode = themes.Mode, Accent = themes.AccentOverride, Glass = themes.Glass,
         DefaultTimeoutMs = previous?.DefaultTimeoutMs ?? 30000, ResponseBeside = previous?.ResponseBeside ?? false,
+        HistoryKeepDays = previous?.HistoryKeepDays ?? 0,
         ProxyMode = previous?.ProxyMode ?? ProxyMode.System, HttpProxy = previous?.HttpProxy ?? "", HttpsProxy = previous?.HttpsProxy ?? "",
         ProxyBypass = previous?.ProxyBypass ?? "", ProxyUser = previous?.ProxyUser ?? "", CaBundle = previous?.CaBundle ?? "",
         Certificates = previous?.Certificates.ToList() ?? [],
@@ -175,6 +180,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         GlassPercent = Math.Round(themes.Glass * 30);
         CustomAccent = themes.AccentOverride?.ToString() ?? "";
         DefaultTimeoutMs = _settings.DefaultTimeoutMs.ToString(CultureInfo.InvariantCulture);
+        HistoryKeep = Math.Max(0, Array.IndexOf(KeepDays, _settings.HistoryKeepDays));
         ResponseBeside = _settings.ResponseBeside;
         _loading = false;
     }
@@ -270,6 +276,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var s = AppSettings.From(_themes, _settings);
         s.DefaultTimeoutMs = int.TryParse(DefaultTimeoutMs, out var t) && t >= 0 ? t : 30000;
         s.ResponseBeside = ResponseBeside;
+        s.HistoryKeepDays = KeepDays[Math.Clamp(HistoryKeep, 0, KeepDays.Length - 1)];
         s.ProxyMode = ProxyMode;
         s.HttpProxy = HttpProxy.Trim();
         s.HttpsProxy = HttpsProxy.Trim();
@@ -283,7 +290,40 @@ public sealed partial class SettingsViewModel : ObservableObject
             _appVault.Set(AppVault.CertificatePassphraseKey(c.Host.Trim()), c.Passphrase);
         _appVault.Save();
         s.Save(_paths);
+        Session?.PruneHistory(s.HistoryKeepDays);
         AppSettings.RaiseChanged(s);
+    }
+
+    // ---- Data: what this workspace keeps on this computer ----
+
+    /// <summary>The workspace whose history, runs and cookies the Data section clears (null when none is open).</summary>
+    public WorkspaceSession? Session { get; set; }
+    public bool HasSession => Session is not null;
+
+    static readonly int[] KeepDays = [0, 90, 30, 7];
+    public IReadOnlyList<string> HistoryKeepChoices { get; } = ["Forever", "90 days", "30 days", "7 days"];
+    [ObservableProperty] int _historyKeep;
+    [ObservableProperty] string _dataMessage = "";
+
+    public void ClearHistory()
+    {
+        if (Session is null) return;
+        Session.ClearHistory();
+        DataMessage = "History cleared.";
+    }
+
+    public void ClearRuns()
+    {
+        if (Session is null) return;
+        Session.ClearRuns();
+        DataMessage = "Saved runs cleared.";
+    }
+
+    public void ClearCookies()
+    {
+        if (Session is null) return;
+        Session.ClearCookies();
+        DataMessage = "Cookies cleared.";
     }
 }
 

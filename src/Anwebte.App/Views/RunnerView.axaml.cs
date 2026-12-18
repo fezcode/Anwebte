@@ -16,6 +16,9 @@ public partial class RunnerView : UserControl
     void StopClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void UpClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunnerRequestRow r) Vm?.MoveUp(r); }
     void DownClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunnerRequestRow r) Vm?.MoveDown(r); }
+    async void DeleteRunClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunSummary s && Vm is { } vm) await vm.DeleteRunAsync(s); }
+    void ClearRunsClick(object? sender, RoutedEventArgs e) { if (sender is Button b && Vm is { } vm) ConfirmTwice.Click(b, () => _ = vm.ClearRunsAsync()); }
+
     async void RecentClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunSummary s && Vm is { } vm) await vm.ShowRunAsync(s); }
 
     async void BrowseClick(object? sender, RoutedEventArgs e)

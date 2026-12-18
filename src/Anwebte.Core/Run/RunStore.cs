@@ -54,6 +54,23 @@ public sealed class RunStore(string dir)
         return list;
     }
 
+    /// <summary>Removes one saved run (its report and summary).</summary>
+    public void Delete(string id)
+    {
+        id = Path.GetFileName(id);
+        lock (_gate)
+        {
+            foreach (var f in new[] { Path.Combine(dir, id + ".json"), Path.Combine(dir, id + SummarySuffix) })
+                if (File.Exists(f)) File.Delete(f);
+        }
+    }
+
+    /// <summary>Removes every saved run.</summary>
+    public void Clear()
+    {
+        foreach (var id in Ids().ToList()) Delete(id);
+    }
+
     public RunResult? Load(string id)
     {
         var f = Path.Combine(dir, Path.GetFileName(id) + ".json");

@@ -197,6 +197,10 @@ public partial class SidebarView : UserControl
         if (EnvList.SelectedItem is EnvironmentRowViewModel row) Vm.ActivateEnvironment(row);
     }
 
+    void ClearHistoryClick(object? sender, RoutedEventArgs e) { if (sender is Button b) ConfirmTwice.Click(b, Vm.ClearHistory); }
+    void HistoryOpenClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is HistoryDayViewModel d) Vm.ActivateHistory(d); }
+    void HistoryDeleteDayClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is HistoryDayViewModel d) Vm.DeleteHistoryDay(d); }
+
     void HistoryTapped(object? sender, TappedEventArgs e)
     {
         if (HistoryList.SelectedItem is HistoryDayViewModel day) Vm.ActivateHistory(day);

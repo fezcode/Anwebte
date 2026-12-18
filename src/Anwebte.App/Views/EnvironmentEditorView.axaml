@@ -7,7 +7,7 @@
     <Grid ColumnDefinitions="*,Auto" Margin="18,0,14,0">
       <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
         <TextBox Text="{Binding Name}" IsVisible="{Binding !IsGlobals}" FontFamily="{StaticResource Numeric}" FontSize="17" Width="320"
-                 Background="Transparent" BorderThickness="0" Padding="4,4,4,2"/>
+                 Background="Transparent" BorderThickness="0" Padding="4,3,4,3"/>
         <TextBlock Text="Globals" IsVisible="{Binding IsGlobals}" FontFamily="{StaticResource Numeric}" FontSize="17" VerticalAlignment="Center"/>
         <Border IsVisible="{Binding IsActive}" Height="20" CornerRadius="4" Padding="8,0" Background="{DynamicResource RowSelected}" VerticalAlignment="Center">
           <TextBlock Text="Active" FontSize="12" Foreground="{DynamicResource StatusOk}" VerticalAlignment="Center" Margin="0,0,0,1"/>
@@ -42,7 +42,7 @@
                   <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13"/>
                 </ToggleButton>
                 <Button Grid.Column="5" Classes="icon" Width="28" IsVisible="{Binding !IsPlaceholder}" Click="RemoveClick" ToolTip.Tip="Remove">
-                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="11"/>
+                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" Margin="0,1,0,0"/>
                 </Button>
               </Grid>
             </Border>

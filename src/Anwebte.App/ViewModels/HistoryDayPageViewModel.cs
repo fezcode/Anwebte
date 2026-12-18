@@ -26,12 +26,29 @@ public sealed class HistoryDayPageViewModel
         _session = session;
         _open = open;
         Day = day;
-        Entries = session.History.Day(day).Reverse().Select(e => new HistoryRow(e)).ToList();
+        Entries = new System.Collections.ObjectModel.ObservableCollection<HistoryRow>(session.History.Day(day).Reverse().Select(e => new HistoryRow(e)));
+    }
+
+    /// <summary>The day has nothing left to show (its last entry or the whole day was deleted).</summary>
+    public event Action? Emptied;
+
+    public void DeleteEntry(HistoryRow row)
+    {
+        _session.DeleteHistoryEntry(Day, row.Entry);
+        Entries.Remove(row);
+        if (Entries.Count == 0) Emptied?.Invoke();
+    }
+
+    public void DeleteDay()
+    {
+        _session.DeleteHistoryDay(Day);
+        Entries.Clear();
+        Emptied?.Invoke();
     }
 
     public DateOnly Day { get; }
     public string Title => Day == DateOnly.FromDateTime(DateTime.Now) ? "History · Today" : $"History · {Day.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)}";
-    public IReadOnlyList<HistoryRow> Entries { get; }
+    public System.Collections.ObjectModel.ObservableCollection<HistoryRow> Entries { get; }
 
     /// <summary>Saves the entry as a new request in a "History" collection and opens it.</summary>
     public RequestTabViewModel SaveAsRequest(HistoryRow row)

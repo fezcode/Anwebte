@@ -13,7 +13,7 @@
         <TextBlock Grid.Column="4" Classes="columnHeader" Text="Description" Margin="4,2,0,0"/>
         <ToggleButton Grid.Column="5" Classes="icon" Width="26" Height="22" IsChecked="{Binding IsBulk}" IsVisible="{Binding #Root.KeysEditable}"
                       Name="BulkToggle" ToolTip.Tip="Bulk edit: one key: value per line, // turns a row off">
-          <TextBlock Classes="icon" Text="&#xE8FD;" FontSize="11"/>
+          <TextBlock Classes="icon" Text="&#xE8FD;" FontSize="11" Margin="0,0,0,3"/>
         </ToggleButton>
       </Grid>
     </Border>

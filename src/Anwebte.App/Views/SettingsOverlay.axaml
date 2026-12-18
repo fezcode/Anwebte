@@ -15,6 +15,7 @@
             <TabItem Header="Appearance"/>
             <TabItem Header="Requests"/>
             <TabItem Header="Network"/>
+            <TabItem Header="Data"/>
           </TabControl>
         </StackPanel>
 
@@ -41,7 +42,7 @@
             <Grid ColumnDefinitions="Auto,*,Auto">
               <Ellipse Width="12" Height="12" Fill="{DynamicResource SignalFill}" VerticalAlignment="Center"/>
               <TextBlock Grid.Column="1" Text="Custom color" Margin="10,0,0,0" VerticalAlignment="Center"/>
-              <TextBox Grid.Column="2" Text="{Binding CustomAccent}" Width="110" Height="26" MinHeight="0" Padding="6,3,6,0" FontFamily="{StaticResource Numeric}"
+              <TextBox Grid.Column="2" Text="{Binding CustomAccent}" Width="110" Height="26" MinHeight="0" Padding="6,0" FontFamily="{StaticResource Numeric}"
                        Watermark="theme color" FontSize="12"/>
             </Grid>
           </Border>
@@ -101,6 +102,25 @@
                        Text="Passwords and passphrases stay in this computer's vault. A request can skip the proxy in its Settings tab."/>
           </StackPanel>
         </ScrollViewer>
+
+        <!-- Data: what this workspace keeps on this computer, and how to clear it. -->
+        <StackPanel Grid.Row="1" Margin="24,14,24,20" Spacing="8" IsVisible="{Binding Section, Converter={x:Static vm:SectionConverter.Instance}, ConverterParameter=3}">
+          <TextBlock Text="Keep request history" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+          <ComboBox ItemsSource="{Binding HistoryKeepChoices}" SelectedIndex="{Binding HistoryKeep}" Width="160" HorizontalAlignment="Left"/>
+          <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap"
+                     Text="Older days are removed when you press Done, and each time a workspace opens."/>
+          <StackPanel Spacing="8" IsVisible="{Binding HasSession}" Margin="0,10,0,0">
+            <TextBlock Text="This workspace" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+            <WrapPanel ItemSpacing="8" LineSpacing="8">
+              <Button Classes="text" Content="Clear history" Click="ClearHistoryClick" ToolTip.Tip="Click twice: every sent request in the history"/>
+              <Button Classes="text" Content="Clear saved runs" Click="ClearRunsClick" ToolTip.Tip="Click twice: the runner's recent runs"/>
+              <Button Classes="text" Content="Clear cookies" Click="ClearCookiesClick" ToolTip.Tip="Click twice: every cookie kept for this workspace"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding DataMessage}" Classes="muted" FontSize="12" IsVisible="{Binding DataMessage.Length}"/>
+          </StackPanel>
+          <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"
+                     Text="History, runs, cookies and secrets live in %APPDATA%\fezcode\Anwebte, never in the workspace folder."/>
+        </StackPanel>
 
         <Border Grid.Row="2" Background="{DynamicResource ChromeFill}" CornerRadius="0,0,8,8" Padding="24,16">
           <Button Classes="signal" Content="Done" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="34" Click="DoneClick"/>

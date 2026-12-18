@@ -79,7 +79,7 @@
         <TextBlock Classes="groupLabel" Text="Environments"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
         <Button Classes="icon add" Click="CompareEnvironmentsClick" ToolTip.Tip="Compare environments side by side">
-          <TextBlock Classes="icon" Text="&#xE8F4;" FontSize="10"/>
+          <TextBlock Classes="icon" Text="&#xE8F4;" FontSize="10" Margin="0,4,0,0"/>
         </Button>
         <Button Classes="icon add" Click="NewEnvironmentClick" ToolTip.Tip="New environment">
           <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
@@ -112,11 +112,23 @@
         </Grid>
       </Button>
 
-      <TextBlock Classes="groupLabel" Text="History" Margin="10,14,0,4"/>
+      <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
+        <TextBlock Classes="groupLabel" Text="History"/>
+        <Button Grid.Column="1" Classes="icon add" Click="ClearHistoryClick" ToolTip.Tip="Clear history (click twice)" IsVisible="{Binding History.Count}">
+          <TextBlock Classes="icon" Text="&#xE74D;" FontSize="10"/>
+        </Button>
+      </Grid>
       <ListBox Classes="nav" ItemsSource="{Binding History}" Name="HistoryList" SelectionMode="Single" Tapped="HistoryTapped">
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:HistoryDayViewModel">
-            <Grid ColumnDefinitions="*,Auto">
+            <Grid ColumnDefinitions="*,Auto" Background="Transparent">
+              <Grid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Open" Click="HistoryOpenClick"/>
+                  <Separator/>
+                  <MenuItem Header="Delete this day" Click="HistoryDeleteDayClick"/>
+                </ContextMenu>
+              </Grid.ContextMenu>
               <TextBlock Text="{Binding Label}" VerticalAlignment="Center"/>
               <TextBlock Grid.Column="1" Classes="numeric faint" FontSize="12" Text="{Binding Count}" VerticalAlignment="Center"/>
             </Grid>

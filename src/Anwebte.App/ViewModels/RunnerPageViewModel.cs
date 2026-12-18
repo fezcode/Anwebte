@@ -189,6 +189,18 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasResult));
     }
 
+    public async Task DeleteRunAsync(RunSummary run)
+    {
+        await Task.Run(() => _store.Delete(run.Id));
+        await LoadRecentAsync();
+    }
+
+    public async Task ClearRunsAsync()
+    {
+        await Task.Run(_store.Clear);
+        await LoadRecentAsync();
+    }
+
     async Task LoadRecentAsync()
     {
         var name = _start.Collection?.Name ?? _start.Name;

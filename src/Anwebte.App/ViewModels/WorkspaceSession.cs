@@ -56,6 +56,43 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     public SecretVault Vault { get; }
     public LocalState State { get; }
     public HistoryStore History { get; }
+
+    /// <summary>History was deleted or cleared (not raised for each send: see <see cref="Sent"/>).</summary>
+    public event Action? HistoryChanged;
+
+    /// <summary>Where the runner keeps recent runs of this workspace.</summary>
+    public string RunsDir => Path.Combine(StateDir, "runs");
+
+    public void DeleteHistoryEntry(DateOnly day, HistoryEntry entry)
+    {
+        if (History.Delete(day, entry)) HistoryChanged?.Invoke();
+    }
+
+    public void DeleteHistoryDay(DateOnly day)
+    {
+        History.DeleteDay(day);
+        HistoryChanged?.Invoke();
+    }
+
+    public void ClearHistory()
+    {
+        History.Clear();
+        HistoryChanged?.Invoke();
+    }
+
+    /// <summary>Applies the history retention setting (0 keeps everything).</summary>
+    public void PruneHistory(int keepDays)
+    {
+        if (History.Prune(keepDays, DateOnly.FromDateTime(DateTime.Now)) > 0) HistoryChanged?.Invoke();
+    }
+
+    public void ClearRuns() => new Core.Run.RunStore(RunsDir).Clear();
+
+    public void ClearCookies()
+    {
+        Cookies.Clear();
+        SaveCookies();
+    }
     public CookieJar Cookies { get; }
     public HttpEngine Engine { get; }
 
