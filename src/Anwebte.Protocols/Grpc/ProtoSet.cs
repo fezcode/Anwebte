@@ -20,7 +20,7 @@ public sealed record GrpcService(string FullName, IReadOnlyList<GrpcMethod> Meth
 /// Services, methods and message types described at run time, from .proto files (parsed in-process, no protoc) or from
 /// server reflection. There is no generated code: <see cref="ProtoCodec"/> turns JSON into wire bytes with these.
 /// </summary>
-public sealed class ProtoSet
+public sealed partial class ProtoSet
 {
     readonly Dictionary<string, MessageDescriptor> _messages = new(StringComparer.Ordinal);
 
@@ -48,9 +48,26 @@ public sealed class ProtoSet
         Services.FirstOrDefault(s => s.FullName == service)?.Methods.FirstOrDefault(m => m.Name == method);
 
     /// <summary>Parses .proto files; imports resolve from <paramref name="importDirs"/> (and the well-known types).</summary>
-    public static ProtoSet Load(IReadOnlyList<string> files, IReadOnlyList<string> importDirs)
+    public static ProtoSet Load(IReadOnlyList<string> files, IReadOnlyList<string> importDirs, bool guarded = false)
     {
         var set = new PbSet();
+        if (guarded)
+        {
+            // Reads stay inside the import folders and the listed files' folders: no ../ escapes, no network paths, .proto only.
+            var roots = importDirs.Concat(files.Select(f => Path.GetDirectoryName(Path.GetFullPath(f))!))
+                .Select(d => Path.GetFullPath(d).TrimEnd('\\', '/') + Path.DirectorySeparatorChar).Distinct().ToList();
+            set.FileSystem = new GuardedFileSystem(roots);
+            foreach (var f in files)
+            {
+                if (!File.Exists(f)) continue;
+                foreach (System.Text.RegularExpressions.Match m in ImportLine().Matches(File.ReadAllText(f)))
+                {
+                    var name = m.Groups[1].Value;
+                    if (Path.IsPathRooted(name) || name.Replace('\\', '/').Split('/').Contains(".."))
+                        throw new ProtoException($"{Path.GetFileName(f)} imports {name}, outside the folders it may read.");
+                }
+            }
+        }
         foreach (var d in importDirs) set.AddImportPath(Path.GetFullPath(d));
         foreach (var f in files)
         {
@@ -63,7 +80,8 @@ public sealed class ProtoSet
             var name = full[root.Length..].Replace('\\', '/');
             if (!set.Add(name, true)) throw new ProtoException($"{f} could not be read.");
         }
-        set.Process();
+        try { set.Process(); }
+        catch (ArgumentException e) { throw new ProtoException("The .proto files could not be read: " + e.Message, e); }
         var errors = set.GetErrors().Where(e => e.IsError).ToList();
         if (errors.Count > 0)
             throw new ProtoException(string.Join(Environment.NewLine, errors.Take(10).Select(e => $"{e.File}:{e.LineNumber}:{e.ColumnNumber}: {e.Message}")));
@@ -97,6 +115,23 @@ public sealed class ProtoSet
         {
             throw new ProtoException("The descriptors do not fit together: " + e.Message, e);
         }
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"(?:^|;)\s*import\s+(?:public\s+|weak\s+)?""([^""]+)""", System.Text.RegularExpressions.RegexOptions.Multiline)]
+    private static partial System.Text.RegularExpressions.Regex ImportLine();
+
+    sealed class GuardedFileSystem(List<string> roots) : pbnet::Google.Protobuf.Reflection.IFileSystem
+    {
+        bool May(string path)
+        {
+            if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return false;
+            var full = Path.GetFullPath(path);
+            return !full.StartsWith(@"\\", StringComparison.Ordinal) && full.EndsWith(".proto", StringComparison.OrdinalIgnoreCase)
+                && roots.Any(r => full.StartsWith(r, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public bool Exists(string path) => May(path) && File.Exists(path);
+        public TextReader OpenText(string path) => May(path) ? File.OpenText(path) : throw new FileNotFoundException(path);
     }
 
     static readonly FileDescriptor[] WellKnown =

@@ -159,7 +159,8 @@ public static class Grpcurl
         catch (JsonException) { compact = body; }
         sb.Append(" -d ").Append(Q(compact));
         sb.Append(' ').Append(address.Host.Contains(':') ? $"[{address.Host}]" : address.Host).Append(':').Append(address.Port);
-        sb.Append(' ').Append(service).Append('/').Append(method);
+        // Quoted like everything else: names come from a request file, which may not be the user's own.
+        sb.Append(' ').Append(Q($"{service}/{method}"));
         return sb.ToString();
     }
 }

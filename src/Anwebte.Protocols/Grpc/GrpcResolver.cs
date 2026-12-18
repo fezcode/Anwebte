@@ -18,10 +18,28 @@ public sealed class GrpcResolver(string workspaceRoot)
     // A server that just failed reflection is not asked again for a few seconds (one dead server costs one timeout).
     readonly ConcurrentDictionary<string, (DateTime At, Exception Error)> _failed = new();
 
-    /// <summary>A path from a request: relative to the workspace, or absolute. Only .proto files are read.</summary>
+    readonly ConcurrentDictionary<string, bool> _allowed = new(StringComparer.OrdinalIgnoreCase);
+    readonly string _root = Path.GetFullPath(workspaceRoot).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+
+    /// <summary>A file or folder the user picked on this machine (outside the workspace), allowed for this session.</summary>
+    public void Allow(string path) => _allowed[Path.GetFullPath(path).TrimEnd('\\', '/')] = true;
+
+    bool Inside(string full) =>
+        full.StartsWith(_root, StringComparison.OrdinalIgnoreCase) || full.Equals(_root.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+        || _allowed.Keys.Any(a => full.Equals(a, StringComparison.OrdinalIgnoreCase) || full.StartsWith(a + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// A path from a request: relative to the workspace, or absolute. A request file may come from someone else, so only
+    /// places inside the workspace, or that the user picked here, are read; network (UNC) and device paths never are.
+    /// </summary>
     public string Resolve(string path)
     {
-        var full = Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(workspaceRoot, path));
+        var trimmed = path.Trim();
+        if (trimmed.StartsWith(@"\\", StringComparison.Ordinal) || trimmed.StartsWith("//", StringComparison.Ordinal))
+            throw new ProtoException($"{path} is a network path, outside the workspace: .proto files are read from the workspace or from files you pick.");
+        var full = Path.GetFullPath(Path.IsPathRooted(trimmed) ? trimmed : Path.Combine(_root, trimmed));
+        if (full.StartsWith(@"\\", StringComparison.Ordinal) || !Inside(full))
+            throw new ProtoException($"{path} is outside the workspace: .proto files are read from the workspace or from files you pick.");
         return full;
     }
 
@@ -35,7 +53,8 @@ public sealed class GrpcResolver(string workspaceRoot)
             var dirs = spec.Grpc.ImportDirs.Select(Resolve).ToList();
             var key = string.Join("|", files.Concat(dirs)) + "|" + string.Join("|", files.Select(f => File.Exists(f) ? File.GetLastWriteTimeUtc(f).Ticks : 0));
             if (!refresh && _files.TryGetValue(key, out var cached)) return cached;
-            var set = await Task.Run(() => ProtoSet.Load(files, dirs), ct).ConfigureAwait(false);
+            // Imports are read only inside the listed folders and the files' own folders (no climbing out with ../).
+            var set = await Task.Run(() => ProtoSet.Load(files, dirs, guarded: true), ct).ConfigureAwait(false);
             _files[key] = set;
             return set;
         }
@@ -92,8 +111,10 @@ public sealed class GrpcSender(HttpEngine engine, SecretVault vault, string work
             if (method.ClientStreaming || method.ServerStreaming)
                 return Error(spec, $"{method.Path} is {method.Kind}: connect to it from the Messages tab.", target);
             var body = target.Body.Trim().Length > 0 ? target.Body : "{}";
+            // As for HTTP: the request's deadline, else its timeout, else the engine's default; never none.
             var deadline = spec.Grpc.DeadlineMs > 0 ? TimeSpan.FromMilliseconds(spec.Grpc.DeadlineMs)
-                : spec.Settings.TimeoutMs is > 0 and var ms ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
+                : spec.Settings.TimeoutMs is > 0 and var ms ? TimeSpan.FromMilliseconds(ms)
+                : engine.DefaultTimeoutMs > 0 ? TimeSpan.FromMilliseconds(engine.DefaultTimeoutMs) : (TimeSpan?)null;
             var r = await GrpcCall.UnaryAsync(target.Grpc, method, body, deadline, ct).ConfigureAwait(false);
             return new ResponseResult
             {

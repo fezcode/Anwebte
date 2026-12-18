@@ -151,4 +151,13 @@ public sealed class GrpcTests : IAsyncLifetime
         Assert.False(untrusted.Ok);
         Assert.Contains("certificate", untrusted.StatusDetail, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public async Task Grpc_Unary_Cancel_IsCancellation()
+    {
+        var target = Target();
+        var set = await GrpcReflection.LoadAsync(target, CancellationToken.None);
+        using var cts = new CancellationTokenSource(200);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GrpcCall.UnaryAsync(target, set.Method("shop.Catalog", "Fail")!, """{ "sleepMs": 5000 }""", null, cts.Token));
+    }
 }

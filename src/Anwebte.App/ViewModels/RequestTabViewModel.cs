@@ -467,8 +467,22 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     partial void OnGrpcUseReflectionChanged(bool value) => Touch();
-    partial void OnGrpcProtoFilesTextChanged(string value) => Touch();
-    partial void OnGrpcImportDirsTextChanged(string value) => Touch();
+    partial void OnGrpcProtoFilesTextChanged(string value) { if (!_loading) _grpcPathsTyped = true; Touch(); }
+    partial void OnGrpcImportDirsTextChanged(string value) { if (!_loading) _grpcPathsTyped = true; Touch(); }
+
+    bool _grpcPathsTyped;
+
+    /// <summary>
+    /// Paths the user typed here (not ones loaded from a request file) may be read, even outside the workspace: allowed
+    /// when they act on them (Load methods, Send), with their final text; never network paths.
+    /// </summary>
+    void AllowTypedPaths()
+    {
+        if (!_grpcPathsTyped) return;
+        foreach (var line in Lines(GrpcProtoFilesText).Where(l => l.EndsWith(".proto", StringComparison.OrdinalIgnoreCase)).Concat(Lines(GrpcImportDirsText)))
+            if (Path.IsPathRooted(line) && !line.StartsWith(@"\\", StringComparison.Ordinal) && !line.StartsWith("//", StringComparison.Ordinal))
+                _session.Grpc.Allow(line);
+    }
     partial void OnGrpcDeadlineMsChanged(string value) => Touch();
 
     /// <summary>Lists the methods: from the request's .proto files, or by asking the server (only when the user asks).</summary>
@@ -476,6 +490,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         if (IsLoadingGrpc) return;
         IsLoadingGrpc = true;
+        AllowTypedPaths();
         GrpcStatus = GrpcProtoFilesText.Trim().Length > 0 ? "Reading the .proto files…" : "Asking the server…";
         var spec = ToSpec();
         var scopes = _session.ScopesFor(Item);
@@ -695,6 +710,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     async Task SendAsync()
     {
         // Streaming requests connect instead (Ctrl+Enter included).
+        if (IsGrpc) AllowTypedPaths();
         if (IsStreaming) { if (!Socket.IsConnected) await Socket.ConnectAsync(); return; }
         if (IsSending) return;
         IsSending = true;

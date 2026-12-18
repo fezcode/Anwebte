@@ -105,7 +105,12 @@ public static class GrpcCall
             var response = await call.ResponseAsync.ConfigureAwait(false);
             return new GrpcUnaryResult(0, "OK", "", headers, Pairs(call.GetTrailers()), ProtoCodec.Decode(method.Output, response), response.Length, sw.Elapsed);
         }
-        catch (RpcException e) when (!ct.IsCancellationRequested || e.StatusCode != StatusCode.Cancelled)
+        catch (RpcException) when (ct.IsCancellationRequested)
+        {
+            // The user (or the run) cancelled: that is a cancellation, not a gRPC result.
+            throw new OperationCanceledException(ct);
+        }
+        catch (RpcException e)
         {
             return new GrpcUnaryResult((int)e.StatusCode, StatusName(e.StatusCode), Reason(e), headers, Pairs(e.Trailers), null, 0, sw.Elapsed);
         }
@@ -233,8 +238,9 @@ public sealed class GrpcStreamSession : IStreamSession
     {
         string data;
         try { data = ProtoCodec.Decode(_method.Output, wire); }
-        catch (ProtoException e)
+        catch (Exception e) when (e is not OutOfMemoryException)
         {
+            // A message that does not fit is shown and skipped; it never ends the call.
             Log.Add(new ProtocolMessage(DateTimeOffset.Now, "system", "error", $"A message could not be read as {_method.Output.FullName}: {e.Message}", wire.Length));
             return;
         }

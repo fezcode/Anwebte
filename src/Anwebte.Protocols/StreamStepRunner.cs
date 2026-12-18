@@ -75,6 +75,8 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
         }
 
         var received = 0L;
+        var stoppedByRule = false;
+        var timedOut = false;
         (int? Code, string Name, string Detail) status = (null, "", "");
         var skipped = 0L;
         var closeRequested = false;
@@ -146,7 +148,9 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
             catch (OperationCanceledException) when (!ct.IsCancellationRequested)
             {
                 Log("info", $"Stopped after {timeout} ms.");
+                timedOut = true;
             }
+            stoppedByRule = timedOut || closeRequested || (spec.Socket.StopAfterMessages > 0 && received >= spec.Socket.StopAfterMessages);
             stream.Log.Added -= OnAdded;
             if (stream.IsOpen) await stream.CloseAsync().ConfigureAwait(false);
             // The close reason, if the server closed first and it was not read yet.
@@ -156,12 +160,16 @@ public sealed class StreamStepRunner(HttpEngine engine, IScriptEngine scripts, S
             if (received > MaxLoggedMessages) Log("info", $"… {received - MaxLoggedMessages} more messages not shown{(skipped > 0 ? $" ({skipped} arrived faster than the script could take them and were skipped)" : "")}.");
         }
 
+        // A gRPC call this step ended itself (count, script, timeout) is cancelled by the client: that is the rule
+        // working, not a failure; unless nothing came at all before the time ran out.
+        string? failure = status.Code is > 0 ? $"{status.Name} {status.Code}" + (status.Detail.Length > 0 ? ": " + status.Detail : "") : null;
+        if (status.Code == 1 && stoppedByRule) failure = timedOut && received == 0 ? $"Nothing received within {timeout} ms." : null;
         return Outcome(new ResponseResult
         {
             Status = status.Code ?? 101, Reason = $"{received} message{(received == 1 ? "" : "s")} received", Method = tag, ResolvedUrl = target.Url.ToString(),
             // A gRPC call that ended with an error status fails the step.
-            ErrorKind = status.Code is > 0 ? ErrorKind.Other : ErrorKind.None,
-            ErrorMessage = status.Code is > 0 ? $"{status.Name} {status.Code}" + (status.Detail.Length > 0 ? ": " + status.Detail : "") : null,
+            ErrorKind = failure is not null ? ErrorKind.Other : ErrorKind.None,
+            ErrorMessage = failure,
             Timings = new Timings(TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, TimeSpan.Zero, sw.Elapsed),
         });
     }

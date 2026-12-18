@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Anwebte.Protocols.Grpc;
 using Anwebte.Protocols.Tests.Shop;
 using Google.Protobuf;
+using Google.Protobuf.Reflection;
 
 namespace Anwebte.Protocols.Tests;
 
@@ -109,5 +110,29 @@ public sealed class ProtoCodecTests
         Assert.True(o["inner"]!["children"] is JsonArray);
         // A template always encodes.
         ProtoCodec.Encode(type, template);
+    }
+
+    [Fact]
+    public void ProtoCodec_Any_Float_AndHostileShapes()
+    {
+        var type = Shop().Message("shop.Shapes");
+        // Any holding one of the user's own types (resolved from the message's files, not any.proto's).
+        const string json = """{ "detail": { "@type": "type.googleapis.com/shop.common.Money", "currency": "EUR", "units": "3" }, "f": 0.1 }""";
+        var registry = TypeRegistry.FromMessages(Anwebte.Protocols.Tests.Shop.Common.Money.Descriptor);
+        var reference = new JsonParser(JsonParser.Settings.Default.WithTypeRegistry(registry)).Parse<Shapes>(json);
+        Assert.Equal(Convert.ToHexString(reference.ToByteArray()), Convert.ToHexString(ProtoCodec.Encode(type, json)));
+        var decoded = JsonNode.Parse(ProtoCodec.Decode(type, reference.ToByteArray()))!;
+        Assert.Equal("EUR", decoded["detail"]!["currency"]!.GetValue<string>());
+        // A float shows as a float (0.1), not its widened double.
+        Assert.Equal("0.1", decoded["f"]!.ToJsonString());
+
+        // Deep (legal) nesting decodes; a Value with no kind is a ProtoException, not a crash.
+        var deep = new Shapes.Types.Inner { Note = "0" };
+        var cur = deep;
+        for (var i = 1; i < 45; i++) { var next = new Shapes.Types.Inner { Note = i.ToString() }; cur.Children.Add(next); cur = next; }
+        var deepJson = ProtoCodec.Decode(type, new Shapes { Inner = deep }.ToByteArray());
+        Assert.Contains("\"44\"", deepJson);
+        var emptyValue = new byte[] { 0xFA, 0x01, 0x00 }; // any_value (31) = Value{} with no kind
+        Assert.Throws<ProtoException>(() => ProtoCodec.Decode(type, emptyValue));
     }
 }

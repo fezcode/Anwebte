@@ -17,6 +17,17 @@ public static class ProtoCodec
 {
     const int MaxDepth = 100;
 
+    // The file the outermost message came from: Any's type is looked up there and in what it imports (not in any.proto).
+    [ThreadStatic] static FileDescriptor? _root;
+
+    static T WithRoot<T>(MessageDescriptor type, Func<T> work)
+    {
+        var outer = _root;
+        _root ??= type.File;
+        try { return work(); }
+        finally { _root = outer; }
+    }
+
     static readonly Dictionary<string, MessageDescriptor> WellKnownTypes = new MessageDescriptor[]
     {
         Timestamp.Descriptor, Duration.Descriptor, Struct.Descriptor, Value.Descriptor, ListValue.Descriptor, Empty.Descriptor,
@@ -33,7 +44,7 @@ public static class ProtoCodec
         catch (JsonException e) { throw new ProtoException("The message is not valid JSON: " + e.Message, e); }
         if (node is not JsonObject && !WellKnownTypes.ContainsKey(type.FullName) && type.FullName != Any.Descriptor.FullName)
             throw new ProtoException($"A {type.FullName} message is written as a JSON object.");
-        return EncodeValue(type, node, type.FullName, 0);
+        return WithRoot(type, () => EncodeValue(type, node, type.FullName, 0));
     }
 
     static byte[] EncodeValue(MessageDescriptor type, JsonNode? node, string path, int depth)
@@ -190,8 +201,21 @@ public static class ProtoCodec
     // ---- decode -------------------------------------------------------------------------------------------------
 
     /// <summary>The message as proto3 JSON (indented). Fields the descriptor does not know are kept under their number.</summary>
-    public static string Decode(MessageDescriptor type, ReadOnlySpan<byte> wire) =>
-        DecodeValue(type, wire.ToArray(), 0)?.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }) ?? "null";
+    public static string Decode(MessageDescriptor type, ReadOnlySpan<byte> wire)
+    {
+        var bytes = wire.ToArray();
+        try
+        {
+            return WithRoot(type, () => DecodeValue(type, bytes, 0))?.ToJsonString(new JsonSerializerOptions
+            {
+                WriteIndented = true, MaxDepth = 4 * MaxDepth + 8, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            }) ?? "null";
+        }
+        catch (Exception e) when (e is InvalidOperationException or JsonException or ArgumentException or FormatException)
+        {
+            throw new ProtoException($"{type.FullName}: the message could not be shown as JSON ({e.Message}).", e);
+        }
+    }
 
     static JsonNode? DecodeValue(MessageDescriptor type, byte[] wire, int depth)
     {
@@ -204,6 +228,11 @@ public static class ProtoCodec
             return DecodeMessage(type, wire, depth);
         }
         catch (InvalidProtocolBufferException e) { throw new ProtoException($"{type.FullName}: the bytes are not a valid message ({e.Message}).", e); }
+        catch (Exception e) when (e is InvalidOperationException or JsonException)
+        {
+            // Google's formatter refuses some well-known values (a Value with no kind); that is a bad message, not a crash.
+            throw new ProtoException($"{type.FullName}: {e.Message}", e);
+        }
     }
 
     static JsonObject DecodeMessage(MessageDescriptor type, byte[] wire, int depth)
@@ -296,7 +325,7 @@ public static class ProtoCodec
     static JsonNode? ReadScalar(CodedInputStream i, FieldDescriptor field) => field.FieldType switch
     {
         FieldType.Double => DoubleNode(i.ReadDouble()),
-        FieldType.Float => DoubleNode(i.ReadFloat()),
+        FieldType.Float => FloatNode(i.ReadFloat()),
         FieldType.Int64 => JsonValue.Create(i.ReadInt64().ToString(CultureInfo.InvariantCulture)),
         FieldType.UInt64 => JsonValue.Create(i.ReadUInt64().ToString(CultureInfo.InvariantCulture)),
         FieldType.Int32 => JsonValue.Create(i.ReadInt32()),
@@ -316,6 +345,10 @@ public static class ProtoCodec
 
     static JsonNode DoubleNode(double d) =>
         double.IsNaN(d) ? JsonValue.Create("NaN") : double.IsPositiveInfinity(d) ? JsonValue.Create("Infinity") : double.IsNegativeInfinity(d) ? JsonValue.Create("-Infinity") : JsonValue.Create(d);
+
+    // A float is written with float precision (0.1, not 0.10000000149011612), as Google's formatter does.
+    static JsonNode FloatNode(float f) =>
+        float.IsFinite(f) ? JsonNode.Parse(f.ToString("R", CultureInfo.InvariantCulture))! : DoubleNode(f);
 
     static JsonNode EnumNode(EnumDescriptor e, int n) => e.FindValueByNumber(n) is { } v ? JsonValue.Create(v.Name) : JsonValue.Create(n);
 
@@ -337,15 +370,26 @@ public static class ProtoCodec
     static MessageDescriptor? Resolve(MessageDescriptor from, string fullName)
     {
         var seen = new HashSet<string>();
-        var queue = new Queue<FileDescriptor>([from.File]);
+        var queue = new Queue<FileDescriptor>(_root is { } root ? [root, from.File] : [from.File]);
         while (queue.Count > 0)
         {
             var f = queue.Dequeue();
             if (!seen.Add(f.Name)) continue;
-            if (f.FindTypeByName<MessageDescriptor>(fullName) is { } m) return m;
+            // FindTypeByName takes names relative to the file's package; full names are matched here, nested types included.
+            if (Find(f.MessageTypes, fullName) is { } m) return m;
             foreach (var d in f.Dependencies) queue.Enqueue(d);
         }
         return WellKnownTypes.GetValueOrDefault(fullName);
+    }
+
+    static MessageDescriptor? Find(IEnumerable<MessageDescriptor> types, string fullName)
+    {
+        foreach (var t in types)
+        {
+            if (t.FullName == fullName) return t;
+            if (fullName.StartsWith(t.FullName + ".", StringComparison.Ordinal) && Find(t.NestedTypes, fullName) is { } nested) return nested;
+        }
+        return null;
     }
 
     // ---- template -----------------------------------------------------------------------------------------------

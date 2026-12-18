@@ -109,4 +109,72 @@ public sealed class GrpcMqttRunTests : IAsyncLifetime
         Assert.All(s.Take(4), x => Assert.Null(x.Error));
         Assert.NotNull(s[4].Error);
     }
+
+    [Fact]
+    public async Task Runner_GrpcStream_StoppedByRule_Passes()
+    {
+        var (runner, store, c) = Setup();
+        var spec = Grpc("ListItems", "{ \"count\": 50, \"delayMs\": 50 }");
+        spec.Socket.StopAfterMessages = 2;
+        var r = store.CreateRequest(c, "Two of many", spec);
+        var step = (await runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None)).Steps.Single();
+        Assert.Equal("2 messages received", step.Reason);
+        Assert.Null(step.Error);
+    }
+
+    [Fact]
+    public async Task Runner_GrpcUnary_DefaultDeadline()
+    {
+        // A unary call to a server that never answers ends at the engine's default timeout, like HTTP.
+        var ws = WorkspaceStore.Create(Path.Combine(_dir, "ws2"), "W");
+        var vault = SecretVault.Load(Path.Combine(_dir, "v2.bin"), new PassThrough());
+        var store = new WorkspaceStore(ws, vault);
+        var jar = new CookieJar();
+        var engine = new HttpEngine(jar, Path.Combine(_dir, "tmp2")) { DefaultTimeoutMs = 600 };
+        var resolver = new GrpcResolver(ws.Root);
+        var pipeline = new SendPipeline(new JintScriptEngine(), engine, vault, jar, ws.Root, null, new GrpcSender(engine, vault, ws.Root, resolver));
+        using var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        _ = Task.Run(async () => { var held = new List<System.Net.Sockets.TcpClient>(); try { while (true) held.Add(await silent.AcceptTcpClientAsync()); } catch (Exception) { } });
+        var protos = Path.Combine(ws.Root, "protos");
+        foreach (var f in Directory.GetFiles(Protos, "*.proto", SearchOption.AllDirectories))
+        {
+            var t = Path.Combine(protos, Path.GetRelativePath(Protos, f));
+            Directory.CreateDirectory(Path.GetDirectoryName(t)!);
+            File.Copy(f, t);
+        }
+        var spec = Grpc("GetItem", "{}", $"http://127.0.0.1:{((System.Net.IPEndPoint)silent.LocalEndpoint).Port}");
+        spec.Grpc.ProtoFiles.Add("protos/shop/catalog.proto");
+        spec.Grpc.ImportDirs.Add("protos");
+        var item = store.CreateRequest(store.CreateCollection("C"), "Get", spec);
+        var sw = Stopwatch.StartNew();
+        var outcome = await pipeline.RunAsync(item, item.Spec, new SendOptions(new Core.Variables.VariableScopes()), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(4, outcome.Response.Status);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(5), $"took {sw.Elapsed}");
+    }
+
+    [Fact]
+    public async Task Grpc_ProtoPaths_StayInPlace()
+    {
+        var root = Path.Combine(_dir, "ws3");
+        WorkspaceStore.Create(root, "W");
+        var outside = Path.Combine(_dir, "outside");
+        Directory.CreateDirectory(outside);
+        File.WriteAllText(Path.Combine(outside, "secret.proto"), "syntax = \"proto3\"; package s; message Secret { string x = 1; }");
+        Directory.CreateDirectory(Path.Combine(root, "protos"));
+        File.WriteAllText(Path.Combine(root, "protos", "a.proto"), "syntax = \"proto3\"; package a; import \"../../outside/secret.proto\"; service S { rpc M (s.Secret) returns (s.Secret); }");
+        var resolver = new GrpcResolver(root);
+        var target = new GrpcTarget(new Uri("http://127.0.0.1:1"), [], new HttpMessageInvoker(new SocketsHttpHandler()));
+        async Task<string> Fails(RequestSpec spec) => (await Assert.ThrowsAsync<ProtoException>(() => resolver.LoadAsync(spec, target, CancellationToken.None))).Message;
+        RequestSpec With(string file, params string[] dirs) { var s = Grpc("M"); s.Grpc.ProtoFiles.Add(file); s.Grpc.ImportDirs.AddRange(dirs); return s; }
+
+        Assert.Contains("outside the workspace", await Fails(With(@"\\attacker.example\share\x.proto")));
+        Assert.Contains("outside the workspace", await Fails(With(Path.Combine(outside, "secret.proto"))));
+        Assert.Contains("outside the workspace", await Fails(With("protos/a.proto", outside)));
+        // An import that climbs out of the workspace is not read.
+        Assert.Contains("secret.proto", await Fails(With("protos/a.proto", "protos")));
+        // A file the user picked on this machine is allowed.
+        resolver.Allow(Path.Combine(outside, "secret.proto"));
+        Assert.NotNull(await resolver.LoadAsync(With(Path.Combine(outside, "secret.proto")), target, CancellationToken.None));
+    }
 }

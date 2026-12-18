@@ -140,6 +140,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 try
                 {
+                    // Files the user picked here may be read later, even outside the workspace.
+                    foreach (var f in protos) Session.Grpc.Allow(Path.GetDirectoryName(Path.GetFullPath(f))!);
                     var r = ImportProtos(protos, store);
                     report.Collections += r.Collections;
                     report.Requests += r.Requests;
