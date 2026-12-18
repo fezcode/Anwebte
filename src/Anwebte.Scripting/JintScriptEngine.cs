@@ -15,6 +15,7 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
     public JintScriptEngine() : this(ScriptLimits.Default) { }
 
     static readonly Lazy<Prepared<Acornima.Ast.Script>> ConsoleJs = new(() => Engine.PrepareScript(Resource("console.js"), "anwebte:console"));
+    static readonly Lazy<Prepared<Acornima.Ast.Script>> PmJs = new(() => Engine.PrepareScript(Resource("pm.js"), "anwebte:pm"));
 
     internal static string Resource(string name)
     {
@@ -52,8 +53,22 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 var clearTimeout = __clearTimer, clearInterval = __clearTimer, clearImmediate = __clearTimer;
                 """, "anwebte:timers");
 
-            engine.Execute(run.Source, run.Name);
-            await loop.RunAsync(limit.Token).ConfigureAwait(false);
+            var bridge = new PmBridge(engine, run, context, new Libraries());
+            bridge.Install();
+            engine.Execute(PmJs.Value);
+
+            try
+            {
+                engine.Execute(run.Source, run.Name);
+                await loop.RunAsync(limit.Token).ConfigureAwait(false);
+            }
+            catch (Jint.Runtime.JavaScriptException)
+            {
+                // A script error still keeps the tests and request changes made before it (as Postman does).
+                Finish(engine, bridge);
+                throw;
+            }
+            Finish(engine, bridge);
             return new ScriptOutcome(true, null, null, Snapshot());
         }
         catch (Exception e)
@@ -64,6 +79,12 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
         }
 
         IReadOnlyList<ConsoleEntry> Snapshot() { lock (console) return console.ToList(); }
+    }
+
+    static void Finish(Engine engine, PmBridge bridge)
+    {
+        var state = engine.Invoke("__pm_finish");
+        if (state.IsString()) bridge.Apply(state.AsString());
     }
 
     static JsValue[] Items(JsValue array)
