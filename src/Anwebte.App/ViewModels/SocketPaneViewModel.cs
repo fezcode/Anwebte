@@ -30,6 +30,8 @@ public sealed record MessageRow(ProtocolMessage Message)
 public sealed partial class SocketPaneViewModel(WorkspaceSession session, RequestTabViewModel tab) : ObservableObject, IDisposable
 {
     IStreamSession? _stream;
+    SseSession? _lastSse;
+    string? _lastEventId;
     readonly ConcurrentQueue<ProtocolMessage> _incoming = new();
     int _refreshPending;
     System.Threading.Channels.Channel<ProtocolMessage>? _scriptQueue;
@@ -77,6 +79,7 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
             Status = "Connected";
             _ = _stream.Completion.ContinueWith(_ => session.Post(() =>
             {
+                _lastEventId = _lastSse?.LastEventId ?? _lastEventId;
                 IsConnected = false;
                 Status = _stream?.Log.Snapshot().LastOrDefault(m => m.Type == "close")?.Data ?? "Closed";
                 _scriptQueue?.Writer.TryComplete();
@@ -102,6 +105,15 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
         var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
         using var prepared = RequestPreparer.Prepare(new RequestContext(http, auth, owner, scopes, session.Vault, session.Workspace.Root)).Message;
         var target = prepared.RequestUri ?? throw new UriFormatException("The URL is not valid.");
+        if (spec.Kind == RequestKinds.Sse)
+        {
+            // A long GET through the engine's handler; reconnecting in this tab resumes after the last event seen.
+            var sseHeaders = prepared.Headers.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
+            if (spec.Settings.UseCookies && session.Engine.CookieHeaderFor(target) is { Length: > 0 } jar) sseHeaders.Add(new("Cookie", jar));
+            var sse = await SseSession.ConnectAsync(new SseOptions(target, sseHeaders, session.Engine.InvokerFor(spec.Settings, target), _lastEventId), CancellationToken.None).ConfigureAwait(false);
+            _lastSse = sse;
+            return sse;
+        }
         var wsUri = new UriBuilder(target) { Scheme = target.Scheme == "https" ? "wss" : "ws", Port = target.IsDefaultPort ? -1 : target.Port }.Uri;
         var headers = prepared.Headers.SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList();
         var subprotocols = spec.Socket.Subprotocols.Select(p => Core.Variables.VariableResolver.Resolve(p, scopes).Text).ToList();
@@ -211,6 +223,7 @@ public sealed partial class SocketPaneViewModel(WorkspaceSession session, Reques
     {
         if (_stream is not { } s) return;
         await s.CloseAsync();
+        _lastEventId = _lastSse?.LastEventId ?? _lastEventId;
         Refresh();
         IsConnected = false;
     }
