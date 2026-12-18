@@ -14,7 +14,25 @@ public sealed class HttpEngine : IDisposable
     readonly CookieJar _cookies;
     readonly string _tempDir;
     public const int MaxRedirects = 10;
-    readonly Dictionary<(bool Verify, string? Credential), HttpMessageInvoker> _invokers = new();
+    readonly Dictionary<(bool Verify, string? Credential, bool Proxy, global::Anwebte.Core.Network.ClientCertificate? Cert), HttpMessageInvoker> _invokers = new();
+    global::Anwebte.Core.Network.NetworkProfile _network = global::Anwebte.Core.Network.NetworkProfile.Empty;
+    System.Security.Cryptography.X509Certificates.X509Certificate2Collection? _caBundle;
+
+    /// <summary>Certificates and proxy for every request. Setting it drops pooled connections.</summary>
+    public global::Anwebte.Core.Network.NetworkProfile Network
+    {
+        get => _network;
+        set
+        {
+            lock (_gate)
+            {
+                _network = value;
+                _caBundle = null;
+                foreach (var inv in _invokers.Values) inv.Dispose();
+                _invokers.Clear();
+            }
+        }
+    }
     readonly object _gate = new();
 
     static HttpEngine() => _ = TlsEventListener.Instance;
@@ -70,7 +88,7 @@ public sealed class HttpEngine : IDisposable
             while (true)
             {
                 hopStart = Stopwatch.GetTimestamp();
-                response = await Invoker(settings, credential).SendAsync(current, linked.Token).ConfigureAwait(false);
+                response = await Invoker(settings, current.RequestUri!, credential).SendAsync(current, linked.Token).ConfigureAwait(false);
                 if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
                     _cookies.Store(current.RequestUri!, setCookies);
                 if (!settings.FollowRedirects || !IsRedirect(response.StatusCode) || response.Headers.Location is not { } location) break;
@@ -99,7 +117,7 @@ public sealed class HttpEngine : IDisposable
                 recorder = new TimingRecorder();
                 retry.Options.Set(TimingRecorder.Key, recorder);
                 hopStart = Stopwatch.GetTimestamp();
-                response = await Invoker(settings).SendAsync(retry, linked.Token).ConfigureAwait(false);
+                response = await Invoker(settings, retry.RequestUri!, credential).SendAsync(retry, linked.Token).ConfigureAwait(false);
                 if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var retryCookies)) _cookies.Store(retry.RequestUri!, retryCookies);
                 current = retry;
             }
@@ -132,6 +150,10 @@ public sealed class HttpEngine : IDisposable
         catch (OperationCanceledException)
         {
             return Fail(ErrorKind.Cancelled, "Cancelled");
+        }
+        catch (global::Anwebte.Core.Network.NetworkConfigException e)
+        {
+            return Fail(ErrorKind.Other, e.Message);
         }
         catch (Auth.AuthException e)
         {
@@ -213,11 +235,12 @@ public sealed class HttpEngine : IDisposable
         };
     }
 
-    HttpMessageInvoker Invoker(RequestSettings s, (System.Net.ICredentials Credentials, string Key)? credential = null)
+    HttpMessageInvoker Invoker(RequestSettings s, Uri target, (System.Net.ICredentials Credentials, string Key)? credential = null)
     {
         lock (_gate)
         {
-            var key = (s.VerifyTls, credential?.Key);
+            var cert = _network.CertificateFor(target);
+            var key = (s.VerifyTls, credential?.Key, s.UseProxy, cert);
             if (_invokers.TryGetValue(key, out var inv)) return inv;
             var handler = new SocketsHttpHandler
             {
@@ -228,15 +251,31 @@ public sealed class HttpEngine : IDisposable
                 Credentials = credential?.Credentials,
                 PreAuthenticate = false,
                 PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
-                UseProxy = false,
+
                 ConnectCallback = (ctx, token) =>
                 {
                     ctx.InitialRequestMessage.Options.TryGetValue(TimingRecorder.Key, out var rec);
                     return ConnectAsync(ctx, rec, Resolve, token);
                 },
             };
-            if (!s.VerifyTls)
-                handler.SslOptions = new SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true };
+            handler.SslOptions = new SslClientAuthenticationOptions();
+            if (cert is not null) handler.SslOptions.ClientCertificates = [cert.Load()];
+            if (!s.VerifyTls) handler.SslOptions.RemoteCertificateValidationCallback = (_, _, _, _) => true;
+            else if (!string.IsNullOrEmpty(_network.CaBundlePath))
+            {
+                var bundle = _caBundle ??= _network.LoadCaBundle();
+                handler.SslOptions.RemoteCertificateValidationCallback = (_, certificate, _, errors) =>
+                {
+                    if (errors == SslPolicyErrors.None) return true;
+                    if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0 || certificate is null) return false;
+                    using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
+                    chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
+                    chain.ChainPolicy.CustomTrustStore.AddRange(bundle);
+                    chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+                    return chain.Build(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
+                };
+            }
+            global::Anwebte.Core.Network.ProxyConfig.Apply(handler, _network.Proxy, s.UseProxy);
             inv = new HttpMessageInvoker(handler, disposeHandler: true);
             _invokers[key] = inv;
             return inv;

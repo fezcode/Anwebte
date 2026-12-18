@@ -199,6 +199,7 @@ public static class RequestFileCodec
         if (s.TimeoutMs is { } t) o.Add("timeout_ms", t);
         if (s.HttpVersion != "1.1") o.Add("http_version", new PimlString(s.HttpVersion));
         if (!s.UseCookies) o.Add("cookies", false);
+        if (!s.UseProxy) o.Add("proxy", false);
         if (s.MaxResponseBytes > 0) o.Add("max_response_bytes", s.MaxResponseBytes);
         return o.Count > 0 ? o : null;
     }
@@ -210,6 +211,7 @@ public static class RequestFileCodec
         TimeoutMs = Long(o, "timeout_ms") is { } t ? (int)t : null,
         HttpVersion = Str(o, "http_version") ?? "1.1",
         UseCookies = Bool(o, "cookies", true),
+        UseProxy = Bool(o, "proxy", true),
         MaxResponseBytes = Long(o, "max_response_bytes") ?? 0,
     };
 }
