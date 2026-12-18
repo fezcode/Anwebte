@@ -9,25 +9,23 @@ public static class CurlGenerator
 {
     public static string Generate(RenderedRequest r, CurlShell shell = CurlShell.Bash)
     {
-        var args = new List<string>();
-        if (r.Method != "GET" || r.BodyKind != RenderedBodyKind.None) { args.Add("-X"); args.Add(r.Method); }
-        foreach (var h in r.Headers) { args.Add("-H"); args.Add($"{h.Key}: {h.Value}"); }
+        // Flags and their values are kept apart: every value is quoted, whatever it starts with.
+        var args = new List<(string Flag, string Value)>();
+        if (r.Method != "GET" || r.BodyKind != RenderedBodyKind.None) args.Add(("-X", r.Method));
+        foreach (var h in r.Headers) args.Add(("-H", $"{h.Key}: {h.Value}"));
         switch (r.BodyKind)
         {
-            case RenderedBodyKind.Text: args.Add("--data-raw"); args.Add(r.BodyText); break;
-            case RenderedBodyKind.UrlEncoded: args.Add("--data-raw"); args.Add(r.BodyAsText()); break;
+            case RenderedBodyKind.Text: args.Add(("--data-raw", r.BodyText)); break;
+            case RenderedBodyKind.UrlEncoded: args.Add(("--data-raw", r.BodyAsText())); break;
             case RenderedBodyKind.Form:
-                foreach (var p in r.Form) { args.Add("-F"); args.Add(p.IsFile ? $"{p.Name}=@{p.Value}" : $"{p.Name}={p.Value}"); }
+                // -F reads files for values starting with @ or <; text parts use --form-string, which never does.
+                foreach (var p in r.Form) args.Add(p.IsFile ? ("-F", $"{p.Name}=@{p.Value}") : ("--form-string", $"{p.Name}={p.Value}"));
                 break;
-            case RenderedBodyKind.File: args.Add("--data-binary"); args.Add("@" + r.FilePath); break;
+            case RenderedBodyKind.File: args.Add(("--data-binary", "@" + r.FilePath)); break;
         }
         var sb = new StringBuilder("curl ").Append(Quote(r.Url, shell));
-        for (var i = 0; i < args.Count; i++)
-        {
-            var isFlag = args[i].StartsWith('-');
-            if (isFlag) sb.Append(shell == CurlShell.Bash ? " \\\n  " : " ^\n  ").Append(args[i]);
-            else sb.Append(' ').Append(Quote(args[i], shell));
-        }
+        foreach (var (flag, value) in args)
+            sb.Append(shell == CurlShell.Bash ? " \\\n  " : " ^\n  ").Append(flag).Append(' ').Append(Quote(value, shell));
         return sb.ToString();
     }
 

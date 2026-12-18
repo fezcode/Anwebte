@@ -34,7 +34,9 @@ public sealed partial class ResponseDiffViewModel : ObservableObject
         _language = language;
         Sources = sources;
         _selectedSource = sources.FirstOrDefault();
-        Recompute();
+        // The first comparison runs where the view model is built (off the UI thread, see RequestTabViewModel).
+        if (_selectedSource is { } first) Apply(Compute(first, ""));
+        else Apply(null);
     }
 
     /// <summary>Builds the sources for a response: previous response in the tab, the request's examples, its recent history.</summary>
@@ -49,6 +51,12 @@ public sealed partial class ResponseDiffViewModel : ObservableObject
         return new ResponseDiffViewModel(response.RawText ?? "", response.Language, sources);
     }
 
+    CancellationTokenSource? _cts;
+    Task _pending = Task.CompletedTask;
+
+    /// <summary>Completes when the latest requested comparison has been applied.</summary>
+    public Task Settled => _pending;
+    [ObservableProperty] bool _isComparing;
     public IReadOnlyList<DiffSource> Sources { get; }
     public bool HasSources => Sources.Count > 0;
 
@@ -60,12 +68,45 @@ public sealed partial class ResponseDiffViewModel : ObservableObject
     [ObservableProperty] string _summary = "";
     [ObservableProperty] bool _isLineMode;
 
-    partial void OnSelectedSourceChanged(DiffSource? value) => Recompute();
-    partial void OnIgnorePathsChanged(string value) => Recompute();
+    partial void OnSelectedSourceChanged(DiffSource? value) => Schedule(TimeSpan.Zero);
+    // Typing in the ignore box waits for a pause before re-comparing.
+    partial void OnIgnorePathsChanged(string value) => Schedule(TimeSpan.FromMilliseconds(250));
 
-    void Recompute()
+    /// <summary>Cancels any comparison in flight and starts a new one on the thread pool; results are applied on the caller's context.</summary>
+    void Schedule(TimeSpan delay)
     {
-        if (SelectedSource is not { } source)
+        _cts?.Cancel();
+        var cts = _cts = new CancellationTokenSource();
+        var source = SelectedSource;
+        var ignore = IgnorePaths;
+        _pending = RunAsync(source, ignore, delay, cts.Token);
+    }
+
+    async Task RunAsync(DiffSource? source, string ignore, TimeSpan delay, CancellationToken ct)
+    {
+        try
+        {
+            if (delay > TimeSpan.Zero) await Task.Delay(delay, ct);
+            if (source is null) { Apply(null); return; }
+            IsComparing = true;
+            var result = await Task.Run(() => Compute(source, ignore), ct);
+            if (!ct.IsCancellationRequested) Apply(result);
+        }
+        catch (OperationCanceledException) { }
+        finally { if (!ct.IsCancellationRequested) IsComparing = false; }
+    }
+
+    DiffResult Compute(DiffSource source, string ignore)
+    {
+        var ignored = ignore.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        // The language of the current response wins; a source saved as text still compares structurally if it parses.
+        var language = _language is "json" or "xml" ? _language : source.Language;
+        return StructuralDiff.Compare(source.Text, _current, language, ignored);
+    }
+
+    void Apply(DiffResult? result)
+    {
+        if (result is null)
         {
             Entries = [];
             Rows = [];
@@ -73,10 +114,6 @@ public sealed partial class ResponseDiffViewModel : ObservableObject
             Summary = Sources.Count == 0 ? "Nothing to compare yet: send again, save an example, or keep history on." : "";
             return;
         }
-        var ignored = IgnorePaths.Split([',', '\n', '\r', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        // The language of the current response wins; a source saved as text still compares structurally if it parses.
-        var language = _language is "json" or "xml" ? _language : source.Language;
-        var result = StructuralDiff.Compare(source.Text, _current, language, ignored);
         Entries = result.Entries;
         Rows = result.Entries.Where(e => e.Kind != DiffKind.Same).Select(e => new DiffRow(e.Path, e.Kind, e.Left ?? "", e.Right ?? "")).ToList();
         LineRows = result.Lines.Select(l => new DiffLineRow(l.Kind, l.Text)).ToList();

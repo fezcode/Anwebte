@@ -25,7 +25,12 @@ public sealed class WebView2Host(string html) : NativeControlHost
     /// <summary>The environment is shared; its data folder lives with the other per-user files.</summary>
     static Task<CoreWebView2Environment> Environment() => _environment ??= CoreWebView2Environment.CreateAsync(null,
         Path.Combine(AppPaths.FromEnvironment().Root, "webview2"),
-        new CoreWebView2EnvironmentOptions { AreBrowserExtensionsEnabled = false });
+        new CoreWebView2EnvironmentOptions
+        {
+            AreBrowserExtensionsEnabled = false,
+            // DNS prefetch and preconnect from <link rel=…> happen below WebResourceRequested; turn them off too.
+            AdditionalBrowserArguments = "--dns-prefetch-disable",
+        });
 
     protected override IPlatformHandle CreateNativeControlCore(IPlatformHandle parent)
     {

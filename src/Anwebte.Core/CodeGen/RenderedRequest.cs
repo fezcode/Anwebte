@@ -20,6 +20,13 @@ public sealed record RenderedRequest(
     RenderedBodyKind BodyKind, string BodyText, IReadOnlyList<KeyValuePair<string, string>> UrlEncoded,
     IReadOnlyList<FormPart> Form, string? FilePath)
 {
+    /// <summary>Only an HTTP token reaches a generator, so no language ever has to quote a method.</summary>
+    public string Method { get; init; } = IsToken(Method) ? Method
+        : throw new ArgumentException($"\"{Method}\" is not a valid HTTP method (letters, digits, - _ . only).", nameof(Method));
+
+    public static bool IsToken(string method) =>
+        method.Length > 0 && method.All(c => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_' or '.');
+
     public static RenderedRequest From(RequestSpec spec, AuthSpec auth, string authOwner, VariableScopes scopes, SecretVault vault, string workspaceRoot)
     {
         string R(string s) => VariableResolver.Resolve(s, scopes).Text;

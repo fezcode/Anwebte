@@ -50,7 +50,7 @@ public partial class MainWindow : Window
             AllowMultiple = true,
             FileTypeFilter = [new FilePickerFileType("Postman exports") { Patterns = ["*.json"] }, FilePickerFileTypes.All],
         });
-        Vm.ImportFiles(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
+        await Vm.ImportFilesAsync(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
     }
 
     async void NewWorkspaceClick(object? sender, RoutedEventArgs e) =>

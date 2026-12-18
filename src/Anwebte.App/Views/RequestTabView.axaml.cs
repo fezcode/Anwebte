@@ -84,7 +84,7 @@ public partial class RequestTabView : UserControl
         ExamplesButton.Flyout?.Hide();
         var status = tab.Response?.StatusText ?? "";
         var name = await Dialogs.PromptAsync(owner, "Save example", "Name", status.Length > 0 ? status : "Example", "Save");
-        if (name is not null) tab.SaveAsExample(name);
+        if (name is not null) await tab.SaveAsExampleAsync(name);
     }
 
     void ShowExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -101,6 +101,6 @@ public partial class RequestTabView : UserControl
         if (DataContext is not RequestTabViewModel tab || (sender as Control)?.DataContext is not Anwebte.Core.Model.ExampleSpec ex
             || TopLevel.GetTopLevel(this) is not Window owner) return;
         ExamplesButton.Flyout?.Hide();
-        if (await Dialogs.ConfirmAsync(owner, "Delete example", $"Delete the example \"{ex.Name}\"?", "Delete")) tab.DeleteExample(ex);
+        if (await Dialogs.ConfirmAsync(owner, "Delete example", $"Delete the example \"{ex.Name}\"?", "Delete")) await tab.DeleteExampleAsync(ex);
     }
 }

@@ -34,7 +34,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Body.Changed += Touch;
         Auth.Changed += Touch;
         LoadSpec(item.Spec);
-        ReloadExamples();
+        _ = ReloadExamplesAsync();
     }
 
     public string RelativePath { get; set; }
@@ -286,7 +286,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         HasConflict = false;
         IsDirty = false;
         OnPropertyChanged(nameof(Title));
-        ReloadExamples();
+        _ = ReloadExamplesAsync();
         return true;
     }
 
@@ -345,22 +345,32 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public System.Collections.ObjectModel.ObservableCollection<ExampleSpec> Examples { get; } = new();
     public bool HasExamples => Examples.Count > 0;
 
-    /// <summary>A live, readable response of a saved request can be kept as an example.</summary>
-    public bool CanSaveExample => !IsDraft && Response is { IsError: false, IsExample: false, IsBinary: false };
+    /// <summary>A live, readable response of a saved request can be kept as an example (not one too large to hold whole).</summary>
+    public bool CanSaveExample => !IsDraft && Response is { IsError: false, IsExample: false, IsBinary: false, IsLarge: false };
 
-    partial void OnResponseChanged(ResponseViewModel? value) => OnPropertyChanged(nameof(CanSaveExample));
+    partial void OnResponseChanged(ResponseViewModel? value)
+    {
+        OnPropertyChanged(nameof(CanSaveExample));
+        if (value is not null) value.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ResponseViewModel.IsLarge)) OnPropertyChanged(nameof(CanSaveExample)); };
+    }
+
     partial void OnIsDraftChanged(bool value) => OnPropertyChanged(nameof(CanSaveExample));
 
-    public void ReloadExamples()
+    /// <summary>Re-reads the request's examples off the UI thread.</summary>
+    public async Task ReloadExamplesAsync()
     {
+        if (IsDraft) { Examples.Clear(); OnPropertyChanged(nameof(HasExamples)); return; }
+        var item = Item;
+        IReadOnlyList<ExampleSpec>? list = null;
+        try { list = await Task.Run(() => _session.Store.Examples(item)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session.ReportError($"Could not read the saved examples: {e.Message}"); }
         Examples.Clear();
-        if (IsDraft) return;
-        _session.Try(() => { foreach (var e in _session.Store.Examples(Item)) Examples.Add(e); }, "Could not read the saved examples");
+        foreach (var e in list ?? []) Examples.Add(e);
         OnPropertyChanged(nameof(HasExamples));
     }
 
-    /// <summary>Writes the current response (status, headers, body) and the request as it is now beside the request.</summary>
-    public ExampleSpec? SaveAsExample(string name)
+    /// <summary>Writes the current response (status, headers, body) and the request as it is now beside the request, off the UI thread.</summary>
+    public async Task<ExampleSpec?> SaveAsExampleAsync(string name)
     {
         if (!CanSaveExample || Response is not { } response) return null;
         var example = new ExampleSpec
@@ -375,10 +385,16 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
             Language = response.Language,
             Request = ToSpec(),
         };
-        ExampleSpec? saved = null;
-        if (!_session.Try(() => saved = _session.Store.SaveExample(Item, example), $"Could not save the example \"{example.Name}\"")) return null;
-        ReloadExamples();
-        return Examples.FirstOrDefault(e => e.Slug == saved!.Slug) ?? saved;
+        var item = Item;
+        ExampleSpec saved;
+        try { saved = await Task.Run(() => _session.Store.SaveExample(item, example)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _session.ReportError($"Could not save the example \"{example.Name}\": {e.Message}");
+            return null;
+        }
+        await ReloadExamplesAsync();
+        return Examples.FirstOrDefault(e => e.Slug == saved.Slug) ?? saved;
     }
 
     public void ShowExample(ExampleSpec example)
@@ -389,10 +405,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         _ = response.LoadAsync();
     }
 
-    public void DeleteExample(ExampleSpec example)
+    public async Task DeleteExampleAsync(ExampleSpec example)
     {
         if (!_session.Try(() => _session.Store.DeleteExample(Item, example), $"Could not delete the example \"{example.Name}\"")) return;
-        ReloadExamples();
+        await ReloadExamplesAsync();
         if (Response is { IsExample: true }) { Response.Dispose(); Response = null; }
     }
 
@@ -439,13 +455,30 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     public IReadOnlyList<Core.CodeGen.ICodeGenerator> CodeGenerators => Core.CodeGen.CodeGenerators.All;
 
-    public string CodeText => ShowCode ? CodeGenerator.Generate(Render(CodeResolveVariables)) : "";
+    public string CodeText
+    {
+        get
+        {
+            if (!ShowCode) return "";
+            try { return CodeGenerator.Generate(Render(CodeResolveVariables)); }
+            catch (ArgumentException e) { return "Cannot generate code: " + e.Message.Split(" (Parameter")[0]; }
+        }
+    }
 
     partial void OnShowCodeChanged(bool value) => OnPropertyChanged(nameof(CodeText));
     partial void OnCodeGeneratorChanged(Core.CodeGen.ICodeGenerator value) => OnPropertyChanged(nameof(CodeText));
     partial void OnCodeResolveVariablesChanged(bool value) => OnPropertyChanged(nameof(CodeText));
 
-    public string CopyAsCurl(Core.CodeGen.CurlShell shell = Core.CodeGen.CurlShell.Bash) => Core.CodeGen.CurlGenerator.Generate(Render(), shell);
+    /// <summary>The request as a cURL command, or null when it cannot be one (an invalid method).</summary>
+    public string? CopyAsCurl(Core.CodeGen.CurlShell shell = Core.CodeGen.CurlShell.Bash)
+    {
+        try { return Core.CodeGen.CurlGenerator.Generate(Render(), shell); }
+        catch (ArgumentException e)
+        {
+            _session.ReportError("Cannot copy as cURL: " + e.Message.Split(" (Parameter")[0]);
+            return null;
+        }
+    }
 
     // ---- disk changes ----
 

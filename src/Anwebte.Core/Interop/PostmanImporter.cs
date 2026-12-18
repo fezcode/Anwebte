@@ -158,6 +158,16 @@ public static class PostmanImporter
         }
     }
 
+    /// <summary>Import with every unexpected shape reported as an <see cref="ImportException"/> rather than a crash.</summary>
+    public static ImportReport ImportSafely(string json, WorkspaceStore store)
+    {
+        try { return Import(json, store); }
+        catch (Exception e) when (e is InvalidOperationException or KeyNotFoundException or FormatException or ArgumentException or IndexOutOfRangeException)
+        {
+            throw new ImportException($"This Postman file has an unexpected shape ({e.Message}). What was read before that point was kept.", e);
+        }
+    }
+
     // ---- collections ----
 
     static void ImportCollection(JsonElement root, WorkspaceStore store, ImportReport report)
@@ -213,13 +223,14 @@ public static class PostmanImporter
             var ex = new ExampleSpec
             {
                 Name = Str(resp, "name") ?? "Example",
-                Status = resp.TryGetProperty("code", out var code) && code.TryGetInt32(out var c) ? c : 200,
+                Status = Prop(resp, "code", out var code) && code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var c) ? c : 200,
                 Reason = Str(resp, "status") ?? "",
-                Headers = Rows(resp, "header"),
+                // Cookies a server set are session state, not documentation (as with saved examples).
+                Headers = Rows(resp, "header").Where(h => !h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)).ToList(),
                 Body = Str(resp, "body") ?? "",
                 Language = Str(resp, "_postman_previewlanguage") ?? "text",
             };
-            if (resp.TryGetProperty("originalRequest", out var orig) && orig.ValueKind == JsonValueKind.Object) ex.Request = Request(orig, new ImportReport());
+            if (Prop(resp, "originalRequest", out var orig) && orig.ValueKind == JsonValueKind.Object) ex.Request = Request(orig, new ImportReport());
             store.SaveExample(r, ex);
             report.Examples++;
         }
@@ -234,7 +245,14 @@ public static class PostmanImporter
             spec.Params = CurlParser.QueryRows(spec.Url);
             return spec;
         }
-        spec.Method = (Str(req, "method") ?? "GET").ToUpperInvariant();
+        if (req.ValueKind != JsonValueKind.Object) return spec;
+        var method = (Str(req, "method") ?? "GET").Trim().ToUpperInvariant();
+        if (!CodeGen.RenderedRequest.IsToken(method))
+        {
+            report.Warnings.Add($"Method \"{Str(req, "method")}\" is not a valid HTTP method; the request was imported as GET.");
+            method = "GET";
+        }
+        spec.Method = method;
         spec.Description = Description(req);
         spec.Headers = Rows(req, "header");
         if (req.TryGetProperty("url", out var url))
@@ -253,7 +271,30 @@ public static class PostmanImporter
         }
         if (req.TryGetProperty("body", out var body) && body.ValueKind == JsonValueKind.Object) spec.Body = Body(body, report);
         if (req.TryGetProperty("auth", out var auth) && auth.ValueKind == JsonValueKind.Object) spec.Auth = Auth(auth, report);
+        SiftCredentials(spec, report);
         return spec;
+    }
+
+    /// <summary>
+    /// Literal credentials in headers (Authorization, API-key headers, Cookie) never reach a file: they move into the
+    /// request's auth (whose secrets go to the vault) or are left out with a warning. Headers that only reference a
+    /// {{variable}} hold no secret and stay.
+    /// </summary>
+    static void SiftCredentials(RequestSpec spec, ImportReport report)
+    {
+        var templated = spec.Headers.Where(h => h.Value.Contains("{{", StringComparison.Ordinal)).ToList();
+        spec.Headers = spec.Headers.Except(templated).ToList();
+        var authBefore = spec.Auth.Type;
+        var sifted = CurlParser.Sift(spec);
+        if (sifted.MovedCredentials > 0 && spec.Auth.Type != authBefore)
+            foreach (var (field, value) in spec.Auth.Fields)
+                if (RequestFileCodec.IsVaulted(field, value)) report.SecretsMoved++;
+        foreach (var h in sifted.DroppedHeaders)
+            report.Warnings.Add($"Left out the {h} header of \"{spec.Url}\" (a credential); add it back through a variable.");
+        if (sifted.Cookies.Count > 0)
+            report.Warnings.Add($"Left out the Cookie header of \"{spec.Url}\" (session values).");
+        // Keep header order: re-insert the templated headers after the sifted ones.
+        spec.Headers = [.. spec.Headers, .. templated];
     }
 
     static string BuildRaw(JsonElement url)
@@ -273,7 +314,7 @@ public static class PostmanImporter
             case "raw":
                 b.Mode = BodyMode.Raw;
                 b.Raw = Str(body, "raw") ?? "";
-                var lang = body.TryGetProperty("options", out var o) && o.TryGetProperty("raw", out var r) ? Str(r, "language") : null;
+                var lang = Prop(body, "options", out var o) && Prop(o, "raw", out var r) ? Str(r, "language") : null;
                 b.Language = lang switch { "json" => RawLanguage.Json, "xml" => RawLanguage.Xml, "html" => RawLanguage.Html, "javascript" => RawLanguage.JavaScript, _ => RawLanguage.Text };
                 break;
             case "urlencoded":
@@ -285,7 +326,9 @@ public static class PostmanImporter
                 b.FormData = Array(body, "formdata").Select(f =>
                 {
                     var isFile = Str(f, "type") == "file";
-                    var value = isFile ? f.TryGetProperty("src", out var src) ? src.ValueKind == JsonValueKind.Array ? src.EnumerateArray().FirstOrDefault().GetString() ?? "" : src.GetString() ?? "" : "" : ScalarText(f, "value");
+                    var value = isFile
+                        ? Prop(f, "src", out var src) ? src.ValueKind == JsonValueKind.Array ? src.EnumerateArray().Select(Text).FirstOrDefault() ?? "" : Text(src) : ""
+                        : ScalarText(f, "value");
                     return new FormRow(Str(f, "key") ?? "", value, isFile ? FormRowKind.File : FormRowKind.Text, !Bool(f, "disabled"), Str(f, "description"));
                 }).ToList();
                 break;
@@ -337,9 +380,9 @@ public static class PostmanImporter
         string pre = "", test = "";
         foreach (var ev in Array(el, "event"))
         {
-            if (!ev.TryGetProperty("script", out var script)) continue;
-            var code = script.TryGetProperty("exec", out var exec)
-                ? exec.ValueKind == JsonValueKind.Array ? string.Join("\n", exec.EnumerateArray().Select(x => x.GetString())) : exec.GetString() ?? ""
+            if (!Prop(ev, "script", out var script)) continue;
+            var code = Prop(script, "exec", out var exec)
+                ? exec.ValueKind == JsonValueKind.Array ? string.Join("\n", exec.EnumerateArray().Select(Text)) : Text(exec)
                 : "";
             switch (Str(ev, "listen"))
             {
@@ -383,8 +426,10 @@ public static class PostmanImporter
 
     // ---- JSON helpers ----
 
+    /// <summary>The object elements of an array property; anything else in it (numbers, strings) is skipped.</summary>
     static IEnumerable<JsonElement> Array(JsonElement el, string name) =>
-        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray() : [];
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var a) && a.ValueKind == JsonValueKind.Array
+            ? a.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object) : [];
 
     static IEnumerable<JsonElement> Values(JsonElement el, string name) => Array(el, name);
 
@@ -400,9 +445,15 @@ public static class PostmanImporter
         _ => v.GetRawText(),
     };
 
-    static string ScalarText(JsonElement el, string name) => el.TryGetProperty(name, out var v) ? Text(v) : "";
+    static string ScalarText(JsonElement el, string name) => el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) ? Text(v) : "";
 
-    static bool Bool(JsonElement el, string name) => el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+    static bool Bool(JsonElement el, string name) => el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
+
+    static bool Prop(JsonElement el, string name, out JsonElement value)
+    {
+        value = default;
+        return el.ValueKind == JsonValueKind.Object && el.TryGetProperty(name, out value);
+    }
 
     static string Description(JsonElement el) =>
         el.ValueKind == JsonValueKind.Object && el.TryGetProperty("description", out var d)

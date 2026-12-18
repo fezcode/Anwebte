@@ -20,6 +20,10 @@
     <TextBox Grid.Row="1" IsVisible="{Binding IsBulk}" Text="{Binding BulkText}" AcceptsReturn="True" TextWrapping="NoWrap" Name="BulkBox"
              FontFamily="{StaticResource Mono}" FontSize="12.5" BorderThickness="0" Padding="14,8" Background="Transparent"
              VerticalContentAlignment="Top" Watermark="key: value"/>
+    <Border Grid.Row="1" VerticalAlignment="Bottom" Background="{DynamicResource HeaderFill}" Padding="14,6" ZIndex="1"
+            IsVisible="{Binding BulkUnavailable, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+      <TextBlock Text="{Binding BulkUnavailable}" Classes="muted" FontSize="12" TextWrapping="Wrap"/>
+    </Border>
     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsBulk}">
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>

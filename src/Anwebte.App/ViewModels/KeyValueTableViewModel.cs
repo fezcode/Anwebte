@@ -23,53 +23,87 @@ public sealed partial class KeyValueTableViewModel : ObservableObject
 {
     bool _loading;
     bool _bulkSync;
+    /// <summary>The rows as they were when bulk mode opened (or the table was reloaded); text lines are matched against these.</summary>
+    List<FormRow> _bulkBase = [];
 
     /// <summary>Shows the rows as text, one <c>key: value</c> per line; a leading <c>//</c> disables a row.</summary>
     [ObservableProperty] bool _isBulk;
     [ObservableProperty] string _bulkText = "";
+    /// <summary>Why bulk mode could not open (a value spans lines), or empty.</summary>
+    [ObservableProperty] string _bulkUnavailable = "";
 
     partial void OnIsBulkChanged(bool value)
     {
         if (!value) return;
+        var rows = Rows.Where(r => !r.IsPlaceholder).Select(r => r.ToFormRow()).ToList();
+        if (rows.FirstOrDefault(r => r.Value.Contains('\n') || r.Value.Contains('\r')) is { } multi)
+        {
+            BulkUnavailable = $"\"{multi.Key}\" has a value of more than one line, which bulk edit cannot show; edit it in the table.";
+            IsBulk = false;
+            return;
+        }
+        BulkUnavailable = "";
+        SyncBulkText(rows);
+    }
+
+    void SyncBulkText(List<FormRow> rows)
+    {
+        _bulkBase = rows;
         _bulkSync = true;
-        BulkText = ToBulk(Rows.Where(r => !r.IsPlaceholder).Select(r => r.ToFormRow()));
+        BulkText = ToBulk(rows);
         _bulkSync = false;
     }
 
     partial void OnBulkTextChanged(string value)
     {
         if (_bulkSync || !IsBulk) return;
-        // Descriptions and file flags have no place in the text; keep them for keys that are still there.
-        var previous = Rows.Where(r => !r.IsPlaceholder).ToList();
-        LoadRows(FromBulk(value).Select(r =>
+        // Descriptions and file flags have no place in the text. Each line takes them from the row it came from:
+        // the same key if there is one, else the row at the same position (so fixing a key's spelling keeps them).
+        var parsed = FromBulk(value).ToList();
+        var used = new bool[_bulkBase.Count];
+        var origins = new FormRow?[parsed.Count];
+        for (var i = 0; i < parsed.Count; i++)
         {
-            var match = previous.FirstOrDefault(p => p.Key == r.Key);
-            if (match is not null) previous.Remove(match);
-            return new KeyValueRowViewModel { Key = r.Key, Value = r.Value, Enabled = r.Enabled, Description = match?.Description ?? "", IsFile = match?.IsFile ?? false };
+            var k = _bulkBase.FindIndex(b => b.Key == parsed[i].Key);
+            if (k >= 0 && !used[k]) { used[k] = true; origins[i] = _bulkBase[k]; }
+        }
+        for (var i = 0; i < parsed.Count; i++)
+            if (origins[i] is null && i < _bulkBase.Count && !used[i]) { used[i] = true; origins[i] = _bulkBase[i]; }
+        _bulkSync = true;
+        LoadRows(parsed.Select((r, i) => new KeyValueRowViewModel
+        {
+            Key = r.Key, Value = r.Value, Enabled = r.Enabled,
+            Description = origins[i]?.Description ?? "", IsFile = origins[i]?.Kind == FormRowKind.File,
         }));
+        _bulkSync = false;
         Changed?.Invoke();
     }
 
     public static string ToBulk(IEnumerable<FormRow> rows) => string.Join("\n", rows.Select(r =>
         (r.Enabled ? "" : "// ") + r.Key + ":" + (r.Value.Length > 0 ? " " + r.Value : "")));
 
+    /// <summary>One row per non-blank line. The key ends at the first ": " (so keys may hold a colon); the value keeps its spaces.</summary>
     public static IEnumerable<FormRow> FromBulk(string text)
     {
-        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        foreach (var raw in text.Split('\n'))
         {
-            var line = raw.Trim();
-            if (line.Length == 0) continue;
+            var line = raw.TrimEnd('\r');
+            if (line.Trim().Length == 0) continue;
             var enabled = true;
-            if (line.StartsWith("//", StringComparison.Ordinal))
+            if (line.TrimStart().StartsWith("//", StringComparison.Ordinal))
             {
                 enabled = false;
-                line = line[2..].TrimStart();
-                if (line.Length == 0) continue;
+                line = line.TrimStart()[2..];
+                if (line.StartsWith(' ')) line = line[1..];
+                if (line.Trim().Length == 0) continue;
             }
-            var colon = line.IndexOf(':');
-            var key = colon < 0 ? line : line[..colon].TrimEnd();
-            var value = colon < 0 ? "" : line[(colon + 1)..].TrimStart();
-            yield return new FormRow(key, value, FormRowKind.Text, enabled, null);
+            string key, value;
+            var sep = line.IndexOf(": ", StringComparison.Ordinal);
+            if (sep >= 0) { key = line[..sep]; value = line[(sep + 2)..]; }
+            else if (line.EndsWith(':')) { key = line[..^1]; value = ""; }
+            else if (line.IndexOf(':') is var c and >= 0) { key = line[..c]; value = line[(c + 1)..]; }
+            else { key = line; value = ""; }
+            yield return new FormRow(key.Trim(), value, FormRowKind.Text, enabled, null);
         }
     }
 
@@ -109,6 +143,7 @@ public sealed partial class KeyValueTableViewModel : ObservableObject
         }
         if (AllowAdd) AddPlaceholder();
         _loading = false;
+        if (IsBulk && !_bulkSync) SyncBulkText(Rows.Where(r => !r.IsPlaceholder).Select(r => r.ToFormRow()).ToList());
     }
 
     public List<KeyValueRow> ToRows() => Rows.Where(r => !r.IsPlaceholder).Select(r => r.ToRow()).ToList();

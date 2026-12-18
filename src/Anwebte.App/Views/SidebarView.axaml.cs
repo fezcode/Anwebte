@@ -136,7 +136,7 @@ public partial class SidebarView : UserControl
         if (MenuNode(sender) is not { Item: Anwebte.Core.Model.RequestItem r } || TopLevel.GetTopLevel(this) is not Window owner
             || owner.DataContext is not MainWindowViewModel main) return;
         var tab = main.Open(r);
-        if (owner.Clipboard is { } clipboard) await clipboard.SetTextAsync(tab.CopyAsCurl());
+        if (owner.Clipboard is { } clipboard && tab.CopyAsCurl() is { } curl) await clipboard.SetTextAsync(curl);
         main.InfoText = "Copied the request as a cURL command.";
     }
 

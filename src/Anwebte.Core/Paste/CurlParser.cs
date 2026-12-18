@@ -145,7 +145,7 @@ public static partial class CurlParser
                     if (feq <= 0) break;
                     var key = f[..feq];
                     var value = f[(feq + 1)..];
-                    if (value.StartsWith('@'))
+                    if (t != "--form-string" && value.StartsWith('@'))
                     {
                         var semi = value.IndexOf(';');
                         form.Add(new FormRow(key, (semi > 0 ? value[1..semi] : value[1..]).Trim('"'), FormRowKind.File));
@@ -275,7 +275,9 @@ public static partial class CurlParser
     /// <summary>Windows cmd: drop ^-newline continuations, then ^X becomes X.</summary>
     static string UnCmd(string text)
     {
-        text = Regex.Replace(text, @"\^\r?\n", " ");
+        // ^ + newline + newline is a literal newline inside a value; ^ + newline alone continues the line.
+        text = Regex.Replace(text, @"\^\r?\n\r?\n", "\u0001");
+        text = Regex.Replace(text, @"\^\r?\n", " ").Replace('\u0001', '\n');
         var sb = new StringBuilder();
         for (var i = 0; i < text.Length; i++)
         {

@@ -69,10 +69,24 @@ public class CodeGenTests
                 break;
             case "curl" or "wget" or "httpie":
                 // Git's bash, not WSL's (which cannot see Windows paths).
-                var gitBash = @"C:\Program Files\Git\bin\bash.exe";
-                if (File.Exists(gitBash)) Check(gitBash, "sh", code, f => $"-n \"{f}\"");
+                if (GitBash() is { } gitBash) Check(gitBash, "sh", code, f => $"-n \"{f}\"");
                 break;
         }
+    }
+
+    /// <summary>Git for Windows' bash, found next to git.exe on PATH (Git may live anywhere), else the default install.</summary>
+    static string? GitBash()
+    {
+        var candidates = new List<string> { @"C:\Program Files\Git\bin\bash.exe" };
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!File.Exists(Path.Combine(dir, "git.exe"))) continue;
+            var root = Path.GetDirectoryName(dir.TrimEnd('\\', '/'));
+            if (root is null) continue;
+            candidates.Add(Path.Combine(root, "bin", "bash.exe"));
+            candidates.Add(Path.Combine(root, "usr", "bin", "bash.exe"));
+        }
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     static void Check(string tool, string ext, string code, Func<string, string> args)

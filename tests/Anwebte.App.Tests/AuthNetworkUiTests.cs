@@ -268,7 +268,7 @@ public class ImportUiTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [Fact]
-    public void ImportFile_ShowsReportAndRebuildsSidebar()
+    public async Task ImportFile_ShowsReportAndRebuildsSidebar()
     {
         var root = _dir.File("ws");
         WorkspaceStore.Create(root, "W");
@@ -276,11 +276,13 @@ public class ImportUiTests : IDisposable
         var vm = new MainWindowViewModel(session, new ThemeManager());
         var file = _dir.File("c.postman_collection.json");
         File.WriteAllText(file, """{"info":{"name":"Imported","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"Ping","request":{"method":"GET","url":"https://x.test/ping"}}]}""");
-        vm.ImportFiles([file]);
+        var import = vm.ImportFilesAsync([file]);
+        Assert.False(import.IsCompleted, "the import should run off the calling thread");
+        await import;
         Assert.Equal("Imported 1 collection, 1 request.", vm.InfoText);
         Assert.Equal("Imported", Assert.Single(vm.SidebarVm.Collections).Name);
         File.WriteAllText(file, "{}");
-        vm.ImportFiles([file]);
+        await vm.ImportFilesAsync([file]);
         Assert.Contains("not a Postman", vm.ErrorText);
     }
 }
@@ -369,11 +371,28 @@ public class DiffAndCompareTests : IDisposable
         await tab.SendCommand.ExecuteAsync(null);
         var diff = tab.Response!.Diff!;
         diff.SelectedSource = diff.Sources.First(s => s.Label == "Previous response");
+        await diff.Settled;
         Assert.Contains(diff.Entries, e => e.Path == "$.query" && e.Kind == Core.Query.DiffKind.Changed);
         diff.IgnorePaths = "$.query";
+        await diff.Settled;
         Assert.Equal("No differences", diff.Summary);
         diff.SelectedSource = diff.Sources.First(s => s.Label == "Example: Golden");
+        await diff.Settled;
         Assert.Contains(diff.Entries, e => e.Path == "$.method");
+    }
+
+    [Fact]
+    public async Task ResponseDiff_Typing_DoesNotBlock()
+    {
+        static string Big(int seed) => "[" + string.Join(",", Enumerable.Range(0, 60_000).Select(i =>
+            $"{{\"id\":{i},\"name\":\"user {i}\",\"updatedAt\":\"2026-12-{(i + seed) % 28 + 1:00}\",\"tags\":[\"a\",\"b\"]}}")) + "]";
+        var diff = new ResponseDiffViewModel(Big(1), "json", [new DiffSource("Previous response", Big(2), "json")]);
+        Assert.NotEqual("No differences", diff.Summary);
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var partial in new[] { "$", "$..", "$..up", "$..updatedAt" }) diff.IgnorePaths = partial;
+        Assert.True(sw.ElapsedMilliseconds < 100, $"typing took {sw.ElapsedMilliseconds} ms on the calling thread");
+        await diff.Settled;
+        Assert.Equal("No differences", diff.Summary);
     }
 
     [Fact]
@@ -476,7 +495,9 @@ public class SplitExamplesBulkTests : IDisposable
         Assert.False(tab.CanSaveExample);
         await tab.SendCommand.ExecuteAsync(null);
         Assert.True(tab.CanSaveExample);
-        var saved = tab.SaveAsExample("Happy path")!;
+        var saving = tab.SaveAsExampleAsync("Happy path");
+        Assert.False(saving.IsCompleted, "the example should be written off the calling thread");
+        var saved = (await saving)!;
         Assert.Equal("Happy path", Assert.Single(tab.Examples).Name);
         var stored = Assert.Single(session.Store.Examples(r));
         Assert.Equal(200, stored.Status);
@@ -488,9 +509,26 @@ public class SplitExamplesBulkTests : IDisposable
         tab.ShowExample(saved);
         Assert.Equal("200 OK", tab.Response!.StatusText);
         Assert.True(tab.Response.IsExample);
-        tab.DeleteExample(saved);
+        await tab.DeleteExampleAsync(saved);
         Assert.Empty(tab.Examples);
         Assert.Empty(session.Store.Examples(r));
+    }
+
+    [Fact]
+    public async Task Examples_LargeResponse_NotOffered()
+    {
+        using var session = Open("ws-large");
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://x.example" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.Response = new ResponseViewModel(new Anwebte.Core.Http.ResponseResult
+        {
+            Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = "https://x.example",
+            Body = Anwebte.Core.Http.ResponseBody.FromText(new string('a', ResponseViewModel.MaxDisplayChars + 10), "text/plain"),
+        });
+        await tab.Response.LoadAsync();
+        Assert.True(tab.Response.IsLarge);
+        Assert.False(tab.CanSaveExample);
+        Assert.Null(await tab.SaveAsExampleAsync("too big"));
     }
 
     [Fact]
@@ -633,5 +671,78 @@ public class PasteAndPreviewTests : IDisposable
         Assert.DoesNotContain("t0k", File.ReadAllText(session.Store.FileOf(r)));
         tab.UndoCurlPaste();
         Assert.Equal("https://old.example", tab.Url);
+    }
+}
+
+public class CodePanelSafetyTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void InvalidMethod_ShowsMessageInsteadOfCrashing()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://x.example" });
+        var tab = new RequestTabViewModel(session, r) { Method = "GET; Start-Process calc" };
+        tab.ShowCode = true;
+        Assert.Contains("not a valid HTTP method", tab.CodeText);
+        Assert.DoesNotContain("Start-Process calc\n", tab.CodeText.Replace("\r", ""));
+        Assert.Null(tab.CopyAsCurl());
+    }
+}
+
+public class BulkEditSafetyTests
+{
+    [Fact]
+    public void BulkEdit_TypingAKeyFix_KeepsDescriptionAndFile()
+    {
+        var t = new KeyValueTableViewModel();
+        t.LoadForm([new FormRow("avatr", "img/a.png", FormRowKind.File, true, "the picture"), new FormRow("name", "Ada", FormRowKind.Text, true, "who")]);
+        t.IsBulk = true;
+        // Typed one character at a time: "avatr" → "avata" → "avat" → … → "avatar".
+        foreach (var k in new[] { "avat", "avata", "avatar" }) t.BulkText = $"{k}: img/a.png\nname: Ada";
+        t.IsBulk = false;
+        var rows = t.ToFormRows();
+        Assert.Equal(("avatar", "img/a.png", FormRowKind.File, "the picture"), (rows[0].Key, rows[0].Value, rows[0].Kind, rows[0].Description));
+        Assert.Equal("who", rows[1].Description);
+    }
+
+    [Fact]
+    public void BulkEdit_ColonInKey_AndSpacesInValue()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("filter[date:gte]", "2026"), new KeyValueRow("pad", "  two spaces  ")]);
+        t.IsBulk = true;
+        t.BulkText = t.BulkText + "\n";
+        t.IsBulk = false;
+        var rows = t.ToRows();
+        Assert.Equal([("filter[date:gte]", "2026"), ("pad", "  two spaces  ")], rows.Select(r => (r.Key, r.Value)));
+    }
+
+    [Fact]
+    public void BulkEdit_MultilineValue_BlocksBulkMode()
+    {
+        var t = new KeyValueTableViewModel();
+        t.LoadForm([new FormRow("json", "{\n  \"a\": 1\n}")]);
+        t.IsBulk = true;
+        Assert.False(t.IsBulk);
+        Assert.Contains("more than one line", t.BulkUnavailable);
+        Assert.Equal("{\n  \"a\": 1\n}", t.ToFormRows()[0].Value);
+    }
+
+    [Fact]
+    public void BulkEdit_LoadWhileBulk_RefreshesText()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("a", "1")]);
+        t.IsBulk = true;
+        t.Load([new KeyValueRow("a", "1"), new KeyValueRow("b", "2")]);
+        Assert.Equal("a: 1\nb: 2", t.BulkText);
+        t.BulkText = "a: 1\nb: 3";
+        Assert.Equal("3", t.ToRows()[1].Value);
     }
 }

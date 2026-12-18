@@ -115,28 +115,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             InfoText = $"Exported \"{env.Name}\" as a Postman environment.";
     }
 
-    /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened.</summary>
-    public void ImportFiles(IEnumerable<string> paths)
+    /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened. File reading and writing run off the UI thread.</summary>
+    public async Task ImportFilesAsync(IEnumerable<string> paths)
     {
-        var report = new Core.Interop.ImportReport();
-        foreach (var path in paths)
+        var list = paths.ToList();
+        var store = Session.Store;
+        var (report, errors) = await Task.Run(() =>
         {
-            try
+            var report = new Core.Interop.ImportReport();
+            var errors = new List<string>();
+            foreach (var path in list)
             {
-                var r = Core.Interop.Importers.Import(File.ReadAllText(path), Session.Store);
-                report.Collections += r.Collections;
-                report.Folders += r.Folders;
-                report.Requests += r.Requests;
-                report.Examples += r.Examples;
-                report.Environments += r.Environments;
-                report.SecretsMoved += r.SecretsMoved;
-                report.Warnings.AddRange(r.Warnings);
+                try
+                {
+                    var r = Core.Interop.Importers.Import(File.ReadAllText(path), store);
+                    report.Collections += r.Collections;
+                    report.Folders += r.Folders;
+                    report.Requests += r.Requests;
+                    report.Examples += r.Examples;
+                    report.Environments += r.Environments;
+                    report.SecretsMoved += r.SecretsMoved;
+                    report.Warnings.AddRange(r.Warnings);
+                }
+                catch (Exception e) when (e is Core.Interop.ImportException or IOException or UnauthorizedAccessException)
+                {
+                    errors.Add($"{Path.GetFileName(path)}: {e.Message}");
+                }
             }
-            catch (Exception e) when (e is Core.Interop.ImportException or IOException or UnauthorizedAccessException)
-            {
-                ErrorText = $"{Path.GetFileName(path)}: {e.Message}";
-            }
-        }
+            return (report, errors);
+        });
+        if (errors.Count > 0) ErrorText = string.Join(" ", errors);
         SidebarVm.Rebuild();
         OnPropertyChanged(nameof(EnvironmentChoices));
         if (report.Collections + report.Environments + report.Requests > 0 || report.Warnings.Count > 0)

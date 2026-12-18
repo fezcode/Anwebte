@@ -27,7 +27,7 @@ public static class CodeGenerators
 internal static class Esc
 {
     /// <summary>A C-family double-quoted literal (C#, Java, Go, JS, Rust, Swift).</summary>
-    public static string Dq(string s, bool dollar = false, bool rubyInterp = false)
+    public static string Dq(string s, bool dollar = false, bool rubyInterp = false, bool braceUnicode = false)
     {
         var sb = new StringBuilder("\"");
         for (var i = 0; i < s.Length; i++)
@@ -41,9 +41,10 @@ internal static class Esc
                 case '\r': sb.Append("\\r"); break;
                 case '\t': sb.Append("\\t"); break;
                 case '$' when dollar: sb.Append("\\$"); break;
-                case '#' when rubyInterp && i + 1 < s.Length && s[i + 1] == '{': sb.Append("\\#"); break;
+                case '#' when rubyInterp && i + 1 < s.Length && s[i + 1] is '{' or '@' or '$': sb.Append("\\#"); break;
                 default:
-                    if (c < 0x20) sb.Append($"\\u{(int)c:x4}");
+                    if (c < 0x20 && braceUnicode) sb.Append($"\\u{{{(int)c:x}}}");
+                    else if (c < 0x20) sb.Append($"\\u{(int)c:x4}");
                     else sb.Append(c);
                     break;
             }
@@ -52,7 +53,20 @@ internal static class Esc
     }
 
     /// <summary>A single-quoted literal where the quote is doubled (PowerShell) or backslash-escaped (PHP, JS).</summary>
-    public static string PsSq(string s) => "'" + s.Replace("'", "''") + "'";
+    /// <remarks>PowerShell also ends a single-quoted string at U+2018–U+201B, so those are doubled too.</remarks>
+    public static string PsSq(string s)
+    {
+        var sb = new StringBuilder("'");
+        foreach (var c in s)
+        {
+            if (c is '\'' or '\u2018' or '\u2019' or '\u201A' or '\u201B') sb.Append(c);
+            sb.Append(c);
+        }
+        return sb.Append('\'').ToString();
+    }
+
+    /// <summary>A double-quoted Rust or Swift literal: control characters as <c>\u{X}</c>.</summary>
+    public static string DqBrace(string s) => Dq(s, braceUnicode: true);
 
     public static string PhpSq(string s) => "'" + s.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
 
@@ -538,17 +552,17 @@ sealed class RustCode : ICodeGenerator
         {
             sb.AppendLine("    let form = reqwest::blocking::multipart::Form::new()");
             foreach (var p in r.Form)
-                sb.AppendLine(p.IsFile ? $"        .file({Esc.Dq(p.Name)}, {Esc.Dq(p.Value)})?" : $"        .text({Esc.Dq(p.Name)}, {Esc.Dq(p.Value)})");
+                sb.AppendLine(p.IsFile ? $"        .file({Esc.DqBrace(p.Name)}, {Esc.DqBrace(p.Value)})?" : $"        .text({Esc.DqBrace(p.Name)}, {Esc.DqBrace(p.Value)})");
             sb.AppendLine("        ;");
         }
-        sb.AppendLine($"    let response = client.request(reqwest::Method::from_bytes(b{Esc.Dq(r.Method)})?, {Esc.Dq(r.Url)})");
+        sb.AppendLine($"    let response = client.request(reqwest::Method::from_bytes(b{Esc.DqBrace(r.Method)})?, {Esc.DqBrace(r.Url)})");
         foreach (var h in r.BodyKind == RenderedBodyKind.Form ? Esc.HeadersExcept(r, "Content-Type") : r.Headers)
-            sb.AppendLine($"        .header({Esc.Dq(h.Key)}, {Esc.Dq(h.Value)})");
+            sb.AppendLine($"        .header({Esc.DqBrace(h.Key)}, {Esc.DqBrace(h.Value)})");
         switch (r.BodyKind)
         {
-            case RenderedBodyKind.Text or RenderedBodyKind.UrlEncoded: sb.AppendLine($"        .body({Esc.Dq(r.BodyAsText())})"); break;
+            case RenderedBodyKind.Text or RenderedBodyKind.UrlEncoded: sb.AppendLine($"        .body({Esc.DqBrace(r.BodyAsText())})"); break;
             case RenderedBodyKind.Form: sb.AppendLine("        .multipart(form)"); break;
-            case RenderedBodyKind.File: sb.AppendLine($"        .body(std::fs::read({Esc.Dq(r.FilePath!)})?)"); break;
+            case RenderedBodyKind.File: sb.AppendLine($"        .body(std::fs::read({Esc.DqBrace(r.FilePath!)})?)"); break;
         }
         sb.AppendLine("        .send()?;");
         sb.AppendLine("    println!(\"{} {}\", response.status(), response.text()?);");
@@ -564,17 +578,20 @@ sealed class SwiftCode : ICodeGenerator
     public string Label => "Swift (URLSession)";
     public string Language => "text";
 
+    /// <summary>A name inside a Content-Disposition header inside a Swift literal: no quotes, Swift escapes for the rest.</summary>
+    static string SwiftName(string s) => Esc.DqBrace(s.Replace("\"", ""))[1..^1];
+
     public string Generate(RenderedRequest r)
     {
         var sb = new StringBuilder("import Foundation\n\n");
-        sb.AppendLine($"var request = URLRequest(url: URL(string: {Esc.Dq(r.Url)})!)");
-        sb.AppendLine($"request.httpMethod = {Esc.Dq(r.Method)}");
+        sb.AppendLine($"var request = URLRequest(url: URL(string: {Esc.DqBrace(r.Url)})!)");
+        sb.AppendLine($"request.httpMethod = {Esc.DqBrace(r.Method)}");
         foreach (var h in r.BodyKind == RenderedBodyKind.Form ? Esc.HeadersExcept(r, "Content-Type") : r.Headers)
-            sb.AppendLine($"request.addValue({Esc.Dq(h.Value)}, forHTTPHeaderField: {Esc.Dq(h.Key)})");
+            sb.AppendLine($"request.addValue({Esc.DqBrace(h.Value)}, forHTTPHeaderField: {Esc.DqBrace(h.Key)})");
         switch (r.BodyKind)
         {
-            case RenderedBodyKind.Text or RenderedBodyKind.UrlEncoded: sb.AppendLine($"request.httpBody = {Esc.Dq(r.BodyAsText())}.data(using: .utf8)"); break;
-            case RenderedBodyKind.File: sb.AppendLine($"request.httpBody = try Data(contentsOf: URL(fileURLWithPath: {Esc.Dq(r.FilePath!)}))"); break;
+            case RenderedBodyKind.Text or RenderedBodyKind.UrlEncoded: sb.AppendLine($"request.httpBody = {Esc.DqBrace(r.BodyAsText())}.data(using: .utf8)"); break;
+            case RenderedBodyKind.File: sb.AppendLine($"request.httpBody = try Data(contentsOf: URL(fileURLWithPath: {Esc.DqBrace(r.FilePath!)}))"); break;
             case RenderedBodyKind.Form:
                 sb.AppendLine("let boundary = UUID().uuidString");
                 sb.AppendLine("request.addValue(\"multipart/form-data; boundary=\\(boundary)\", forHTTPHeaderField: \"Content-Type\")");
@@ -584,14 +601,14 @@ sealed class SwiftCode : ICodeGenerator
                     sb.AppendLine("body.append(\"--\\(boundary)\\r\\n\".data(using: .utf8)!)");
                     if (p.IsFile)
                     {
-                        sb.AppendLine($"body.append(\"Content-Disposition: form-data; name=\\\"{p.Name.Replace("\"", "")}\\\"; filename=\\\"{Esc.FileName(p.Value).Replace("\"", "")}\\\"\\r\\n\\r\\n\".data(using: .utf8)!)");
-                        sb.AppendLine($"body.append(try Data(contentsOf: URL(fileURLWithPath: {Esc.Dq(p.Value)})))");
+                        sb.AppendLine($"body.append(\"Content-Disposition: form-data; name=\\\"{SwiftName(p.Name)}\\\"; filename=\\\"{SwiftName(Esc.FileName(p.Value))}\\\"\\r\\n\\r\\n\".data(using: .utf8)!)");
+                        sb.AppendLine($"body.append(try Data(contentsOf: URL(fileURLWithPath: {Esc.DqBrace(p.Value)})))");
                         sb.AppendLine("body.append(\"\\r\\n\".data(using: .utf8)!)");
                     }
                     else
                     {
-                        sb.AppendLine($"body.append(\"Content-Disposition: form-data; name=\\\"{p.Name.Replace("\"", "")}\\\"\\r\\n\\r\\n\".data(using: .utf8)!)");
-                        sb.AppendLine($"body.append({Esc.Dq(p.Value)}.data(using: .utf8)!)");
+                        sb.AppendLine($"body.append(\"Content-Disposition: form-data; name=\\\"{SwiftName(p.Name)}\\\"\\r\\n\\r\\n\".data(using: .utf8)!)");
+                        sb.AppendLine($"body.append({Esc.DqBrace(p.Value)}.data(using: .utf8)!)");
                         sb.AppendLine("body.append(\"\\r\\n\".data(using: .utf8)!)");
                     }
                 }
@@ -658,10 +675,11 @@ sealed class HttpieCode : ICodeGenerator
         switch (r.BodyKind)
         {
             case RenderedBodyKind.UrlEncoded:
-                foreach (var p in r.UrlEncoded) parts.Add(Esc.ShSq($"{p.Key}={p.Value}"));
+                foreach (var p in r.UrlEncoded) parts.Add(Esc.ShSq($"{p.Key}={(p.Value.StartsWith('@') ? "\\" : "")}{p.Value}"));
                 break;
             case RenderedBodyKind.Form:
-                foreach (var p in r.Form) parts.Add(Esc.ShSq(p.IsFile ? $"{p.Name}@{p.Value}" : $"{p.Name}={p.Value}"));
+                // A text value starting with @ would make HTTPie embed a file (name=@path); the backslash keeps it literal.
+                foreach (var p in r.Form) parts.Add(Esc.ShSq(p.IsFile ? $"{p.Name}@{p.Value}" : $"{p.Name}={(p.Value.StartsWith('@') ? "\\" : "")}{p.Value}"));
                 break;
             case RenderedBodyKind.Text:
                 stdin = " <<< " + Esc.ShSq(r.BodyText);
