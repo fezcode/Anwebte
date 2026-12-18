@@ -133,8 +133,24 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
 
     public bool HasTree => Tree.Count > 0;
     public bool IsTreeView => View == "tree";
-    public bool IsPreviewView => View == "preview";
-    public bool IsTextView => View is not "tree" and not "preview";
+    public bool IsPreviewView => View is "preview" or "visualize";
+    public bool IsVisualizeView => View == "visualize";
+    public bool IsTextView => View is not "tree" and not "preview" and not "visualize";
+
+    /// <summary>The HTML a test script made with pm.visualizer.set, shown in the Visualize view.</summary>
+    [ObservableProperty] string? _visualization;
+    public bool CanVisualize => Visualization is { Length: > 0 };
+
+    /// <summary>A note when the template asks for files from the network, which the visualizer never loads.</summary>
+    public string? VisualizationNote => Visualization is { } v && System.Text.RegularExpressions.Regex.IsMatch(v, @"(src|href)\s*=\s*[""']?\s*(https?:)?//", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+        ? "This visualization asks for files from the network, which ANWEBTE never loads: make the template self-contained (inline scripts and styles)." : null;
+
+    partial void OnVisualizationChanged(string? value)
+    {
+        OnPropertyChanged(nameof(CanVisualize));
+        OnPropertyChanged(nameof(VisualizationNote));
+        if (value is null && View == "visualize") View = "pretty";
+    }
     /// <summary>HTML bodies (that fit in memory) can be rendered, offline and with scripts off.</summary>
     public bool CanPreview => Language == "html" && !IsBinary && !IsLarge && RawText is not null && RawText.Length <= MaxPreviewChars;
     public const int MaxPreviewChars = 1_500_000;

@@ -26,6 +26,7 @@ referenced below. Versions and download sources of the bundled JavaScript files 
 | [crypto-js](https://github.com/brix/crypto-js) 4.2.0 | `CryptoJS` (bundled JS) | MIT, Copyright (c) 2009-2013 Jeff Mott, 2013-2016 Evan Vosberg |
 | [ajv](https://github.com/ajv-validator/ajv) 8.17.1 | JSON Schema checks (bundled JS) | MIT, Copyright (c) 2015-2021 Evgeny Poberezkin |
 | [tv4](https://github.com/geraintluff/tv4) 1.3.0 | `tv4` schema checks (bundled JS) | Public domain, or MIT |
+| [Handlebars](https://github.com/handlebars-lang/handlebars.js) 4.7.8 | `pm.visualizer` templates (bundled JS) | MIT, Copyright (C) 2011-2019 by Yehuda Katz |
 | [uuid](https://github.com/uuidjs/uuid) 8.3.2 | `require('uuid')` (bundled JS) | MIT, Copyright (c) 2010-2020 Robert Kieffer and other contributors |
 
 ## MIT License

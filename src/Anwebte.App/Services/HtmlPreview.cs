@@ -6,7 +6,8 @@ namespace Anwebte.App.Services;
 public interface IHtmlPreview
 {
     bool IsAvailable { get; }
-    Control Create(string html);
+    /// <param name="allowScripts">Inline scripts may run (the visualizer); the network stays blocked either way.</param>
+    Control Create(string html, bool allowScripts = false);
 }
 
 public static class HtmlPreview
@@ -28,5 +29,5 @@ public sealed class WebView2Preview : IHtmlPreview
         catch (Exception e) when (e is Microsoft.Web.WebView2.Core.WebView2RuntimeNotFoundException or DllNotFoundException or BadImageFormatException) { return false; }
     }
 
-    public Control Create(string html) => new WebView2Host(html);
+    public Control Create(string html, bool allowScripts = false) => new WebView2Host(html, allowScripts);
 }

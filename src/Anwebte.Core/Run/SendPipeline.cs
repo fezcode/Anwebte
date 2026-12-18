@@ -15,7 +15,11 @@ public sealed record SendOptions(VariableScopes Scopes, EnvironmentDef? Environm
 public sealed record SendOutcome(
     ResponseResult Response, RequestSpec Sent, IReadOnlyList<TestResult> Tests, IReadOnlyList<ConsoleEntry> Console,
     IReadOnlyList<VariableChange> Changes, IReadOnlyList<TracedUse> Uses, bool Skipped, string? NextRequest, bool NextRequestSet,
-    VariableScopes Scopes);
+    VariableScopes Scopes)
+{
+    /// <summary>The HTML a script made with pm.visualizer.set (null when none).</summary>
+    public string? Visualization { get; init; }
+}
 
 /// <summary>
 /// One send, Postman's way: pre-request scripts (collection, folders, request), the request, test scripts in the same
@@ -147,7 +151,7 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
         }
 
         SendOutcome Outcome(ResponseResult r, bool skipped) => new(r, ctx.Request, ctx.Tests.ToList(), console, ctx.Changes.ToList(), uses,
-            skipped, ctx.NextRequest, ctx.NextRequestSet, scopes);
+            skipped, ctx.NextRequest, ctx.NextRequestSet, scopes) { Visualization = ctx.VisualizerTemplate };
     }
 
     async Task<ResponseResult> SendAsync(RequestItem item, RequestSpec spec, VariableScopes scopes, CancellationToken ct)

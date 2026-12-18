@@ -377,7 +377,15 @@
     test: test,
     expect: chai.expect,
     execution: execution,
-    visualizer: { set: function (template, data, options) { h.visualize(String(template), str(data)); }, clear: function () { h.visualize('', ''); } }
+    // Postman's visualizer: a Handlebars template rendered with the data, here and now (the app shows the HTML).
+    visualizer: {
+      set: function (template, data, options) {
+        var Handlebars = g.require('handlebars');
+        var html = Handlebars.compile(String(template))(data === undefined || data === null ? {} : data);
+        h.visualize(String(html), '');
+      },
+      clear: function () { h.visualize('', ''); }
+    }
   };
   // pm.sendRequest(urlOrRequest[, callback]): calls back (err, res) and returns a promise of res.
   pm.sendRequest = function (req, cb) {

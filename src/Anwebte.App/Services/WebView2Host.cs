@@ -13,7 +13,7 @@ namespace Anwebte.App.Services;
 /// network fetch answered with 403, and navigation away from the page cancelled.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WebView2Host(string html) : NativeControlHost
+public sealed class WebView2Host(string html, bool allowScripts = false) : NativeControlHost
 {
     static Task<CoreWebView2Environment>? _environment;
 
@@ -48,7 +48,7 @@ public sealed class WebView2Host(string html) : NativeControlHost
             var controller = await env.CreateCoreWebView2ControllerAsync(_hwnd);
             if (_closed) { controller.Close(); return; }
             _controller = controller;
-            Harden(controller.CoreWebView2, env, () =>
+            Harden(controller.CoreWebView2, env, allowScripts, () =>
             {
                 if (!_allowNavigation) return false;
                 _allowNavigation = false;
@@ -67,10 +67,11 @@ public sealed class WebView2Host(string html) : NativeControlHost
     }
 
     /// <summary>Scripts, host objects, dev tools and autofill off; every non-data fetch answered 403; navigation only when <paramref name="allowNavigation"/> says so; no new windows.</summary>
-    public static void Harden(CoreWebView2 web, CoreWebView2Environment env, Func<bool> allowNavigation)
+    public static void Harden(CoreWebView2 web, CoreWebView2Environment env, bool allowScripts, Func<bool> allowNavigation)
     {
         var s = web.Settings;
-        s.IsScriptEnabled = false;
+        // Scripts only for the visualizer's own inline code; every fetch below is still refused.
+        s.IsScriptEnabled = allowScripts;
         s.IsWebMessageEnabled = false;
         s.AreHostObjectsAllowed = false;
         s.AreDevToolsEnabled = false;

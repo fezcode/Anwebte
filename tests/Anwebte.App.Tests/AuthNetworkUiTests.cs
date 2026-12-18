@@ -605,12 +605,47 @@ public class PasteAndPreviewTests : IDisposable
     sealed class FakePreview(bool available) : Services.IHtmlPreview
     {
         public string? Html;
+        public bool ScriptsAllowed;
         public bool IsAvailable => available;
-        public Control Create(string html)
+        public Control Create(string html, bool allowScripts = false)
         {
             Html = html;
+            ScriptsAllowed = allowScripts;
             return new Border { Name = "FakePreview" };
         }
+    }
+
+    [AvaloniaFact]
+    public async Task Visualize_Tab_Render()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var fake = new FakePreview(true);
+        Services.HtmlPreview.Current = fake;
+        var vm = Html("{\"a\":1}", "application/json");
+        await vm.LoadAsync();
+        Assert.False(vm.CanVisualize);
+        vm.Visualization = "<table><tr><td>1</td></tr></table>";
+        Assert.True(vm.CanVisualize);
+        Assert.Null(vm.VisualizationNote);
+        var w = new Window { Content = new Views.ResponsePaneView { DataContext = vm }, Width = 900, Height = 500 };
+        w.Show();
+        vm.View = "visualize";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("<table><tr><td>1</td></tr></table>", fake.Html);
+        Assert.True(fake.ScriptsAllowed);
+        w.Close();
+    }
+
+    [Fact]
+    public void Visualizer_NoNetwork_Note()
+    {
+        var vm = Html("{}", "application/json");
+        vm.Visualization = "<script src=\"https://cdn.example/chart.js\"></script><div id=c></div>";
+        Assert.Contains("network", vm.VisualizationNote);
+        vm.Visualization = "<img src='//cdn.example/x.png'>";
+        Assert.Contains("network", vm.VisualizationNote);
+        vm.Visualization = "<img src='data:image/png;base64,AA=='>";
+        Assert.Null(vm.VisualizationNote);
     }
 
     static ResponseViewModel Html(string body, string contentType = "text/html; charset=utf-8") => new(new Anwebte.Core.Http.ResponseResult

@@ -18,6 +18,7 @@ internal sealed class Libraries
         ["ajv"] = "lib.ajv.js",
         ["tv4"] = "lib.tv4.js",
         ["uuid"] = "lib.uuid.js",
+        ["handlebars"] = "lib.handlebars.js",
     };
 
     static readonly Dictionary<string, Lazy<Prepared<Acornima.Ast.Script>>> Prepared = Files.ToDictionary(

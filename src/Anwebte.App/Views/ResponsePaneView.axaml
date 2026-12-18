@@ -78,6 +78,8 @@
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=raw}" Click="ViewClick" Tag="raw"/>
           <RadioButton Classes="seg" GroupName="view" Content="Tree" IsVisible="{Binding HasTree}"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=tree}" Click="ViewClick" Tag="tree"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Visualize" IsVisible="{Binding CanVisualize}" ToolTip.Tip="The test script's pm.visualizer output: inline scripts run, nothing is fetched"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=visualize}" Click="ViewClick" Tag="visualize"/>
           <RadioButton Classes="seg" GroupName="view" Content="Preview" IsVisible="{Binding CanPreview}" ToolTip.Tip="Rendered offline: scripts off, nothing fetched"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=preview}" Click="ViewClick" Tag="preview"/>
           <RadioButton Classes="seg" GroupName="view" Content="Hex" IsVisible="{Binding IsBinary}"

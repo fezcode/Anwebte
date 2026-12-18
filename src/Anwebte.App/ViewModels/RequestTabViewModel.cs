@@ -740,7 +740,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
             var response = new ResponseViewModel(result);
             Response = response;
             if (LastOutcome is { } done)
+            {
                 response.Tests = done.Tests.Select(t => new TestRow(t.Name, t.Passed, t.Skipped, t.Error, t.Source)).ToList();
+                response.Visualization = done.Visualization;
+            }
             await response.LoadAsync();
             response.Diff = await Task.Run(() => BuildDiff(response, previous, started));
         }
