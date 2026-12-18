@@ -20,6 +20,7 @@ public static class RequestFileCodec
         if (spec.Kind != RequestKinds.Http) root.Add("kind", new PimlString(spec.Kind));
         PutText(root, "description", spec.Description, slug + ".description.md", sidecars);
         root.Add("method", new PimlString(spec.Method));
+        if (spec.Operation.Length > 0) root.Add("operation", new PimlString(spec.Operation));
         root.Add("url", new PimlString(spec.Url));
         if (spec.Params.Count > 0) root.Add("params", RowsToPiml(spec.Params));
         if (spec.PathVariables.Count > 0) root.Add("path", RowsToPiml(spec.PathVariables));
@@ -98,6 +99,7 @@ public static class RequestFileCodec
             Name = Str(root, "name") ?? "",
             Description = ReadText(root, "description", readSidecar),
             Method = Str(root, "method") ?? "GET",
+            Operation = Str(root, "operation") ?? "",
             Url = Str(root, "url") ?? "",
             Params = Rows(root, "params"),
             PathVariables = Rows(root, "path"),

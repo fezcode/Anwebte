@@ -1,0 +1,4 @@
+Shape:
+  type: object
+  properties:
+    sides: { type: integer, default: 4 }

@@ -18,6 +18,11 @@ public static class Importers
     public static ImportReport ImportFile(string path, WorkspaceStore store)
     {
         var text = File.ReadAllText(path);
+        if (OpenApi.OpenApiDocument.LooksLikeOpenApi(text))
+        {
+            if (new FileInfo(path).Length > OpenApi.OpenApiDocument.MaxBytes) throw new ImportException("The document is larger than 5 MB.");
+            return OpenApi.OpenApiImporter.Import(OpenApi.OpenApiDocument.Load(path), store);
+        }
         if (!LooksLikeWsdl(text)) return Import(text, store);
         var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
         var Load = WsdlLocations.FileLoader(dir);
