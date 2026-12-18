@@ -60,7 +60,8 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
-# The command line (anwebte.exe) goes beside Anwebte.exe; both share the same runtime files.
+# The command line (anwebte-cli.exe) goes beside Anwebte.exe; both share the same runtime files.
+# Its name must differ from the app's in more than case: Windows file names ignore case.
 Write-Host "`nPublishing the anwebte command line..." -ForegroundColor Cyan
 dotnet publish (Join-Path $PSScriptRoot "src\Anwebte.Cli\Anwebte.Cli.csproj") -c $Config -r $Rid --self-contained `
     -p:PublishSingleFile=false -p:DebugType=embedded -o $pubDir --nologo | Write-Host
@@ -68,7 +69,11 @@ if ($LASTEXITCODE -ne 0) {
     Write-Host "PUBLISH FAILED (command line) - the binaries in $pubDir are STALE." -ForegroundColor Red
     exit $LASTEXITCODE
 }
-if (-not (Test-Path (Join-Path $pubDir 'anwebte.exe'))) { throw "Publish reported success but anwebte.exe is missing." }
+if (-not (Test-Path (Join-Path $pubDir 'anwebte-cli.exe'))) { throw "Publish reported success but anwebte-cli.exe is missing." }
+$appDeps = Join-Path $pubDir 'Anwebte.deps.json'
+if (-not (Test-Path $appDeps) -or -not (Select-String -Path $appDeps -Pattern '"Avalonia/' -Quiet)) {
+    throw "Anwebte.deps.json no longer describes the desktop app: the command line overwrote it."
+}
 
 $exe = Join-Path $pubDir 'Anwebte.exe'
 if (-not (Test-Path $exe)) { throw "Publish reported success but $exe is missing." }

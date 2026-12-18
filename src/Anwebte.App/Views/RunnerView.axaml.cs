@@ -16,7 +16,7 @@ public partial class RunnerView : UserControl
     void StopClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void UpClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunnerRequestRow r) Vm?.MoveUp(r); }
     void DownClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunnerRequestRow r) Vm?.MoveDown(r); }
-    void RecentClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunSummary s) Vm?.ShowRun(s); }
+    async void RecentClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is RunSummary s && Vm is { } vm) await vm.ShowRunAsync(s); }
 
     async void BrowseClick(object? sender, RoutedEventArgs e)
     {
@@ -31,7 +31,7 @@ public partial class RunnerView : UserControl
 
     async void ExportClick(object? sender, RoutedEventArgs e)
     {
-        if (Vm is not { } vm || (sender as Control)?.Tag is not string kind || vm.ExportText(kind) is not { } text
+        if (Vm is not { } vm || (sender as Control)?.Tag is not string kind || await vm.ExportTextAsync(kind) is not { } text
             || TopLevel.GetTopLevel(this) is not { } top) return;
         var ext = kind switch { "junit" => "xml", "html" => "html", _ => "json" };
         var file = await top.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions { Title = "Export the run", SuggestedFileName = $"{vm.Title} run.{ext}" });

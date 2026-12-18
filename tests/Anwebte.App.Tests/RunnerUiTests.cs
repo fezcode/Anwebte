@@ -51,6 +51,7 @@ public class RunnerUiTests : IDisposable
         Assert.All(page.Steps, st => Assert.Equal("List users", st.Name));
         Assert.Contains("2 of 2 tests passed", page.Summary);
         Assert.True(page.Passed);
+        await page.RecentLoaded;
         Assert.Single(page.RecentRuns);
         page.ShowRun(page.RecentRuns[0]);
         Assert.Equal(2, page.Steps.Count);
@@ -66,6 +67,7 @@ public class RunnerUiTests : IDisposable
         File.WriteAllText(Path.Combine(s.Workspace.Root, "data", "users.csv"), "user\nada\ngrace\nlin\n");
         var page = new RunnerPageViewModel(s, c);
         page.DataPath = "users.csv";
+        await page.DataLoaded;
         Assert.Null(page.DataError);
         Assert.Equal("3 rows · user", page.DataSummary);
         Assert.Equal(["ada", "grace", "lin"], page.DataPreview);
@@ -74,6 +76,7 @@ public class RunnerUiTests : IDisposable
         await page.RunCommand.ExecuteAsync(null);
         Assert.Equal(3, page.Steps.Count);
         page.DataPath = "nope.csv";
+        await page.DataLoaded;
         Assert.Contains("nope.csv", page.DataError);
     }
 
@@ -84,12 +87,65 @@ public class RunnerUiTests : IDisposable
         var (s, _, c) = Setup(server.Url, "ws3");
         using var __ = s;
         var page = new RunnerPageViewModel(s, c);
-        Assert.Null(page.ExportText("json"));
+        Assert.Null(await page.ExportTextAsync("json"));
         await page.RunCommand.ExecuteAsync(null);
         Assert.False(page.Passed);
-        Assert.Contains("<testsuites", page.ExportText("junit"));
-        Assert.StartsWith("<!DOCTYPE html>", page.ExportText("html"));
-        Assert.Contains("\"testsFailed\": 1", page.ExportText("json"));
+        Assert.Contains("<testsuites", await page.ExportTextAsync("junit"));
+        Assert.StartsWith("<!DOCTYPE html>", await page.ExportTextAsync("html"));
+        Assert.Contains("\"testsFailed\": 1", await page.ExportTextAsync("json"));
+    }
+
+    [Fact]
+    public async Task Runner_UI_ExportIsMasked_AndDataLoadsOffThread()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws5");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("ws5-home")), new FakeProtector(), a => a());
+        var env = s.Store.CreateEnvironment("Dev");
+        env.Variables.Add(new VariableDef("key", "", Secret: true));
+        env.Variables.Add(new VariableDef("later", "", Secret: true));
+        s.Store.SaveEnvironment(env);
+        const string secret = "k+e=y/\"s3cret ä";
+        s.Vault.Set(Core.State.SecretKeys.Env(env.Slug, "key"), secret);
+        s.ActiveEnvironment = s.Workspace.Environments.Single();
+        var spec = new RequestSpec { Url = server.Url + "/echo?key={{key}}" };
+        spec.Scripts.Test = "pm.environment.set('later', 'runtime-' + 'only-value'); console.log(pm.environment.get('later'), pm.response.json().query);";
+        var c = s.Store.CreateCollection("C");
+        s.Store.CreateRequest(c, "R", spec);
+        var page = new RunnerPageViewModel(s, s.Workspace.Collections[0]);
+        await page.RunCommand.ExecuteAsync(null);
+        foreach (var kind in new[] { "json", "junit", "html" })
+        {
+            var text = (await page.ExportTextAsync(kind))!;
+            Assert.DoesNotContain(secret, text);
+            Assert.DoesNotContain(Core.Http.RequestPreparer.Escape(secret), text);
+            Assert.DoesNotContain("runtime-only-value", text);
+        }
+
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        File.WriteAllText(Path.Combine(root, "data", "big.csv"), "user\n" + string.Concat(Enumerable.Repeat("someone,with,a,longer,row\n", 800_000)));
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        page.DataPath = "big.csv";
+        Assert.True(sw.ElapsedMilliseconds < 100, $"the setter blocked for {sw.ElapsedMilliseconds} ms");
+        await page.DataLoaded;
+        Assert.StartsWith("800,000 rows", page.DataSummary.Replace("800000", "800,000"));
+    }
+
+    [Fact]
+    public async Task Benchmark_UI_Limits()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var (s, vm, c) = Setup(server.Url, "ws6");
+        using var _ = s;
+        var page = new BenchmarkPageViewModel(s, (RequestItem)c.Children[0], ((RequestItem)c.Children[0]).Spec);
+        page.Count = "2000000000";
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Contains("1,000,000", page.Error);
+        page.Count = "10";
+        page.Concurrency = "100000";
+        await page.RunCommand.ExecuteAsync(null);
+        Assert.Contains("256", page.Error);
     }
 
     [AvaloniaFact]

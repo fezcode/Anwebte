@@ -43,12 +43,19 @@ public sealed record BenchmarkResult(
 /// </summary>
 public sealed class Benchmark(HttpEngine engine, SecretVault vault, string workspaceRoot)
 {
+    public const int MaxConcurrency = 256;
+    public const int MaxCount = 1_000_000;
+    /// <summary>Within the limits: at most a million sends, 256 at once (more would exhaust the machine's ports).</summary>
+    public static BenchmarkOptions Clamp(BenchmarkOptions o) =>
+        new(Math.Clamp(o.Count, 1, MaxCount), Math.Clamp(o.Concurrency, 1, Math.Min(MaxConcurrency, Math.Clamp(o.Count, 1, MaxCount))));
+
     public async Task<BenchmarkResult> RunAsync(RequestSpec spec, AuthSpec auth, string authOwner, VariableScopes scopes, BenchmarkOptions options,
         IProgress<int>? progress, CancellationToken ct)
     {
-        var count = Math.Max(1, options.Count);
-        var concurrency = Math.Clamp(options.Concurrency, 1, count);
-        var latencies = new List<double>(count);
+        var limited = Clamp(options);
+        var count = limited.Count;
+        var concurrency = limited.Concurrency;
+        var latencies = new List<double>();
         var statuses = new Dictionary<int, int>();
         var errors = 0;
         string? firstError = null;

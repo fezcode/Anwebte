@@ -88,6 +88,22 @@ public class ReportTests : IDisposable
         Assert.Equal("Run 54", list[0].Name);
         Assert.Equal("Run 5", list[^1].Name);
         Assert.Equal("Run 54", store.Load(list[0].Id)!.Name);
-        Assert.Equal(50, Directory.GetFiles(_dir.File("runs")).Length);
+        Assert.Equal(50, Directory.GetFiles(_dir.File("runs"), "*.json").Length);
+    }
+}
+
+public class RunStoreSummaryTests : IDisposable
+{
+    readonly TempDir _dir = new();
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void RunStore_ListsFromSummaries()
+    {
+        var store = new RunStore(_dir.File("runs"));
+        var id = store.Save(ReportTests.Sample("Big run"));
+        File.WriteAllText(Path.Combine(_dir.File("runs"), id + ".json"), "not even json");
+        var only = Assert.Single(store.List());
+        Assert.Equal(("Big run", 3, 1, 2), (only.Name, only.Requests, only.TestsPassed, only.TestsTotal));
     }
 }

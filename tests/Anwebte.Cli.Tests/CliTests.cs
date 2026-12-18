@@ -136,7 +136,7 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
     {
         var (code, output, _) = Run(null, "--help");
         Assert.Equal(0, code);
-        Assert.Contains("anwebte run <workspace>", output);
+        Assert.Contains("anwebte-cli run <workspace>", output);
         var (vcode, voutput, _) = Run(null, "--version");
         Assert.Equal(0, vcode);
         Assert.Matches(@"^\d+\.\d+\.\d+", voutput.Trim());
@@ -170,4 +170,72 @@ public sealed class CliSnapshotTests : IDisposable
     }
 
     sealed class PassThrough : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+}
+
+public sealed class CliReviewFixTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-fix", Guid.NewGuid().ToString("N"));
+    WebApplication _app = null!;
+    string _root = "";
+    const string Secret = "a+b=/\"\\'&ä secret";
+
+    sealed class PassThrough : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.Map("/echo", (HttpContext c) => Results.Json(new { auth = c.Request.Headers.Authorization.ToString(), q = c.Request.QueryString.Value }));
+        await _app.StartAsync();
+        Directory.CreateDirectory(_dir);
+        _root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(_root, "W");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new PassThrough()));
+        var env = store.CreateEnvironment("CI");
+        env.Variables.Add(new VariableDef("key", "", Secret: true));
+        env.Variables.Add(new VariableDef("later", "", Secret: true));
+        store.SaveEnvironment(env);
+        var spec = new RequestSpec { Url = _app.Urls.First() + "/echo" };
+        spec.Params.Add(new KeyValueRow("key", "{{key}}"));
+        spec.Url += "?key={{key}}";
+        spec.Auth.Type = "basic";
+        spec.Auth.Fields["username"] = "user";
+        spec.Auth.Fields["password"] = "{{key}}";
+        spec.Scripts.Test = """
+            pm.environment.set('later', 'runtime-' + 'secret-value');
+            console.log('later is', pm.environment.get('later'));
+            pm.test('echo', () => pm.expect(pm.response.json().auth + ' ' + pm.response.json().q).to.equal('nothing'));
+            """;
+        store.CreateRequest(store.CreateCollection("API"), "Echo", spec);
+    }
+
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Cli_IsNotNamedLikeTheApp() =>
+        Assert.False(string.Equals("Anwebte", typeof(Program).Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase));
+
+    [Fact]
+    public async Task Cli_MasksEncodedAndRuntimeSecrets()
+    {
+        var outDir = Path.Combine(_dir, "out");
+        var o = new StringWriter();
+        var code = await Program.Run(["run", _root, "--collection", "API", "--environment", "CI", "--verbose", "--reporters", "cli,json,junit,html", "--out", outDir],
+            o, new StringWriter(), new Dictionary<string, string> { ["ANWEBTE_SECRET_KEY"] = Secret });
+        Assert.Equal(1, code);
+        var texts = Directory.GetFiles(outDir).Select(File.ReadAllText).Append(o.ToString()).ToList();
+        var b64 = Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("user:" + Secret));
+        foreach (var text in texts)
+        {
+            Assert.DoesNotContain(Secret, text);
+            Assert.DoesNotContain(Uri.EscapeDataString(Secret), text);
+            Assert.DoesNotContain(Anwebte.Core.Http.RequestPreparer.Escape(Secret), text);
+            Assert.DoesNotContain(b64, text);
+            Assert.DoesNotContain("runtime-secret-value", text);
+        }
+        Assert.Contains("later is ••••", o.ToString());
+    }
 }

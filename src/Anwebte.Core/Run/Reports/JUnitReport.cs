@@ -49,6 +49,17 @@ public static class JUnitReport
         return new XDocument(new XDeclaration("1.0", "utf-8", null), root).Declaration + "\n" + root;
     }
 
-    /// <summary>XML 1.0 cannot hold most control characters: they become U+FFFD.</summary>
-    static string Clean(string s) => string.Concat(s.Select(ch => ch is '\t' or '\n' or '\r' || ch >= ' ' && !char.IsSurrogate(ch) && ch != '\uFFFE' && ch != '\uFFFF' || char.IsSurrogate(ch) ? ch : '\uFFFD'));
+    /// <summary>XML 1.0 cannot hold most control characters or unpaired surrogates: they become U+FFFD.</summary>
+    static string Clean(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length);
+        for (var i = 0; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (char.IsHighSurrogate(ch) && i + 1 < s.Length && char.IsLowSurrogate(s[i + 1])) { sb.Append(ch).Append(s[++i]); continue; }
+            var ok = ch is '\t' or '\n' or '\r' || ch >= ' ' && !char.IsSurrogate(ch) && ch != '\uFFFE' && ch != '\uFFFF';
+            sb.Append(ok ? ch : '\uFFFD');
+        }
+        return sb.ToString();
+    }
 }

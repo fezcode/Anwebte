@@ -14,6 +14,15 @@ public sealed class LocalState
     public List<string> Tabs { get; set; } = new();
     public string? ActiveTab { get; set; }
 
+    /// <summary>A deep copy, for readers on another thread (a run) while the UI keeps changing the original.</summary>
+    public LocalState Clone() => new()
+    {
+        Environment = Environment,
+        Current = Current.ToDictionary(p => p.Key, p => new Dictionary<string, string>(p.Value, StringComparer.Ordinal), StringComparer.Ordinal),
+        Tabs = new List<string>(Tabs),
+        ActiveTab = ActiveTab,
+    };
+
     public static LocalState Load(string dir)
     {
         var file = Path.Combine(dir, FileName);

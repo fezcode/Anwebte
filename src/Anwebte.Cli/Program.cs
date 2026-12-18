@@ -14,7 +14,7 @@ using static Anwebte.Core.Storage.PimlMap;
 namespace Anwebte.Cli;
 
 /// <summary>
-/// <c>anwebte run</c>: runs a workspace collection with the app's engine, for CI and scheduled tasks. It never reads the
+/// <c>anwebte-cli run</c>: runs a workspace collection with the app's engine, for CI and scheduled tasks. It never reads the
 /// app's vault or local state: it starts from initial values, and secrets come from ANWEBTE_SECRET_&lt;NAME&gt; or --secrets.
 /// Exit codes: 0 everything passed, 1 a test or request failed, 2 the command or the workspace is wrong.
 /// </summary>
@@ -38,7 +38,7 @@ public static class Program
     const string Help = """
         ANWEBTE command line
 
-          anwebte run <workspace> --collection <name> [options]
+          anwebte-cli run <workspace> --collection <name> [options]
 
         Runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
 
@@ -72,13 +72,13 @@ public static class Program
         {
             if (args.Length == 0 || args[0] is "--help" or "-h" or "help") { output.WriteLine(Help); return args.Length == 0 ? 2 : 0; }
             if (args[0] is "--version" or "-v") { output.WriteLine(Version); return 0; }
-            if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte --help.");
+            if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte-cli --help.");
             var o = Options.Parse(args[1..]);
             return await RunCollection(o, output, env, temp, ct);
         }
         catch (Exception e) when (e is UsageException or DataFileException or Piml.PimlException or IOException or UnauthorizedAccessException or ArgumentException)
         {
-            error.WriteLine("anwebte: " + e.Message);
+            error.WriteLine("anwebte-cli: " + e.Message);
             return 2;
         }
         finally
@@ -127,13 +127,13 @@ public static class Program
                     case "--timeout": timeout = Number("--timeout"); break;
                     case "--verbose": verbose = true; break;
                     default:
-                        if (a[i].StartsWith('-')) throw new UsageException($"Unknown option {a[i]}. Run anwebte --help.");
+                        if (a[i].StartsWith('-')) throw new UsageException($"Unknown option {a[i]}. Run anwebte-cli --help.");
                         if (workspace is not null) throw new UsageException($"Unexpected \"{a[i]}\": the workspace is already \"{workspace}\".");
                         workspace = a[i];
                         break;
                 }
             }
-            if (workspace is null) throw new UsageException("Give the workspace folder: anwebte run <workspace> --collection <name>.");
+            if (workspace is null) throw new UsageException("Give the workspace folder: anwebte-cli run <workspace> --collection <name>.");
             if (collection is null) throw new UsageException("Give the collection to run with --collection <name>.");
             return new Options(workspace, collection, folder, exclude, environment, iterations, data, delay, bail, reporters, outDir, secrets, insecure, timeout, verbose);
         }
@@ -174,19 +174,23 @@ public static class Program
         Directory.CreateDirectory(temp);
         var vault = SecretVault.Load(Path.Combine(temp, "vault.bin"), new IdentityProtector());
         var fromFile = o.Secrets is null ? new Dictionary<string, string>() : ReadSecrets(o.Secrets);
-        var secretValues = new List<string>();
+        var mask = new SecretMask();
+        var secretKeys = new HashSet<string>(StringComparer.Ordinal);
         string? SecretFor(string key)
         {
             var n = Normalize(key);
             var value = env.TryGetValue("ANWEBTE_SECRET_" + n, out var v) ? v : fromFile.TryGetValue(n, out var f) ? f : null;
-            if (value is { Length: > 0 }) secretValues.Add(value);
+            mask.Add(value);
             return value;
         }
         var missing = new List<string>();
         void Fill(IEnumerable<VariableDef> defs, Func<string, string> vaultKey)
         {
             foreach (var d in defs.Where(d => d.Secret && d.Enabled))
+            {
+                secretKeys.Add(d.Key);
                 if (SecretFor(d.Key) is { } v) vault.Set(vaultKey(d.Key), v); else missing.Add(d.Key);
+            }
         }
         Fill(ws.Globals, SecretKeys.Global);
         if (environment is not null) Fill(environment.Variables, k => SecretKeys.Env(environment.Slug, k));
@@ -198,16 +202,7 @@ public static class Program
             if (o.Timeout is { } t) r.Spec.Settings.TimeoutMs = t;
         }
 
-        string Mask(string s)
-        {
-            foreach (var v in secretValues.Where(v => v.Length >= 3).Distinct().OrderByDescending(v => v.Length))
-            {
-                s = s.Replace(v, "••••", StringComparison.Ordinal);
-                var encoded = WebUtility.HtmlEncode(v);
-                if (encoded != v) s = s.Replace(encoded, "••••", StringComparison.Ordinal);
-            }
-            return s;
-        }
+        string Mask(string s) => mask.Mask(s);
         void Say(string line = "") => output.WriteLine(Mask(line));
 
         Say($"ANWEBTE {Version} · {collection.Name}{(start != collection ? " / " + start.Name : "")}{(environment is null ? "" : " · environment " + environment.Name)}");
@@ -216,7 +211,9 @@ public static class Program
         var jar = new CookieJar();
         var store = new WorkspaceStore(ws, vault);
         var pipeline = new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, Path.Combine(temp, "bodies")), vault, jar, root, store.LoadSnapshot);
-        var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault);
+        // A value a script gives a secret-declared variable during the run is a secret too.
+        var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault,
+            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
         var iterations = o.Iterations ?? (data is { Count: > 0 } ? data.Count : 1);
         var cli = o.Reporters.Contains("cli");
         var lastIteration = -1;
@@ -248,13 +245,14 @@ public static class Program
         {
             Directory.CreateDirectory(o.Out);
             var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            var masked = mask.Mask(result);
             foreach (var r in reports)
             {
                 var (ext, text) = r switch
                 {
-                    "json" => (".json", JsonReport.Write(result)),
-                    "junit" => (".xml", JUnitReport.Write(result)),
-                    _ => (".html", HtmlReport.Write(result)),
+                    "json" => (".json", JsonReport.Write(masked)),
+                    "junit" => (".xml", JUnitReport.Write(masked)),
+                    _ => (".html", HtmlReport.Write(masked)),
                 };
                 var file = Path.Combine(o.Out, $"{collection.Slug}-{stamp}{ext}");
                 File.WriteAllText(file, Mask(text));

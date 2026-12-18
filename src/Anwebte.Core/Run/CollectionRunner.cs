@@ -42,7 +42,8 @@ public sealed record RunResult
 /// Runs requests through the send pipeline, in order, for each iteration. Variables scripts set flow to the
 /// following requests through the run; they are written to local state at the end when <see cref="RunOptions.KeepVariableValues"/>.
 /// </summary>
-public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalState state, SecretVault vault, Action<Action>? dispatch = null)
+public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalState state, SecretVault vault, Action<Action>? dispatch = null,
+    LocalState? persistTo = null, Action<VariableChange>? onChange = null)
 {
     public async Task<RunResult> RunAsync(RunOptions options, IProgress<RunStep>? progress, CancellationToken ct)
     {
@@ -76,7 +77,7 @@ public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalS
                     var item = items[index];
                     var scopes = ScopesFor(item, options.Environment, changes, local);
                     var outcome = await pipeline.RunAsync(item, item.Spec, new SendOptions(scopes, options.Environment, row, i, iterations), ct).ConfigureAwait(false);
-                    foreach (var c in outcome.Changes) changes.Add((item, c));
+                    foreach (var c in outcome.Changes) { changes.Add((item, c)); onChange?.Invoke(c); }
                     local = new Dictionary<string, string>(scopes.Local, StringComparer.Ordinal);
                     var r = outcome.Response;
                     var step = new RunStep(i, item.RelativePath, item.Name, r.Method, r.ResolvedUrl, r.Status, r.Reason,
@@ -111,10 +112,11 @@ public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalS
 
         if (options.KeepVariableValues && changes.Count > 0)
         {
+            // In the order they happened: the last change of a variable wins.
             void Persist()
             {
-                foreach (var group in changes.GroupBy(c => c.Item))
-                    VariablePersistence.Apply(group.Select(g => g.Change), ws, group.Key, options.Environment, state, vault);
+                foreach (var (item, change) in changes)
+                    VariablePersistence.Apply([change], ws, item, options.Environment, persistTo ?? state, vault);
             }
             if (dispatch is null) Persist(); else dispatch(Persist);
         }

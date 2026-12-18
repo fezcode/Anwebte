@@ -39,8 +39,15 @@ public sealed partial class RunnerPageViewModel : ObservableObject
     readonly FolderItem _start;
     readonly RunStore _store;
     CancellationTokenSource? _cts;
+    CancellationTokenSource? _dataCts;
     List<IReadOnlyDictionary<string, string>>? _data;
     RunResult? _result;
+    SecretMask _mask = new();
+
+    /// <summary>Completes when the data file named in <see cref="DataPath"/> has been read (or failed).</summary>
+    public Task DataLoaded { get; private set; } = Task.CompletedTask;
+    /// <summary>Completes when the recent runs list has been read.</summary>
+    public Task RecentLoaded { get; private set; } = Task.CompletedTask;
 
     public RunnerPageViewModel(WorkspaceSession session, FolderItem start)
     {
@@ -48,7 +55,7 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         _start = start;
         _store = new RunStore(System.IO.Path.Combine(session.StateDir, "runs"));
         foreach (var r in Collect(start)) Requests.Add(new RunnerRequestRow(r));
-        LoadRecent();
+        RecentLoaded = LoadRecentAsync();
     }
 
     static IEnumerable<RequestItem> Collect(FolderItem f)
@@ -84,20 +91,32 @@ public sealed partial class RunnerPageViewModel : ObservableObject
 
     partial void OnDataPathChanged(string value)
     {
+        _dataCts?.Cancel();
+        var cts = _dataCts = new CancellationTokenSource();
         _data = null;
         DataError = null;
         DataSummary = "";
         DataPreview = [];
-        if (value.Trim().Length == 0) return;
+        DataLoaded = value.Trim().Length == 0 ? Task.CompletedTask : LoadDataAsync(value.Trim(), cts.Token);
+    }
+
+    /// <summary>Reads and parses the data file on the thread pool, after a pause in typing.</summary>
+    async Task LoadDataAsync(string path, CancellationToken ct)
+    {
         try
         {
-            _data = DataFile.Load(value.Trim(), _session.Workspace.Root);
-            var columns = _data.FirstOrDefault()?.Keys.ToList() ?? [];
-            DataSummary = $"{_data.Count} row{(_data.Count == 1 ? "" : "s")} · {string.Join(", ", columns)}";
-            DataPreview = _data.Take(5).Select(r => string.Join(", ", r.Values)).ToList();
-            if (Iterations == "1" || _data.Count > 0) Iterations = _data.Count.ToString(CultureInfo.InvariantCulture);
+            await Task.Delay(200, ct);
+            var root = _session.Workspace.Root;
+            var data = await Task.Run(() => DataFile.Load(path, root), ct);
+            if (ct.IsCancellationRequested) return;
+            _data = data;
+            var columns = data.FirstOrDefault()?.Keys.ToList() ?? [];
+            DataSummary = $"{data.Count.ToString("N0", CultureInfo.InvariantCulture)} row{(data.Count == 1 ? "" : "s")} · {string.Join(", ", columns)}";
+            DataPreview = data.Take(5).Select(r => string.Join(", ", r.Values)).ToList();
+            if (data.Count > 0) Iterations = data.Count.ToString(CultureInfo.InvariantCulture);
         }
-        catch (DataFileException e) { DataError = e.Message; }
+        catch (OperationCanceledException) { }
+        catch (DataFileException e) { if (!ct.IsCancellationRequested) DataError = e.Message; }
     }
 
     [RelayCommand]
@@ -117,15 +136,29 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasResult));
         _cts = new CancellationTokenSource();
         var env = _session.ActiveEnvironment;
+        // Every stored secret, plus values scripts give secret-declared variables during the run, stay out of reports.
+        var mask = _mask = SecretMask.FromVault(_session.Vault);
+        var secretKeys = _session.Workspace.Globals.Concat(_session.Workspace.Environments.SelectMany(e => e.Variables))
+            .Concat(_session.Workspace.AllItems().OfType<FolderItem>().SelectMany(f => f.Variables)).Where(v => v.Secret).Select(v => v.Key).ToHashSet();
         var pipeline = new SendPipeline(_session.Scripts, _session.Engine, _session.Vault, _session.Cookies, _session.Workspace.Root, _session.Store.LoadSnapshot);
-        var runner = new CollectionRunner(pipeline, _session.Workspace, _session.State, _session.Vault, a => _session.Post(() => { a(); _session.SaveState(); _session.Vault.Save(); }));
-        var progress = new StepProgress(step => _session.Post(() => Steps.Add(new RunStepRow(step, iterations))));
+        // The run reads a copy of local state (the UI keeps changing the original) and writes its changes back on the UI thread.
+        var runner = new CollectionRunner(pipeline, _session.Workspace, _session.State.Clone(), _session.Vault,
+            a => _session.Post(() => { a(); _session.SaveState(); _session.Vault.Save(); }),
+            persistTo: _session.State,
+            onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
+        var progress = new StepProgress(step => _session.Post(() => Steps.Add(new RunStepRow(mask.Mask(new RunResult { Steps = [step] }).Steps[0], iterations))));
         try
         {
             var result = await Task.Run(() => runner.RunAsync(new RunOptions(paths, iterations, delay, StopOnFailure, KeepValues, _data, Environment: env), progress, _cts.Token));
             Show(result);
-            try { _store.Save(result); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session.ReportError("Could not keep the run: " + e.Message); }
-            LoadRecent();
+            var kept = mask.Mask(result);
+            try { await Task.Run(() => _store.Save(kept)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session.ReportError("Could not keep the run: " + e.Message); }
+            await LoadRecentAsync();
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            Error = "The run stopped: " + e.Message;
         }
         finally
         {
@@ -145,6 +178,7 @@ public sealed partial class RunnerPageViewModel : ObservableObject
             Steps.Clear();
             foreach (var s in result.Steps) Steps.Add(new RunStepRow(s, result.Iterations));
         }
+        result = _mask.Mask(result);
         Summary = $"{result.Steps.Count} request{(result.Steps.Count == 1 ? "" : "s")} · {result.TestsPassed} of {result.TestsTotal} tests passed"
                   + (result.RequestsFailed > 0 ? $" · {result.RequestsFailed} failed to send" : "")
                   + $" · {result.Duration.TotalSeconds.ToString("0.0", CultureInfo.InvariantCulture)} s"
@@ -153,26 +187,40 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasResult));
     }
 
-    void LoadRecent()
+    async Task LoadRecentAsync()
     {
+        var name = _start.Collection?.Name ?? _start.Name;
+        var list = await Task.Run(() => _store.List().Where(r => r.Name == name).Take(20).ToList());
         RecentRuns.Clear();
-        foreach (var r in _store.List().Where(r => r.Name == (_start.Collection?.Name ?? _start.Name)).Take(20)) RecentRuns.Add(r);
+        foreach (var r in list) RecentRuns.Add(r);
     }
 
-    public void ShowRun(RunSummary summary)
+    public async Task ShowRunAsync(RunSummary summary)
     {
-        if (_store.Load(summary.Id) is not { } r) return;
+        if (await Task.Run(() => _store.Load(summary.Id)) is not { } r) return;
+        _mask = SecretMask.FromVault(_session.Vault);
         Steps.Clear();
         Show(r);
     }
 
-    /// <summary>The current result as a report (json, junit or html), or null before a run.</summary>
-    public string? ExportText(string kind) => _result is null ? null : kind switch
+    public void ShowRun(RunSummary summary) => ShowRunAsync(summary).GetAwaiter().GetResult();
+
+    /// <summary>The current result as a report (json, junit or html) with secrets masked, built off the UI thread; null before a run.</summary>
+    public async Task<string?> ExportTextAsync(string kind)
     {
-        "junit" => JUnitReport.Write(_result),
-        "html" => HtmlReport.Write(_result),
-        _ => JsonReport.Write(_result),
-    };
+        if (_result is not { } result) return null;
+        var mask = _mask;
+        return await Task.Run(() =>
+        {
+            var masked = mask.Mask(result);
+            return mask.Mask(kind switch
+            {
+                "junit" => JUnitReport.Write(masked),
+                "html" => HtmlReport.Write(masked),
+                _ => JsonReport.Write(masked),
+            });
+        });
+    }
 
     sealed class StepProgress(Action<RunStep> report) : IProgress<RunStep> { public void Report(RunStep value) => report(value); }
 }

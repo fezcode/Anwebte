@@ -40,8 +40,12 @@ public sealed partial class BenchmarkPageViewModel(WorkspaceSession session, Req
     {
         if (IsRunning) return;
         Error = null;
-        if (!int.TryParse(Count, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < 1) { Error = "Send it at least 1 time."; return; }
+        if (!long.TryParse(Count, NumberStyles.None, CultureInfo.InvariantCulture, out var big) || big < 1) { Error = "Send it at least 1 time."; return; }
+        if (big > Benchmark.MaxCount) { Error = $"Send it at most {Benchmark.MaxCount.ToString("N0", CultureInfo.InvariantCulture)} times."; return; }
+        var n = (int)big;
         if (!int.TryParse(Concurrency, NumberStyles.None, CultureInfo.InvariantCulture, out var c) || c < 1) { Error = "Concurrency must be at least 1."; return; }
+        if (n > Benchmark.MaxCount) { Error = $"Send it at most {Benchmark.MaxCount.ToString("N0", CultureInfo.InvariantCulture)} times."; return; }
+        if (c > Benchmark.MaxConcurrency) { Error = $"At most {Benchmark.MaxConcurrency} at once: more would use up this computer's connections."; return; }
         IsRunning = true;
         _cts = new CancellationTokenSource();
         var progress = new Progress<int>(done => ProgressText = $"{done} / {n}");
