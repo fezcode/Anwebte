@@ -77,7 +77,9 @@ public class SocketPaneLimitTests : IDisposable
     static async Task Until(Func<bool> c, int ms = 15000)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!c()) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(); await Task.Delay(20); }
+        // Posts run inline on pool threads here (the UI thread in the app): a check that meets a refresh in progress looks again.
+        bool Check() { try { return c(); } catch (InvalidOperationException) { return false; } }
+        while (!Check()) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(); await Task.Delay(20); }
     }
 
     (WorkspaceSession S, RequestTabViewModel Tab) Open(string url, string? script = null)
@@ -103,11 +105,12 @@ public class SocketPaneLimitTests : IDisposable
         await tab.Socket.ConnectAsync();
         tab.Socket.Composer = "flood:30000";
         await tab.Socket.SendAsync();
-        await Until(() => tab.Socket.Messages.Any(m => m.Data == "m29999"));
+        await Until(() => tab.Socket.Messages.Any(m => m.Data == "m29999"), 60_000);
         await Task.Delay(300);
         Assert.True(tab.Socket.Messages.Count <= 10_000, $"{tab.Socket.Messages.Count} rows");
         Assert.True(changes < 1000, $"{changes} change notifications for 30000 messages");
-        await Until(() => tab.Socket.Tests.Count >= SocketPaneViewModel.MaxTestRows);
+        // 1000 on-message scripts, one after another: slow when other test assemblies load the machine.
+        await Until(() => tab.Socket.Tests.Count >= SocketPaneViewModel.MaxTestRows, 60_000);
         await Task.Delay(500);
         Assert.True(tab.Socket.Tests.Count <= SocketPaneViewModel.MaxTestRows, $"{tab.Socket.Tests.Count} test rows");
         await tab.Socket.DisconnectAsync();

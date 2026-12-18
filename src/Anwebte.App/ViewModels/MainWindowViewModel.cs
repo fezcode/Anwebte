@@ -13,6 +13,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Session = session;
         Themes = themes;
         SidebarVm = new SidebarViewModel(session);
+        // Scheduled runs run while this window is open; a failure shows in the status bar.
+        session.Scheduler.Notice += message => ErrorText = message;
+        session.Scheduler.Start();
         Sidebar = SidebarVm;
         SidebarVm.OpenRequest += r => Open(r);
         SidebarVm.Renamed += (oldPath, newPath) =>
@@ -45,6 +48,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             ActiveTab = null;
             Editor = new RunnerPageViewModel(Session, folder);
+        };
+        SidebarVm.OpenPerformance += folder =>
+        {
+            ActiveTab = null;
+            // One page per folder for the workspace's life: a run started there can be watched and stopped later.
+            if (!Session.PerfPages.TryGetValue(folder.RelativePath, out var page))
+                Session.PerfPages[folder.RelativePath] = page = new PerfPageViewModel(Session, folder);
+            Editor = page;
         };
         SidebarVm.OpenFolder += folder =>
         {
@@ -99,6 +110,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;
+
+    // A page that is left lets go of what it follows (mock logs, scheduler events); perf pages live on the session.
+    partial void OnEditorChanged(object? oldValue, object? newValue)
+    {
+        if (!ReferenceEquals(oldValue, newValue) && oldValue is not PerfPageViewModel && oldValue is IDisposable gone) gone.Dispose();
+    }
     [ObservableProperty] RequestTabViewModel? _activeTab;
     /// <summary>A second request shown to the right of the active one.</summary>
     [ObservableProperty] RequestTabViewModel? _splitTab;
@@ -233,6 +250,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             catch (Protocols.Grpc.ProtoException e) { first ??= e; }
         }
         throw first!;
+    }
+
+    public void OpenSchedules()
+    {
+        ActiveTab = null;
+        Editor = new SchedulesPageViewModel(Session);
+    }
+
+    public void OpenMocks()
+    {
+        ActiveTab = null;
+        Editor = new MocksPageViewModel(Session);
     }
 
     /// <summary>The node's collection as the store has it now (the file watcher may have reloaded the workspace since the tree was built).</summary>

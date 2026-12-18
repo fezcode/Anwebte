@@ -418,3 +418,83 @@ public sealed class CliDocsTests : IDisposable
         Assert.Equal(2, Program.Run(["docs", root, "--collection", "Nope", "--out", outFile], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
     }
 }
+
+public sealed class CliMockTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public async Task Cli_Mock_Serves()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var r = store.CreateRequest(store.CreateCollection("Pets"), "List", new RequestSpec { Url = "{{baseUrl}}/pets" });
+        store.SaveExample(r, new ExampleSpec { Name = "two", Status = 200, Body = "[1,2]", Language = "json" });
+        int port;
+        using (var l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0)) { l.Start(); port = ((System.Net.IPEndPoint)l.LocalEndpoint).Port; }
+        using var cts = new CancellationTokenSource();
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var run = Program.Run(["mock", root, "--collection", "Pets", "--port", port.ToString()], TextWriter.Synchronized(o), e, new Dictionary<string, string>(), cts.Token);
+        using var http = new HttpClient();
+        string? body = null;
+        for (var i = 0; i < 100 && body is null; i++)
+        {
+            try { body = await http.GetStringAsync($"http://127.0.0.1:{port}/pets"); }
+            catch (HttpRequestException) { await Task.Delay(50); }
+        }
+        Assert.Equal("[1,2]", body);
+        cts.Cancel();
+        Assert.Equal(0, await run.WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("GET /pets -> 200", o.ToString());
+    }
+}
+
+public sealed class CliPerfTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    WebApplication _app = null!;
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.Map("/ok", () => Results.Text("ok"));
+        _app.Map("/fail", () => Results.StatusCode(503));
+        await _app.StartAsync();
+    }
+
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Cli_Perf()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        store.CreateRequest(store.CreateCollection("Load"), "ok", new RequestSpec { Url = _app.Urls.First() + "/ok" });
+        store.CreateRequest(store.CreateCollection("Bad"), "fail", new RequestSpec { Url = _app.Urls.First() + "/fail" });
+        var report = Path.Combine(_dir, "perf.html");
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(["perf", root, "--collection", "Load", "--users", "3", "--duration", "1500ms", "--report", report], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult();
+        Assert.True(code == 0, o.ToString() + e);
+        Assert.Contains("3 users", o.ToString());
+        Assert.Contains("0 errors", o.ToString());
+        Assert.Contains("<svg", File.ReadAllText(report));
+        Assert.Equal(1, Program.Run(["perf", root, "--collection", "Bad", "--users", "1", "--duration", "1s"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
+        Assert.Equal(2, Program.Run(["perf", root, "--collection", "Load", "--duration", "soon"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
+        // Streaming requests are not load tested (as in the app): a WebSocket to nowhere does not fail the run.
+        var mixed = store.CreateCollection("Mixed");
+        store.CreateRequest(mixed, "ok", new RequestSpec { Url = _app.Urls.First() + "/ok" });
+        store.CreateRequest(mixed, "socket", new RequestSpec { Kind = RequestKinds.WebSocket, Url = "ws://127.0.0.1:1/x" });
+        Assert.Equal(0, Program.Run(["perf", root, "--collection", "Mixed", "--users", "1", "--duration", "1s"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
+    }
+}

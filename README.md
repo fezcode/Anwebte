@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.8.0" src="https://img.shields.io/badge/version-0.8.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-F2C230?labelColor=23271F&style=flat-square">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
@@ -64,10 +64,13 @@ process, no access to your files. Your own modules go in the workspace's `packag
 **Runs without limits.** The collection runner takes CSV and JSON data files, iterations, delays,
 ordering and `setNextRequest`, and exports JSON, JUnit and HTML reports. Approve a response as a
 snapshot and every later run checks it still matches. Benchmark a single request at any
-concurrency for a latency histogram. `anwebte-cli run` runs the same collections from the command line
-for CI.
+concurrency for a latency histogram. Load test a whole collection with virtual users and fixed,
+ramp-up or spike profiles, with live charts of throughput, latency and errors and an HTML report.
+Schedule collection runs while the app is open. `anwebte-cli run` and `anwebte-cli perf` run the same
+collections from the command line for CI or Task Scheduler.
 
-**Mocks, docs and code.** Local mock servers that answer from your saved examples. Static API
+**Mocks, docs and code.** Local mock servers that answer from your saved examples, matched by method,
+path, query and body as Postman matches them, with delays and a call log (`anwebte-cli mock` too). Static API
 documentation generated from a collection. Code generation for cURL, PowerShell, C#, JavaScript,
 Python, Go, Java, Kotlin, PHP, Ruby, Rust, Swift and more.
 
@@ -229,16 +232,16 @@ ran your scripts: the `pm` API and its libraries, a console, a Tests tab, assert
 without code, and a variable trace. **0.5** completed phase 2 with the collection runner and data
 files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark. **0.6**
 added GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import. **0.7** completed phase 3
-with gRPC and MQTT. **0.8** (out now) starts phase 4 with OpenAPI and Swagger import, sync and export,
-contract checking, HAR, Insomnia and Bruno import, and API documentation. Mock servers, performance and
-scheduled runs come in 0.9; the visualizer and capture proxy in 0.10.
+with gRPC and MQTT. **0.8** started phase 4 with OpenAPI and Swagger import, sync and export, contract
+checking, HAR, Insomnia and Bruno import, and API documentation. **0.9** (out now) adds mock servers,
+performance runs and scheduled runs. The visualizer and capture proxy come in 0.10.
 
 | Phase | Scope |
 |---|---|
 | **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
 | **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
 | **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL, gRPC, MQTT. **Done in 0.7.** |
-| **4. Tooling** | OpenAPI import, sync, export and contract checking, HAR/Insomnia/Bruno import, API docs (**0.8**); mock servers, performance and scheduled runs (0.9); visualizer and capture proxy (0.10). |
+| **4. Tooling** | OpenAPI import, sync, export and contract checking, HAR/Insomnia/Bruno import, API docs (**0.8**); mock servers, performance and scheduled runs (**0.9**); visualizer and capture proxy (0.10). |
 | **5. Flows** | Visual, node-based request chaining. |
 
 The full design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-18-anwebte-design.md).

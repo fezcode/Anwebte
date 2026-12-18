@@ -1,0 +1,58 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:core="using:Anwebte.Core.Model"
+             x:Class="Anwebte.App.Views.SchedulesView"
+             x:DataType="vm:SchedulesPageViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="20,16">
+    <StackPanel Spacing="2">
+      <TextBlock Text="Scheduled runs" FontSize="18" FontWeight="SemiBold"/>
+      <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap"
+                 Text="Collections run on a schedule while ANWEBTE is open. To run when it is closed, copy a schedule's command into Windows Task Scheduler: ANWEBTE never sets that up itself."/>
+    </StackPanel>
+    <Border Grid.Row="1" Margin="0,14,0,0" Padding="12" CornerRadius="6" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1">
+      <WrapPanel ItemSpacing="10" LineSpacing="8">
+        <TextBox Width="160" Watermark="Name" Text="{Binding NewName}"/>
+        <ComboBox Width="190" ItemsSource="{Binding Collections}" SelectedItem="{Binding NewCollection}" PlaceholderText="Collection">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="core:CollectionItem"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Width="170" ItemsSource="{Binding Environments}" SelectedItem="{Binding NewEnvironment}" PlaceholderText="No environment">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="core:EnvironmentDef"><TextBlock Text="{Binding Name, FallbackValue='No environment'}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Text="every" VerticalAlignment="Center" Classes="muted"/>
+        <TextBox Width="60" Text="{Binding NewEvery}" FontFamily="{StaticResource Numeric}"/>
+        <TextBlock Text="minutes, or daily at" VerticalAlignment="Center" Classes="muted"/>
+        <TextBox Width="70" Watermark="HH:mm" Text="{Binding NewDailyAt}" FontFamily="{StaticResource Numeric}"/>
+        <Button Classes="signal" Content="Add schedule" Click="AddClick"/>
+      </WrapPanel>
+    </Border>
+    <TextBlock Grid.Row="2" Text="{Binding Message}" Classes="muted" FontSize="12" Margin="2,6,0,0" IsVisible="{Binding Message.Length}"/>
+    <ScrollViewer Grid.Row="3" Margin="0,12,0,0">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ScheduleRowViewModel">
+            <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="0,8">
+              <Grid ColumnDefinitions="200,170,*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="1">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding State}" Classes="faint" FontSize="11"/>
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding When}" VerticalAlignment="Center"/>
+                <StackPanel Grid.Column="2" Spacing="2">
+                  <TextBlock Text="{Binding Last}" TextWrapping="Wrap" FontSize="12"/>
+                  <SelectableTextBlock Text="{Binding CliCommand}" FontFamily="{StaticResource Mono}" FontSize="11" Classes="faint" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Button Classes="text" Content="Run now" Click="RunNowClick"/>
+                  <Button Classes="text" Content="Turn off" Click="ToggleClick" IsVisible="{Binding Enabled}"/>
+                  <Button Classes="text" Content="Turn on" Click="ToggleClick" IsVisible="{Binding !Enabled}"/>
+                  <Button Classes="text" Content="Remove" Click="RemoveClick"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

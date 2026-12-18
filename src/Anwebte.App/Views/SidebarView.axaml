@@ -49,6 +49,7 @@
                 <ContextMenu>
                   <MenuItem Header="Open" Click="MenuOpen" IsVisible="{Binding IsRequest}"/>
                   <MenuItem Header="Run…" Click="MenuRun" IsVisible="{Binding IsFolder}"/>
+                  <MenuItem Header="Performance run…" Click="MenuPerformance" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="New request" Click="MenuNewRequest" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="New folder" Click="MenuNewFolder" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="Settings…" Click="MenuSettings" IsVisible="{Binding IsFolder}"/>

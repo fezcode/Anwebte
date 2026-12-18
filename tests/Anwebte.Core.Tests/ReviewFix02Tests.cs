@@ -193,6 +193,9 @@ public class ReviewFix02Tests : IClassFixture<TestServer>, IDisposable
         interReq.CertificateExtensions.Add(X509AuthorityKeyIdentifierExtension.CreateFromCertificate(root, true, false));
         using var interPub = interReq.Create(root, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(50), RandomNumberGenerator.GetBytes(8));
         using var inter = interPub.CopyWithPrivateKey(interKey);
+        // On Windows, .NET imports a server's intermediates into the user's CA store; this test's one is removed afterwards
+        // (left behind, a fresh one per run piles up until Windows can no longer build chains).
+        using var cleanup = new IntermediateCleanup(inter.Thumbprint);
 
         using var leafKey = RSA.Create(2048);
         var leafReq = new CertificateRequest("CN=localhost", leafKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -269,4 +272,15 @@ public class ReviewFix02Tests : IClassFixture<TestServer>, IDisposable
     [InlineData("/documents and settings/", "service", "/documents%2520and%2520settings/")]
     public void SigV4_CanonicalPath_DoubleEncodesExceptS3(string path, string service, string expected) =>
         Assert.Equal(expected, AwsSigV4Auth.CanonicalPath(new Uri("https://h.example.com" + path).AbsolutePath, service));
+
+    sealed class IntermediateCleanup(string thumbprint) : IDisposable
+    {
+        public void Dispose()
+        {
+            if (!OperatingSystem.IsWindows()) return;
+            using var store = new X509Store(StoreName.CertificateAuthority, StoreLocation.CurrentUser);
+            store.Open(OpenFlags.ReadWrite);
+            foreach (var c in store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, false)) store.Remove(c);
+        }
+    }
 }

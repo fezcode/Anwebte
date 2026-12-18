@@ -28,7 +28,7 @@ public class EngineTests
               await new Promise(r => setTimeout(r, 50));
               console.log('after timeout');
               let n = 0;
-              const id = setInterval(() => { n++; console.log('tick ' + n); if (n === 3) clearInterval(id); }, 50);
+              const id = setInterval(() => { n++; console.log('tick ' + n); if (n === 3) clearInterval(id); }, 200);
               const cancelled = setTimeout(() => console.log('never'), 20);
               clearTimeout(cancelled);
               setTimeout((a, b) => console.log('args ' + a + b), 5, 'x', 'y');

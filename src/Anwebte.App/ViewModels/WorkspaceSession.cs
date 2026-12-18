@@ -305,8 +305,23 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
         return dot > 0 ? (dir.Length > 0 ? dir + "/" : "") + name[..dot] : fileRelPath;
     }
 
+    /// <summary>Running mock servers by name: they keep running while other pages are open, and stop with the workspace.</summary>
+    public Dictionary<string, Anwebte.Mock.MockServer> MockServers { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>Performance pages by folder: a running load test survives leaving its page and stops with the workspace.</summary>
+    public Dictionary<string, PerfPageViewModel> PerfPages { get; } = new(StringComparer.Ordinal);
+
+    SchedulerService? _scheduler;
+    /// <summary>Scheduled runs of this workspace (its timer starts only when the main window asks).</summary>
+    public SchedulerService Scheduler => _scheduler ??= new SchedulerService(this);
+
     public void Dispose()
     {
+        foreach (var server in MockServers.Values)
+            try { server.StopAsync().GetAwaiter().GetResult(); } catch (Exception e) when (e is IOException or ObjectDisposedException or OperationCanceledException) { }
+        MockServers.Clear();
+        foreach (var page in PerfPages.Values) page.Stop();
+        _scheduler?.Dispose();
         _watcher.Dispose();
         Engine.Dispose();
         try

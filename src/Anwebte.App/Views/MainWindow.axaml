@@ -52,6 +52,9 @@
               <MenuItem Header="Import WSDL from URL…" Click="ImportWsdlUrlClick"/>
               <MenuItem Header="Import Bruno collection folder…" Click="ImportBrunoClick"/>
               <Separator/>
+              <MenuItem Header="Mock servers" Click="MocksClick"/>
+              <MenuItem Header="Scheduled runs" Click="SchedulesClick"/>
+              <Separator/>
               <MenuItem Header="New workspace…" Click="NewWorkspaceClick"/>
               <MenuItem Header="Open workspace…" Click="OpenWorkspaceClick"/>
             </MenuFlyout>
