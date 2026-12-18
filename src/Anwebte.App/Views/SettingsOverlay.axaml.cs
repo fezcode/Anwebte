@@ -24,5 +24,12 @@ public partial class SettingsOverlay : UserControl
         Closed?.Invoke();
     }
 
+    void AddCertificateClick(object? sender, RoutedEventArgs e) => Vm?.AddCertificate();
+
+    void RemoveCertificateClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is CertificateRowViewModel row) Vm?.RemoveCertificate(row);
+    }
+
     void DimPressed(object? sender, PointerPressedEventArgs e) => DoneClick(sender, e);
 }

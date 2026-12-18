@@ -7,54 +7,70 @@
     <Style Selector="TextBlock.vault">
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
-      <Setter Property="Margin" Value="0,4,0,0"/>
+      <Setter Property="Margin" Value="0,3,0,0"/>
     </Style>
   </UserControl.Styles>
   <ScrollViewer>
-    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" Margin="18,14,18,14" MaxWidth="760" HorizontalAlignment="Left">
-      <TextBlock Classes="fieldLabel" Text="Type"/>
-      <ComboBox Grid.Column="1" Width="240" ItemsSource="{x:Static vm:AuthEditorViewModel.Options}" SelectedItem="{Binding SelectedOption}"/>
+    <StackPanel Margin="18,14,18,14" MaxWidth="820" HorizontalAlignment="Left" Spacing="10">
+      <Grid ColumnDefinitions="170,*">
+        <TextBlock Classes="fieldLabel" Text="Type"/>
+        <ComboBox Grid.Column="1" Width="260" ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedOption}"/>
+      </Grid>
+      <TextBlock IsVisible="{Binding IsInherit}" Classes="muted" Text="{Binding InheritedFrom}" Margin="170,0,0,0"/>
+      <TextBlock IsVisible="{Binding IsNone}" Classes="muted" Text="No Authorization header is added." Margin="170,0,0,0"/>
 
-      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Spacing="12">
-        <TextBlock IsVisible="{Binding IsInherit}" Classes="muted" Text="{Binding InheritedFrom}"/>
-        <TextBlock IsVisible="{Binding IsNone}" Classes="muted" Text="No Authorization header is added."/>
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:AuthFieldRowViewModel">
+            <Grid ColumnDefinitions="170,*" Margin="0,4">
+              <TextBlock Classes="fieldLabel" Text="{Binding Label}" VerticalAlignment="Top" Margin="0,6,8,0" TextWrapping="Wrap"/>
+              <StackPanel Grid.Column="1">
+                <TextBox IsVisible="{Binding IsText}" Text="{Binding Value}" Width="460" HorizontalAlignment="Left" Watermark="{Binding Hint}"/>
+                <StackPanel IsVisible="{Binding IsSecret}" Spacing="2">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBox Text="{Binding Value}" PasswordChar="{Binding MaskChar}" Width="460" Watermark="{Binding Hint}"/>
+                    <ToggleButton Classes="icon" Width="32" Height="28" IsChecked="{Binding Reveal}" ToolTip.Tip="Show">
+                      <TextBlock Classes="icon" Text="&#xE7B3;" FontSize="13"/>
+                    </ToggleButton>
+                  </StackPanel>
+                  <TextBlock Classes="vault" IsVisible="{Binding InVault}" Text="Kept in this computer's vault, never in the workspace files. Use {{variable}} to share it through an environment."/>
+                </StackPanel>
+                <ComboBox IsVisible="{Binding IsChoice}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Value}" Width="260"/>
+                <CheckBox IsVisible="{Binding IsBool}" IsChecked="{Binding BoolValue}"/>
+                <TextBox IsVisible="{Binding IsMultiline}" Text="{Binding Value}" AcceptsReturn="True" Height="96" Width="560" HorizontalAlignment="Left"
+                         FontFamily="{StaticResource Mono}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
 
-        <Grid IsVisible="{Binding IsBasic}" ColumnDefinitions="140,*" RowDefinitions="Auto,8,Auto,Auto">
-          <TextBlock Classes="fieldLabel" Text="Username"/>
-          <TextBox Grid.Column="1" Text="{Binding Username}" Width="360" HorizontalAlignment="Left"/>
-          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Password"/>
-          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding #RevealBasic.IsChecked}" Width="360" HorizontalAlignment="Left"/>
-          <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="12">
-            <CheckBox Name="RevealBasic" Content="Show" FontSize="12"/>
-            <TextBlock Classes="vault" IsVisible="{Binding PasswordInVault}" Text="Kept in this computer's vault, never in the workspace files."/>
-          </StackPanel>
-        </Grid>
-
-        <Grid IsVisible="{Binding IsBearer}" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
-          <TextBlock Classes="fieldLabel" Text="Token"/>
-          <TextBox Grid.Column="1" Text="{Binding Token}" PasswordChar="•" RevealPassword="{Binding #RevealToken.IsChecked}" Width="460" HorizontalAlignment="Left"/>
-          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
-            <CheckBox Name="RevealToken" Content="Show" FontSize="12"/>
-            <TextBlock Classes="vault" IsVisible="{Binding TokenInVault}" Text="Kept in this computer's vault, never in the workspace files. Use {{variable}} to share it through an environment."/>
-          </StackPanel>
-        </Grid>
-
-        <Grid IsVisible="{Binding IsApiKey}" ColumnDefinitions="140,*" RowDefinitions="Auto,8,Auto,Auto,8,Auto">
-          <TextBlock Classes="fieldLabel" Text="Key"/>
-          <TextBox Grid.Column="1" Text="{Binding Key}" Width="360" HorizontalAlignment="Left" Watermark="X-Api-Key"/>
-          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Value"/>
-          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Value}" PasswordChar="•" RevealPassword="{Binding #RevealKey.IsChecked}" Width="360" HorizontalAlignment="Left"/>
-          <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="12">
-            <CheckBox Name="RevealKey" Content="Show" FontSize="12"/>
-            <TextBlock Classes="vault" IsVisible="{Binding ValueInVault}" Text="Kept in this computer's vault, never in the workspace files."/>
-          </StackPanel>
-          <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Add to"/>
-          <ComboBox Grid.Row="5" Grid.Column="1" Width="160" SelectedIndex="{Binding In, Converter={x:Static vm:InIndexConverter.Instance}}">
-            <ComboBoxItem>Header</ComboBoxItem>
-            <ComboBoxItem>Query params</ComboBoxItem>
-          </ComboBox>
-        </Grid>
-      </StackPanel>
-    </Grid>
+      <Border IsVisible="{Binding OAuth2, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
+              BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="8" Padding="16,12" Margin="0,8,0,0">
+        <StackPanel Spacing="10" DataContext="{Binding OAuth2}" x:DataType="vm:OAuth2PanelViewModel">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="Tokens" FontFamily="{StaticResource Numeric}" FontSize="15" VerticalAlignment="Center"/>
+            <Button Grid.Column="1" Classes="signal" Content="Get new access token" Click="GetTokenClick" IsEnabled="{Binding !Busy}"/>
+          </Grid>
+          <TextBlock Text="{Binding Status}" Classes="muted" TextWrapping="Wrap" IsVisible="{Binding Status.Length}"/>
+          <ItemsControl ItemsSource="{Binding Tokens}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate DataType="vm:OAuth2TokenRow">
+                <Border Height="34" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="*,Auto,Auto,Auto">
+                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Text="{Binding ExpiresText}" Classes="numeric muted" VerticalAlignment="Center" Margin="12,0"/>
+                    <TextBlock Grid.Column="2" Text="refreshable" Classes="faint" FontSize="12" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="{Binding HasRefresh}"/>
+                    <Button Grid.Column="3" Classes="icon" Click="DeleteTokenClick" ToolTip.Tip="Delete token"><TextBlock Classes="icon" Text="&#xE74D;" FontSize="13"/></Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap"
+                     Text="Tokens stay in this computer's vault. Expired tokens are refreshed before a request when a refresh token exists; client-credential and password grants fetch a token on their own."/>
+        </StackPanel>
+      </Border>
+    </StackPanel>
   </ScrollViewer>
 </UserControl>

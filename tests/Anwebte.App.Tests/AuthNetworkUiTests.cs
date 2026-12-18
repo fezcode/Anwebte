@@ -1,0 +1,188 @@
+using Avalonia.Headless;
+using Anwebte.App.Theming;
+using Anwebte.App.ViewModels;
+using Anwebte.Core.Auth;
+using Anwebte.Core.Model;
+using Anwebte.Core.Network;
+using Anwebte.Core.State;
+using Anwebte.Core.Storage;
+using Avalonia.Headless.XUnit;
+
+namespace Anwebte.App.Tests;
+
+public class AuthNetworkUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+    readonly WorkspaceSession _session;
+    readonly CollectionItem _coll;
+
+    public AuthNetworkUiTests()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        _session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        _coll = _session.Store.CreateCollection("C");
+    }
+
+    public void Dispose()
+    {
+        _session.Dispose();
+        _dir.Dispose();
+    }
+
+    [Fact]
+    public void AuthEditor_RendersFieldsForEveryType()
+    {
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        foreach (var applier in AuthResolver.Appliers.Where(a => AuthResolver.DisplayOrder.Contains(a.Type)))
+        {
+            t.Auth.Type = applier.Type;
+            Assert.Equal(applier.Fields.Select(f => f.Name), t.Auth.Rows.Select(r => r.Name));
+        }
+        Assert.Contains(t.Auth.Options, o => o.Type == "awsv4" && o.Label == "AWS Signature v4");
+    }
+
+    [Fact]
+    public void AuthEditor_SecretFieldsMaskedAndVaulted()
+    {
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        t.Auth.Type = "awsv4";
+        t.Auth.Row("access_key").Value = "AKID";
+        var secret = t.Auth.Row("secret_key");
+        Assert.True(secret.IsSecret);
+        secret.Value = "s3cr3t";
+        Assert.True(secret.InVault);
+        t.Save();
+        var text = File.ReadAllText(_session.Store.FileOf((RequestItem)_session.Workspace.Find(t.RelativePath)!));
+        Assert.DoesNotContain("s3cr3t", text);
+        Assert.Contains("AKID", text);
+        var again = new RequestTabViewModel(_session, (RequestItem)_session.Workspace.Find(t.RelativePath)!);
+        Assert.Equal("s3cr3t", again.Auth.Row("secret_key").Value);
+        Assert.False(again.IsDirty);
+    }
+
+    [Fact]
+    public void AuthEditor_ChoiceDefaultsApplied()
+    {
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        t.Auth.Type = "digest";
+        Assert.Equal("MD5", t.Auth.Row("algorithm").Value);
+        Assert.Equal(["MD5", "MD5-sess", "SHA-256", "SHA-256-sess"], t.Auth.Row("algorithm").Choices);
+    }
+
+    [Fact]
+    public async Task OAuth2Panel_GetsTokenAndListsIt()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var t = new RequestTabViewModel(_session, _session.Store.CreateRequest(_coll, "R"));
+        t.Auth.Type = "oauth2";
+        t.Auth.Row("grant").Value = "client_credentials";
+        t.Auth.Row("access_token_url").Value = server.Url + "/oauth/token";
+        t.Auth.Row("client_id").Value = "client";
+        t.Auth.Row("client_secret").Value = "secret";
+        var panel = t.Auth.OAuth2!;
+        await panel.GetNewTokenAsync(_ => Task.CompletedTask);
+        var token = Assert.Single(panel.Tokens);
+        Assert.Equal("default", token.Name);
+        Assert.Equal("cc-token", new OAuth2TokenStore(_session.Vault).Get(t.RelativePath, "default")!.AccessToken);
+        panel.Delete(token);
+        Assert.Empty(panel.Tokens);
+    }
+
+    [Fact]
+    public void CookieManager_EditPersists()
+    {
+        _session.Cookies.Store(new Uri("https://a.test/"), ["sid=1; Path=/", "theme=dark; Path=/"]);
+        _session.Cookies.Store(new Uri("https://b.test/"), ["x=1; Path=/"]);
+        var vm = new CookieManagerViewModel(_session);
+        Assert.Equal(["a.test", "b.test"], vm.Domains.Select(d => d.Domain));
+        vm.SelectedDomain = vm.Domains[0];
+        Assert.Equal(["sid", "theme"], vm.Cookies.Select(c => c.Name).Order());
+        vm.Cookies.Single(c => c.Name == "sid").Value = "2";
+        vm.Add("lang", "en");
+        Assert.Contains("sid=2", _session.Cookies.HeaderFor(new Uri("https://a.test/"))!);
+        Assert.Contains("lang=en", _session.Cookies.HeaderFor(new Uri("https://a.test/"))!);
+        vm.Delete(vm.Cookies.Single(c => c.Name == "theme"));
+        Assert.DoesNotContain("theme", _session.Cookies.HeaderFor(new Uri("https://a.test/"))!);
+        var reloaded = CookieJar.Load(Path.Combine(_session.StateDir, "cookies.piml"));
+        Assert.Contains("sid=2", reloaded.HeaderFor(new Uri("https://a.test/"))!);
+    }
+
+    [Fact]
+    public void CookieManager_ClearDomain()
+    {
+        _session.Cookies.Store(new Uri("https://a.test/"), ["sid=1; Path=/"]);
+        _session.Cookies.Store(new Uri("https://b.test/"), ["x=1; Path=/"]);
+        var vm = new CookieManagerViewModel(_session) ;
+        vm.SelectedDomain = vm.Domains.Single(d => d.Domain == "a.test");
+        vm.ClearDomain();
+        Assert.Null(_session.Cookies.HeaderFor(new Uri("https://a.test/")));
+        Assert.NotNull(_session.Cookies.HeaderFor(new Uri("https://b.test/")));
+        Assert.Equal(["b.test"], vm.Domains.Select(d => d.Domain));
+    }
+
+    [AvaloniaFact]
+    public void NetworkSettings_PersistAndBuildProfile()
+    {
+        var paths = new AppPaths(_dir.File("home2"));
+        var s = new SettingsViewModel(new ThemeManager(), paths, new FakeProtector())
+        {
+            ProxyMode = ProxyMode.Custom, HttpProxy = "http://proxy:3128", ProxyBypass = "internal.test", ProxyUser = "pu", ProxyPassword = "proxy-pw-123",
+            CaBundle = @"C:\certs\ca.pem",
+        };
+        s.AddCertificate();
+        s.Certificates[0].Host = "*.corp.test";
+        s.Certificates[0].Pfx = @"C:\certs\me.pfx";
+        s.Certificates[0].Passphrase = "cert-pw";
+        s.Save();
+        var settingsText = File.ReadAllText(paths.Settings);
+        Assert.DoesNotContain("proxy-pw-123", settingsText);
+        Assert.DoesNotContain("cert-pw", settingsText);
+        var profile = AppSettings.Load(paths).NetworkProfile(AppVault.Load(paths, new FakeProtector()));
+        Assert.Equal(new ProxySettings(ProxyMode.Custom, "http://proxy:3128", null, "internal.test", "pu", "proxy-pw-123"), profile.Proxy);
+        Assert.Equal(@"C:\certs\ca.pem", profile.CaBundlePath);
+        Assert.Equal(new ClientCertificate("*.corp.test", @"C:\certs\me.pfx", null, null, "cert-pw"), Assert.Single(profile.ClientCertificates));
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+    }
+}
+
+public class AuthNetworkRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public void OAuth2EditorAndCookies_Render()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var c = session.Store.CreateCollection("Payments API");
+        var spec = new RequestSpec { Url = "https://api.example.com/charges" };
+        spec.Auth.Type = "oauth2";
+        spec.Auth.Fields["grant"] = "client_credentials";
+        spec.Auth.Fields["access_token_url"] = "https://auth.example.com/oauth/token";
+        spec.Auth.Fields["client_id"] = "anwebte-demo";
+        var r = session.Store.CreateRequest(c, "List charges", spec);
+        new OAuth2TokenStore(session.Vault).Save(r.RelativePath, "default", new OAuth2Token("t", "r", DateTimeOffset.UtcNow.AddHours(1), "Bearer", ""));
+        session.Cookies.Store(new Uri("https://api.example.com/"), ["session=abc; Path=/; Secure; HttpOnly", "theme=dark; Path=/"]);
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        vm.SidebarVm.Collections[0].IsExpanded = true;
+        var tab = vm.Open(r);
+        tab.SelectedSection = 2;
+        var w = new Views.MainWindow { DataContext = vm, Width = 1180, Height = 760 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "auth-oauth2-olive-dark.png"));
+        vm.SidebarVm.ActivateCookies();
+        var cookies = (CookieManagerViewModel)vm.Editor!;
+        cookies.SelectedDomain = cookies.Domains[0];
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "cookies-olive-dark.png"));
+        Assert.Equal(2, cookies.Cookies.Count);
+        w.Close();
+    }
+}

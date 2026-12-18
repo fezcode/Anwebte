@@ -49,6 +49,7 @@ public sealed class LocalServer : IAsyncDisposable
             return Results.Json(new { method = ctx.Request.Method, query = ctx.Request.QueryString.Value, body, header = ctx.Request.Headers["X-Test"].ToString() });
         });
         app.Map("/slow", async (CancellationToken ct) => { await Task.Delay(5000, ct); return "late"; });
+        app.MapPost("/oauth/token", () => Results.Json(new { access_token = "cc-token", token_type = "Bearer", expires_in = 3600 }));
         app.Map("/xml", () => Results.Text("<a><b>1</b><b>2</b></a>", "application/xml"));
         app.Map("/binary", () => Results.Bytes(new byte[] { 0, 1, 2, 0xFF }, "application/octet-stream"));
         await app.StartAsync();

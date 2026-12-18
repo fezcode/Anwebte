@@ -145,6 +145,10 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     public void ActivateGlobals() => OpenGlobals?.Invoke();
 
+    public event Action? OpenCookies;
+
+    public void ActivateCookies() => OpenCookies?.Invoke();
+
     public void RequestNewEnvironment() => NewEnvironmentRequested?.Invoke();
 
     public void ActivateHistory(HistoryDayViewModel day) => OpenHistoryDay?.Invoke(day.Day);

@@ -14,6 +14,7 @@
           <TabControl Classes="strip" SelectedIndex="{Binding Section}">
             <TabItem Header="Appearance"/>
             <TabItem Header="Requests"/>
+            <TabItem Header="Network"/>
           </TabControl>
         </StackPanel>
 
@@ -58,6 +59,48 @@
           <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Margin="0,12,0,0"
                      Text="ANWEBTE never calls home: no account, no telemetry, no update checks. Only the requests you send leave this computer."/>
         </StackPanel>
+
+        <ScrollViewer Grid.Row="1" MaxHeight="440" IsVisible="{Binding Section, Converter={x:Static vm:SectionConverter.Instance}, ConverterParameter=2}">
+          <StackPanel Margin="24,14,24,20" Spacing="8">
+            <TextBlock Text="Proxy" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+            <ComboBox ItemsSource="{x:Static vm:SettingsViewModel.ProxyModes}" SelectedItem="{Binding ProxyMode}" HorizontalAlignment="Stretch" Height="32"/>
+            <StackPanel Spacing="6" IsVisible="{Binding IsCustomProxy}">
+              <TextBox Text="{Binding HttpProxy}" Watermark="HTTP proxy, e.g. http://proxy:3128"/>
+              <TextBox Text="{Binding HttpsProxy}" Watermark="HTTPS proxy (empty: same as HTTP)"/>
+              <TextBox Text="{Binding ProxyBypass}" Watermark="Bypass: localhost, .internal.test, 10.0.0.0/8"/>
+              <Grid ColumnDefinitions="*,8,*">
+                <TextBox Text="{Binding ProxyUser}" Watermark="Username (optional)"/>
+                <TextBox Grid.Column="2" Text="{Binding ProxyPassword}" PasswordChar="•" Watermark="Password"/>
+              </Grid>
+            </StackPanel>
+            <TextBlock Text="CA certificates (PEM bundle trusted besides Windows' own)" Classes="fieldLabel" Foreground="{DynamicResource PageInk}" Margin="0,12,0,0"/>
+            <TextBox Text="{Binding CaBundle}" Watermark="Path to a .pem file"/>
+            <Grid ColumnDefinitions="*,Auto" Margin="0,12,0,0">
+              <TextBlock Text="Client certificates" Classes="fieldLabel" Foreground="{DynamicResource PageInk}"/>
+              <Button Grid.Column="1" Classes="text" Content="Add" Click="AddCertificateClick"/>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Certificates}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:CertificateRowViewModel">
+                  <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="0,6">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
+                      <TextBox Text="{Binding Host}" Watermark="Host: api.example.com, *.example.com, host:port"/>
+                      <Button Grid.Column="1" Classes="icon" Click="RemoveCertificateClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+                      <TextBox Grid.Row="1" Text="{Binding Pfx}" Watermark="PFX file (or the PEM pair below)" Margin="0,4,0,0"/>
+                      <Grid Grid.Row="2" ColumnDefinitions="*,6,*,6,*" Margin="0,4,0,0">
+                        <TextBox Text="{Binding Crt}" Watermark="CRT (PEM)"/>
+                        <TextBox Grid.Column="2" Text="{Binding Key}" Watermark="KEY (PEM)"/>
+                        <TextBox Grid.Column="4" Text="{Binding Passphrase}" PasswordChar="•" Watermark="Passphrase"/>
+                      </Grid>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                       Text="Passwords and passphrases stay in this computer's vault. A request can skip the proxy in its Settings tab."/>
+          </StackPanel>
+        </ScrollViewer>
 
         <Border Grid.Row="2" Background="{DynamicResource ChromeFill}" CornerRadius="0,0,8,8" Padding="24,16">
           <Button Classes="signal" Content="Done" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="34" Click="DoneClick"/>

@@ -87,7 +87,7 @@ public partial class MainWindow : Window
     public void OpenSettings()
     {
         if (Vm is null) return;
-        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths);
+        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths, Vm.Session.Protector);
         SettingsLayer.IsVisible = true;
     }
 

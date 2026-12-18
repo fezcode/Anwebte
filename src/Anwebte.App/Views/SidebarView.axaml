@@ -93,6 +93,13 @@
         </ListBox.ItemTemplate>
       </ListBox>
 
+      <Button Classes="navrow" Click="CookiesClick" ToolTip.Tip="Cookies kept for this workspace" Margin="0,6,0,0">
+        <Grid ColumnDefinitions="Auto,*">
+          <TextBlock Classes="icon" Text="&#xE8D7;" FontSize="11" Foreground="{DynamicResource FaintInk}" Margin="0,0,8,0"/>
+          <TextBlock Grid.Column="1" Text="Cookies" VerticalAlignment="Center"/>
+        </Grid>
+      </Button>
+
       <TextBlock Classes="groupLabel" Text="History" Margin="10,14,0,4"/>
       <ListBox Classes="nav" ItemsSource="{Binding History}" Name="HistoryList" SelectionMode="Single" Tapped="HistoryTapped">
         <ListBox.ItemTemplate>

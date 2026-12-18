@@ -32,6 +32,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     {
         _dispatch = dispatch;
         Paths = paths;
+        Protector = protector;
         StateDir = paths.WorkspaceState(ws.Id);
         Vault = SecretVault.Load(Path.Combine(StateDir, "vault.bin"), protector);
         Workspace = ws;
@@ -48,6 +49,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
         new(WorkspaceStore.Open(root), paths, protector, dispatch ?? (a => Dispatcher.UIThread.Post(a)));
 
     public AppPaths Paths { get; }
+    public ISecretProtector Protector { get; }
     public string StateDir { get; }
     public Workspace Workspace { get; private set; }
     public WorkspaceStore Store { get; private set; }

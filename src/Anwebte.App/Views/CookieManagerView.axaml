@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             x:Class="Anwebte.App.Views.CookieManagerView"
+             x:DataType="vm:CookieManagerViewModel">
+  <Grid RowDefinitions="64,*" ColumnDefinitions="240,*">
+    <TextBlock Grid.ColumnSpan="2" Text="Cookies" FontFamily="{StaticResource Numeric}" FontSize="17" Margin="18,0" VerticalAlignment="Center"/>
+    <Button Grid.Column="1" Classes="text" Content="Clear all" HorizontalAlignment="Right" Margin="0,0,14,0" Click="ClearAllClick"/>
+    <Border Grid.Row="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,1,0" Padding="8,8">
+      <ListBox Classes="nav" ItemsSource="{Binding Domains}" SelectedItem="{Binding SelectedDomain}">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:CookieDomainRow">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding Domain}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Grid.Column="1" Text="{Binding Count}" Classes="numeric faint" FontSize="12" VerticalAlignment="Center"/>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="30,*,Auto">
+      <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
+        <Grid ColumnDefinitions="160,*,80,150,110,36" Margin="14,0,6,0">
+          <TextBlock Classes="columnHeader" Text="Name"/>
+          <TextBlock Grid.Column="1" Classes="columnHeader" Text="Value"/>
+          <TextBlock Grid.Column="2" Classes="columnHeader" Text="Path"/>
+          <TextBlock Grid.Column="3" Classes="columnHeader" Text="Expires"/>
+          <TextBlock Grid.Column="4" Classes="columnHeader" Text="Flags"/>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="1">
+        <ItemsControl ItemsSource="{Binding Cookies}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="vm:CookieRowViewModel">
+              <Border Height="36" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+                <Grid ColumnDefinitions="160,*,80,150,110,36" Margin="14,0,6,0">
+                  <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                  <TextBox Grid.Column="1" Classes="cell" Text="{Binding Value}" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Path}" Classes="muted" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="3" Text="{Binding Expires}" Classes="muted" VerticalAlignment="Center"/>
+                  <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBlock Text="Secure" Classes="faint" FontSize="12" IsVisible="{Binding Secure}"/>
+                    <TextBlock Text="HttpOnly" Classes="faint" FontSize="12" IsVisible="{Binding HttpOnly}"/>
+                  </StackPanel>
+                  <Button Grid.Column="5" Classes="icon" Width="28" Click="DeleteClick" ToolTip.Tip="Delete"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <Grid Grid.Row="2" ColumnDefinitions="160,*,Auto,Auto" Margin="14,10" IsVisible="{Binding SelectedDomain, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBox Name="NewName" Watermark="Name" Margin="0,0,8,0"/>
+        <TextBox Grid.Column="1" Name="NewValue" Watermark="Value" Margin="0,0,8,0"/>
+        <Button Grid.Column="2" Classes="text" Content="Add cookie" Click="AddClick" Margin="0,0,8,0"/>
+        <Button Grid.Column="3" Classes="text" Content="Clear domain" Click="ClearDomainClick"/>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

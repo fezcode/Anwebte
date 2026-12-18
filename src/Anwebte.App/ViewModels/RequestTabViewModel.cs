@@ -72,6 +72,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     [ObservableProperty] string _timeoutMs = "";
     [ObservableProperty] string _httpVersion = "1.1";
     [ObservableProperty] bool _useCookies = true;
+    [ObservableProperty] bool _useProxy = true;
     [ObservableProperty] string _maxResponseBytes = "";
 
     [ObservableProperty] bool _isDirty;
@@ -104,6 +105,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnTimeoutMsChanged(string value) => Touch();
     partial void OnHttpVersionChanged(string value) => Touch();
     partial void OnUseCookiesChanged(bool value) => Touch();
+    partial void OnUseProxyChanged(bool value) => Touch();
     partial void OnMaxResponseBytesChanged(string value) => Touch();
 
     partial void OnUrlChanged(string? oldValue, string newValue)
@@ -228,6 +230,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         TimeoutMs = spec.Settings.TimeoutMs?.ToString() ?? "";
         HttpVersion = spec.Settings.HttpVersion;
         UseCookies = spec.Settings.UseCookies;
+        UseProxy = spec.Settings.UseProxy;
         MaxResponseBytes = spec.Settings.MaxResponseBytes > 0 ? spec.Settings.MaxResponseBytes.ToString() : "";
         _syncing = false;
         _loading = false;
@@ -257,6 +260,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
             TimeoutMs = int.TryParse(TimeoutMs, out var t) && t >= 0 ? t : null,
             HttpVersion = HttpVersion,
             UseCookies = UseCookies,
+            UseProxy = UseProxy,
             MaxResponseBytes = long.TryParse(MaxResponseBytes, out var m) && m > 0 ? m : 0,
         },
         Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },

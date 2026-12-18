@@ -127,8 +127,11 @@
             <CheckBox Grid.Column="1" IsChecked="{Binding FollowRedirects}"/>
             <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Verify TLS certificates"/>
             <CheckBox Grid.Row="2" Grid.Column="1" IsChecked="{Binding VerifyTls}"/>
-            <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Send and keep cookies"/>
-            <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding UseCookies}"/>
+            <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Send and keep cookies · use proxy"/>
+            <StackPanel Grid.Row="4" Grid.Column="1" Orientation="Horizontal" Spacing="18">
+              <CheckBox IsChecked="{Binding UseCookies}" Content="Cookies"/>
+              <CheckBox IsChecked="{Binding UseProxy}" Content="Proxy"/>
+            </StackPanel>
             <TextBlock Grid.Row="6" Classes="fieldLabel" Text="HTTP version"/>
             <ComboBox Grid.Row="6" Grid.Column="1" Width="120" ItemsSource="{x:Static vm:RequestTabViewModel.HttpVersions}" SelectedItem="{Binding HttpVersion}"/>
             <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Timeout (ms, empty = default, 0 = none)"/>

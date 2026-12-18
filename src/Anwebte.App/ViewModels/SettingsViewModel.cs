@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Collections.ObjectModel;
 using Anwebte.App.Theming;
+using Anwebte.Core.Network;
 using Anwebte.Core.State;
 using Anwebte.Core.Storage;
 using Avalonia;
@@ -23,6 +25,23 @@ public sealed class AppSettings
     public double Glass { get; set; } = 1;
     public int DefaultTimeoutMs { get; set; } = 30000;
     public bool ResponseBeside { get; set; }
+    public ProxyMode ProxyMode { get; set; } = ProxyMode.System;
+    public string HttpProxy { get; set; } = "";
+    public string HttpsProxy { get; set; } = "";
+    public string ProxyBypass { get; set; } = "";
+    public string ProxyUser { get; set; } = "";
+    public string CaBundle { get; set; } = "";
+    public List<(string Host, string Pfx, string Crt, string Key)> Certificates { get; set; } = new();
+
+    /// <summary>The engine's network profile, with secrets from the app vault.</summary>
+    public NetworkProfile NetworkProfile(SecretVault appVault) => new(
+        Certificates.Select(c => new ClientCertificate(c.Host, NullIfEmpty(c.Pfx), NullIfEmpty(c.Crt), NullIfEmpty(c.Key),
+            appVault.Get(AppVault.CertificatePassphraseKey(c.Host)))).ToList(),
+        NullIfEmpty(CaBundle),
+        new ProxySettings(ProxyMode, NullIfEmpty(HttpProxy), NullIfEmpty(HttpsProxy), ProxyBypass, NullIfEmpty(ProxyUser),
+            ProxyUser.Length > 0 ? appVault.Get(AppVault.ProxyPasswordKey) : null));
+
+    static string? NullIfEmpty(string s) => s.Trim().Length == 0 ? null : s.Trim();
 
     public static AppSettings Load(AppPaths paths)
     {
@@ -37,6 +56,17 @@ public sealed class AppSettings
             if (root.TryGetValue("glass", out var g)) s.Glass = g switch { PimlFloat f => f.Value, PimlInteger i => i.Value, _ => 1 };
             s.DefaultTimeoutMs = (int)(PimlMap.Long(root, "default_timeout_ms") ?? 30000);
             s.ResponseBeside = PimlMap.Bool(root, "response_beside", false);
+            if (PimlMap.Obj(root, "proxy") is { } proxy)
+            {
+                if (Enum.TryParse<ProxyMode>(PimlMap.Str(proxy, "mode"), true, out var pm)) s.ProxyMode = pm;
+                s.HttpProxy = PimlMap.Str(proxy, "http") ?? "";
+                s.HttpsProxy = PimlMap.Str(proxy, "https") ?? "";
+                s.ProxyBypass = PimlMap.Str(proxy, "bypass") ?? "";
+                s.ProxyUser = PimlMap.Str(proxy, "username") ?? "";
+            }
+            s.CaBundle = PimlMap.Str(root, "ca_bundle") ?? "";
+            s.Certificates = PimlMap.Items(root, "certificates").Select(o => (PimlMap.Str(o, "host") ?? "", PimlMap.Str(o, "pfx") ?? "",
+                PimlMap.Str(o, "crt") ?? "", PimlMap.Str(o, "key") ?? "")).ToList();
         }
         catch (PimlException) { }
         return s;
@@ -53,6 +83,24 @@ public sealed class AppSettings
             { "response_beside", ResponseBeside },
         };
         if (Accent is { } a) root.Add("accent", new PimlString(a.ToString()));
+        var proxy = new PimlObject { { "mode", new PimlString(ProxyMode.ToString().ToLowerInvariant()) } };
+        foreach (var (k, v) in new[] { ("http", HttpProxy), ("https", HttpsProxy), ("bypass", ProxyBypass), ("username", ProxyUser) })
+            if (v.Length > 0) proxy.Add(k, new PimlString(v));
+        root.Add("proxy", proxy);
+        if (CaBundle.Length > 0) root.Add("ca_bundle", new PimlString(CaBundle));
+        if (Certificates.Count > 0)
+        {
+            var arr = new PimlArray();
+            foreach (var (host, pfx, crt, key) in Certificates)
+            {
+                var o = new PimlObject { { "host", new PimlString(host) } };
+                if (pfx.Length > 0) o.Add("pfx", new PimlString(pfx));
+                if (crt.Length > 0) o.Add("crt", new PimlString(crt));
+                if (key.Length > 0) o.Add("key", new PimlString(key));
+                arr.Add(o);
+            }
+            root.Add("certificates", arr);
+        }
         AtomicFile.WriteAllText(paths.Settings, Piml.Piml.Write(root));
     }
 
@@ -68,6 +116,9 @@ public sealed class AppSettings
     {
         ThemeId = themes.ThemeId, Mode = themes.Mode, Accent = themes.AccentOverride, Glass = themes.Glass,
         DefaultTimeoutMs = previous?.DefaultTimeoutMs ?? 30000, ResponseBeside = previous?.ResponseBeside ?? false,
+        ProxyMode = previous?.ProxyMode ?? ProxyMode.System, HttpProxy = previous?.HttpProxy ?? "", HttpsProxy = previous?.HttpsProxy ?? "",
+        ProxyBypass = previous?.ProxyBypass ?? "", ProxyUser = previous?.ProxyUser ?? "", CaBundle = previous?.CaBundle ?? "",
+        Certificates = previous?.Certificates.ToList() ?? [],
     };
 
     /// <summary>Raised after settings are saved, for open windows to pick up layout and timeout changes.</summary>
@@ -84,18 +135,40 @@ public sealed class AppSettings
 }
 
 /// <summary>The settings overlay, WHDM style: theme, appearance, app color swatches, glass, request defaults.</summary>
+public sealed partial class CertificateRowViewModel : ObservableObject
+{
+    [ObservableProperty] string _host = "";
+    [ObservableProperty] string _pfx = "";
+    [ObservableProperty] string _crt = "";
+    [ObservableProperty] string _key = "";
+    [ObservableProperty] string _passphrase = "";
+}
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     readonly ThemeManager _themes;
     readonly AppPaths _paths;
     readonly AppSettings _settings;
+    readonly SecretVault _appVault;
     bool _loading;
 
-    public SettingsViewModel(ThemeManager themes, AppPaths paths)
+    public SettingsViewModel(ThemeManager themes, AppPaths paths) : this(themes, paths, OperatingSystem.IsWindows() ? new DpapiProtector() : throw new PlatformNotSupportedException()) { }
+
+    public SettingsViewModel(ThemeManager themes, AppPaths paths, ISecretProtector protector)
     {
         _themes = themes;
         _paths = paths;
         _settings = AppSettings.Load(paths);
+        _appVault = AppVault.Load(paths, protector);
+        ProxyMode = _settings.ProxyMode;
+        HttpProxy = _settings.HttpProxy;
+        HttpsProxy = _settings.HttpsProxy;
+        ProxyBypass = _settings.ProxyBypass;
+        ProxyUser = _settings.ProxyUser;
+        ProxyPassword = _appVault.Get(AppVault.ProxyPasswordKey) ?? "";
+        CaBundle = _settings.CaBundle;
+        foreach (var (host, pfx, crt, key) in _settings.Certificates)
+            Certificates.Add(new CertificateRowViewModel { Host = host, Pfx = pfx, Crt = crt, Key = key, Passphrase = _appVault.Get(AppVault.CertificatePassphraseKey(host)) ?? "" });
         _loading = true;
         SelectedTheme = themes.Themes.FirstOrDefault(t => t.Id == themes.ThemeId) ?? ThemeFile.Olive;
         SelectedMode = themes.Mode;
@@ -123,6 +196,28 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] string _defaultTimeoutMs = "30000";
     [ObservableProperty] bool _responseBeside;
     [ObservableProperty] int _section;
+    [ObservableProperty] ProxyMode _proxyMode = ProxyMode.System;
+    [ObservableProperty] string _httpProxy = "";
+    [ObservableProperty] string _httpsProxy = "";
+    [ObservableProperty] string _proxyBypass = "";
+    [ObservableProperty] string _proxyUser = "";
+    [ObservableProperty] string _proxyPassword = "";
+    [ObservableProperty] string _caBundle = "";
+
+    public static IReadOnlyList<ProxyMode> ProxyModes { get; } = Enum.GetValues<ProxyMode>();
+    public ObservableCollection<CertificateRowViewModel> Certificates { get; } = new();
+    public bool IsCustomProxy => ProxyMode == ProxyMode.Custom;
+
+    partial void OnProxyModeChanged(ProxyMode value) => OnPropertyChanged(nameof(IsCustomProxy));
+
+    public CertificateRowViewModel AddCertificate()
+    {
+        var row = new CertificateRowViewModel();
+        Certificates.Add(row);
+        return row;
+    }
+
+    public void RemoveCertificate(CertificateRowViewModel row) => Certificates.Remove(row);
 
     public string GlassText => $"{GlassPercent:0}%";
 
@@ -175,6 +270,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         var s = AppSettings.From(_themes, _settings);
         s.DefaultTimeoutMs = int.TryParse(DefaultTimeoutMs, out var t) && t >= 0 ? t : 30000;
         s.ResponseBeside = ResponseBeside;
+        s.ProxyMode = ProxyMode;
+        s.HttpProxy = HttpProxy.Trim();
+        s.HttpsProxy = HttpsProxy.Trim();
+        s.ProxyBypass = ProxyBypass.Trim();
+        s.ProxyUser = ProxyUser.Trim();
+        s.CaBundle = CaBundle.Trim();
+        s.Certificates = Certificates.Where(c => c.Host.Trim().Length > 0).Select(c => (c.Host.Trim(), c.Pfx.Trim(), c.Crt.Trim(), c.Key.Trim())).ToList();
+        _appVault.Set(AppVault.ProxyPasswordKey, ProxyPassword.Length > 0 ? ProxyPassword : null);
+        _appVault.RemovePrefix("cert/");
+        foreach (var c in Certificates.Where(c => c.Host.Trim().Length > 0 && c.Passphrase.Length > 0))
+            _appVault.Set(AppVault.CertificatePassphraseKey(c.Host.Trim()), c.Passphrase);
+        _appVault.Save();
         s.Save(_paths);
         AppSettings.RaiseChanged(s);
     }

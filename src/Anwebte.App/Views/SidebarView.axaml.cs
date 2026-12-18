@@ -130,6 +130,8 @@ public partial class SidebarView : UserControl
 
     void GlobalsClick(object? sender, RoutedEventArgs e) => Vm.ActivateGlobals();
 
+    void CookiesClick(object? sender, RoutedEventArgs e) => Vm.ActivateCookies();
+
     void EnvTapped(object? sender, TappedEventArgs e)
     {
         if (EnvList.SelectedItem is EnvironmentRowViewModel row) Vm.ActivateEnvironment(row);

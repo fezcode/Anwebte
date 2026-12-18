@@ -31,6 +31,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         SidebarVm.OpenEnvironment += env => OpenEnvironment(env);
         SidebarVm.OpenGlobals += () => OpenEnvironment(null);
+        SidebarVm.OpenCookies += () =>
+        {
+            ActiveTab = null;
+            Editor = new CookieManagerViewModel(Session);
+        };
         SidebarVm.OpenFolder += folder =>
         {
             ActiveTab = null;
