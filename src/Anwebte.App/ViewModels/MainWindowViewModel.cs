@@ -65,11 +65,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SidebarVm.OpenHistoryDay += day =>
         {
             ActiveTab = null;
-            Editor = new HistoryDayPageViewModel(Session, day, item =>
+            var page = new HistoryDayPageViewModel(Session, day, item =>
             {
                 SidebarVm.Rebuild();
                 return Open(item);
             });
+            page.Emptied += () => { if (Editor == page) Editor = ActiveTab; };
+            Editor = page;
         };
         session.Error += message => ErrorText = message;
         session.Completed += (item, outcome) => Console.Add(item.Name, outcome);
@@ -85,7 +87,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(ActiveEnvironmentName));
                 OnPropertyChanged(nameof(HasActiveEnvironment));
-                OnPropertyChanged(nameof(EnvironmentChoices));
+                // The list is rebuilt only when the environments themselves may have changed: replacing it under the
+                // picker while it is choosing would undo the choice.
+                if (e.PropertyName == nameof(WorkspaceSession.Workspace)) RefreshEnvironmentChoices();
+                OnPropertyChanged(nameof(ActiveChoice));
             }
         };
         foreach (var path in session.State.Tabs)
@@ -191,7 +196,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
         if (errors.Count > 0) ErrorText = string.Join(" ", errors);
         SidebarVm.Rebuild();
-        OnPropertyChanged(nameof(EnvironmentChoices));
+        RefreshEnvironmentChoices();
         if (report.Collections + report.Environments + report.Requests > 0 || report.Warnings.Count > 0)
             InfoText = report.Summary() + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Distinct()) : "");
     }
@@ -359,6 +364,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnActiveTabChanged(RequestTabViewModel? value)
     {
+        OnPropertyChanged(nameof(HasActiveTab));
         // A tab is never shown twice: picking the split tab brings it back to the main pane.
         if (value is not null && value == SplitTab) SplitTab = null;
         if (value is not null || Editor is RequestTabViewModel) Editor = value;
@@ -372,15 +378,56 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string ActiveEnvironmentName => Session.ActiveEnvironment?.Name ?? "No environment";
     public bool HasActiveEnvironment => Session.ActiveEnvironment is not null;
+    IReadOnlyList<EnvironmentChoice>? _choices;
     public IReadOnlyList<EnvironmentChoice> EnvironmentChoices =>
-        [new(null, "No environment"), .. Session.Workspace.Environments.Select(e => new EnvironmentChoice(e, e.Name))];
+        _choices ??= [new(null, "No environment"), .. Session.Workspace.Environments.Select(e => new EnvironmentChoice(e, e.Name))];
+
+    /// <summary>Re-reads the environments (one was added, renamed, deleted or the workspace reloaded).</summary>
+    public void RefreshEnvironmentChoices()
+    {
+        _choices = null;
+        OnPropertyChanged(nameof(EnvironmentChoices));
+        OnPropertyChanged(nameof(ActiveChoice));
+    }
     public string SentTodayText => SidebarVm.SentToday == 1 ? "1 sent today" : $"{SidebarVm.SentToday} sent today";
     public int ProblemCount => Session.Workspace.Errors.Count;
+
+    /// <summary>The title bar picker's choice: the active environment, or "No environment".</summary>
+    public EnvironmentChoice? ActiveChoice
+    {
+        get => EnvironmentChoices.FirstOrDefault(c => c.Environment?.Slug == Session.ActiveEnvironment?.Slug);
+        set { if (value is not null && value.Environment?.Slug != Session.ActiveEnvironment?.Slug) SelectEnvironment(value); }
+    }
 
     public void SelectEnvironment(EnvironmentChoice choice)
     {
         Session.ActiveEnvironment = choice.Environment is null ? null : Session.Workspace.Environments.FirstOrDefault(e => e.Slug == choice.Environment.Slug);
     }
+
+    // ---- title bar actions (WHDM's icon row) ----
+
+    /// <summary>Opens a folder in the system file manager; tests swap it out so nothing opens on the desktop.</summary>
+    public Action<string> OpenPath { get; set; } = path =>
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+
+    public bool HasActiveTab => ActiveTab is not null;
+
+    public async Task SendActiveAsync()
+    {
+        if (ActiveTab is { } tab) await tab.SendCommand.ExecuteAsync(null);
+    }
+
+    public void StopActive() => ActiveTab?.Cancel();
+
+    /// <summary>Opens the runner on the collection of the request in front.</summary>
+    public void RunActiveCollection()
+    {
+        if (ActiveTab is { } tab && Session.Workspace.Find(tab.RelativePath) is RequestItem { Collection: { } c }) SidebarVm.ActivateRunner(c);
+    }
+
+    public void OpenWorkspaceFolder() => OpenPath(Session.Workspace.Root);
+
+    public void OpenDataFolder() => OpenPath(Session.Paths.Root);
 
     // ---- pages ----
 
@@ -391,12 +438,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (Editor == page) Editor = ActiveTab;
             SidebarVm.Rebuild();
-            OnPropertyChanged(nameof(EnvironmentChoices));
+            RefreshEnvironmentChoices();
         };
         page.Saved += () =>
         {
             SidebarVm.Rebuild();
-            OnPropertyChanged(nameof(EnvironmentChoices));
+            RefreshEnvironmentChoices();
             OnPropertyChanged(nameof(ActiveEnvironmentName));
         };
         ActiveTab = null;
@@ -408,7 +455,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var env = Session.Store.CreateEnvironment("New environment");
         SidebarVm.Rebuild();
-        OnPropertyChanged(nameof(EnvironmentChoices));
+        RefreshEnvironmentChoices();
         return OpenEnvironment(env);
     }
 

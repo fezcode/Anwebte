@@ -71,6 +71,59 @@ public sealed class HistoryStore(string dir)
         }
     }
 
+    /// <summary>Removes one entry (matched by its time, method and URL); a day left empty goes away. False when it is not there.</summary>
+    public bool Delete(DateOnly day, HistoryEntry entry)
+    {
+        lock (_gate)
+        {
+            var entries = Day(day).ToList();
+            var i = entries.FindIndex(e => e.At == entry.At && e.Method == entry.Method && e.Url == entry.Url);
+            if (i < 0) return false;
+            entries.RemoveAt(i);
+            var file = DayFile(day);
+            if (entries.Count == 0) File.Delete(file);
+            else
+            {
+                var arr = new PimlArray();
+                foreach (var e in entries) arr.Add(ToPiml(e));
+                AtomicFile.WriteAllText(file, Piml.Piml.Write(new PimlObject { { "entries", arr } }).Replace("\r\n", "\n"));
+            }
+            _counts[day] = entries.Count;
+            return true;
+        }
+    }
+
+    /// <summary>Removes a whole day.</summary>
+    public void DeleteDay(DateOnly day)
+    {
+        lock (_gate)
+        {
+            var file = DayFile(day);
+            if (File.Exists(file)) File.Delete(file);
+            _counts[day] = 0;
+        }
+    }
+
+    /// <summary>Removes every day.</summary>
+    public void Clear()
+    {
+        foreach (var day in Days()) DeleteDay(day);
+    }
+
+    /// <summary>Removes days before the last <paramref name="keepDays"/> (counting today); 0 keeps everything. Returns the days removed.</summary>
+    public int Prune(int keepDays, DateOnly today)
+    {
+        if (keepDays <= 0) return 0;
+        var oldest = today.AddDays(-(keepDays - 1));
+        var gone = 0;
+        foreach (var day in Days().Where(d => d < oldest))
+        {
+            DeleteDay(day);
+            gone++;
+        }
+        return gone;
+    }
+
     public IReadOnlyList<DateOnly> Days()
     {
         if (!Directory.Exists(dir)) return [];

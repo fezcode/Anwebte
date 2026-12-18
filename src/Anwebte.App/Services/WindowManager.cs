@@ -30,6 +30,7 @@ public sealed class WindowManager
                 {
                     vm.Session.Engine.SetDefaultTimeout(s.DefaultTimeoutMs);
                     vm.Session.Engine.Network = network;
+                    vm.Session.PruneHistory(s.HistoryKeepDays);
                 }
         };
     }
@@ -65,6 +66,7 @@ public sealed class WindowManager
         try { session = WorkspaceSession.Open(full, _paths, _protector); }
         catch (Exception e) when (e is InvalidOperationException or IOException or Piml.PimlException) { return null; }
         session.Engine.SetDefaultTimeout(AppSettings.Current.DefaultTimeoutMs);
+        session.PruneHistory(AppSettings.Current.HistoryKeepDays);
         session.Engine.Network = AppSettings.Current.NetworkProfile(AppVault.Load(_paths, _protector));
         var vm = new MainWindowViewModel(session, _themes);
         var window = new MainWindow { DataContext = vm };

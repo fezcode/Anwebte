@@ -219,6 +219,8 @@
               <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12"/>
               <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12"/>
             </StackPanel>
+            <TextBlock Grid.Row="1" Classes="faint" FontSize="12" Margin="12,0,6,6" IsVisible="{Binding !Log.Count}"
+                       Text="Press Run: each step shows here with what it made, and every node gets a green or red mark."/>
             <ScrollViewer Grid.Row="1" Margin="12,0,6,6">
               <ItemsControl ItemsSource="{Binding Log}">
                 <ItemsControl.ItemTemplate>
@@ -234,7 +236,11 @@
             </ScrollViewer>
             <TextBlock Grid.Column="1" Text="Outputs" FontWeight="SemiBold" FontSize="12" Margin="6,6"/>
             <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="6,0,12,6">
-              <SelectableTextBlock Text="{Binding OutputsText}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap"/>
+              <Panel>
+                <TextBlock Classes="faint" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !OutputsText.Length}"
+                           Text="What reaches an Output node lands here."/>
+                <SelectableTextBlock Text="{Binding OutputsText}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap"/>
+              </Panel>
             </ScrollViewer>
           </Grid>
         </Border>

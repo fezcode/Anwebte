@@ -31,6 +31,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Params.Changed += ParamsChanged;
         PathVariables.Changed += Touch;
         Headers.Changed += Touch;
+        Headers.Changed += MissingChanged;
+        Params.Changed += MissingChanged;
+        _session.PropertyChanged += SessionChanged;
         Body.Changed += Touch;
         Auth.Changed += Touch;
         Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
@@ -117,8 +120,67 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnUseProxyChanged(bool value) => Touch();
     partial void OnMaxResponseBytesChanged(string value) => Touch();
 
+    // ---- variables with no value: the hint under the URL bar ----
+
+    void SessionChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(WorkspaceSession.ActiveEnvironment) or nameof(WorkspaceSession.Workspace)) MissingChanged();
+    }
+
+    void MissingChanged()
+    {
+        OnPropertyChanged(nameof(MissingVariables));
+        OnPropertyChanged(nameof(HasMissingVariables));
+        OnPropertyChanged(nameof(MissingHint));
+        OnPropertyChanged(nameof(HintEnvironments));
+    }
+
+    /// <summary>{{variables}} the URL, the enabled params or the enabled headers use that resolve to nothing right now.</summary>
+    public IReadOnlyList<string> MissingVariables
+    {
+        get
+        {
+            var scopes = _session.ScopesFor(Item);
+            var texts = new List<string> { Url };
+            foreach (var r in Params.ToRows().Concat(Headers.ToRows()).Where(r => r.Enabled)) { texts.Add(r.Key); texts.Add(r.Value); }
+            return texts.SelectMany(t => Core.Variables.VariableResolver.Scan(t, scopes)).Where(u => u.Value is null)
+                .Select(u => u.Name).Distinct(StringComparer.Ordinal).ToList();
+        }
+    }
+
+    public bool HasMissingVariables => MissingVariables.Count > 0;
+
+    public string MissingHint
+    {
+        get
+        {
+            var names = MissingVariables;
+            if (names.Count == 0) return "";
+            var list = string.Join(", ", names.Take(4).Select(n => "{{" + n + "}}")) + (names.Count > 4 ? $" and {names.Count - 4} more" : "");
+            var verb = names.Count == 1 ? "has" : "have";
+            return _session.ActiveEnvironment is { } env ? $"{list} {verb} no value in {env.Name}." : $"{list} {verb} no value: no environment is chosen.";
+        }
+    }
+
+    /// <summary>Other environments that define at least one of the missing variables: one click makes one active.</summary>
+    public IReadOnlyList<EnvironmentDef> HintEnvironments
+    {
+        get
+        {
+            var missing = MissingVariables;
+            if (missing.Count == 0) return [];
+            return _session.Workspace.Environments
+                .Where(e => e.Slug != _session.ActiveEnvironment?.Slug && e.Variables.Any(v => v.Enabled && missing.Contains(v.Key)))
+                .ToList();
+        }
+    }
+
+    public void UseEnvironment(EnvironmentDef env) =>
+        _session.ActiveEnvironment = _session.Workspace.Environments.FirstOrDefault(e => e.Slug == env.Slug);
+
     partial void OnUrlChanged(string? oldValue, string newValue)
     {
+        MissingChanged();
         if (_loading || _syncing) return;
         if (PasteRouter.Parse(newValue) is { } report)
         {
@@ -943,6 +1005,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     public void Dispose()
     {
+        _session.PropertyChanged -= SessionChanged;
         _cts?.Cancel();
         Response?.Dispose();
         Socket.Dispose();

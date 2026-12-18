@@ -192,10 +192,17 @@ public partial class SidebarView : UserControl
     }
     void CompareEnvironmentsClick(object? sender, RoutedEventArgs e) => Vm.ActivateCompareEnvironments();
 
+    void EnvUseClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is EnvironmentRowViewModel r) Vm.UseEnvironment(r); }
+    void EnvEditClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is EnvironmentRowViewModel r) Vm.ActivateEnvironment(r); }
+
     void EnvTapped(object? sender, TappedEventArgs e)
     {
         if (EnvList.SelectedItem is EnvironmentRowViewModel row) Vm.ActivateEnvironment(row);
     }
+
+    void ClearHistoryClick(object? sender, RoutedEventArgs e) { if (sender is Button b) ConfirmTwice.Click(b, Vm.ClearHistory); }
+    void HistoryOpenClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is HistoryDayViewModel d) Vm.ActivateHistory(d); }
+    void HistoryDeleteDayClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is HistoryDayViewModel d) Vm.DeleteHistoryDay(d); }
 
     void HistoryTapped(object? sender, TappedEventArgs e)
     {

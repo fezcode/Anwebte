@@ -21,15 +21,9 @@
     <!-- mark -->
     <g transform="translate(72 92)">
       <rect width="104" height="104" rx="22" fill="#23271F" stroke="#3A4032"/>
-      <g transform="translate(6 6) scale(1.4)">
-        <g transform="translate(4 0) rotate(-90 32 32)">
-          <path fill="#E9EBE1" d="M 24,11 C 24,7 26,6 28,6 L 36,6 C 38,6 40,7 40,11 L 40,36 C 40,46 36,52 32,58 C 28,52 24,46 24,36 Z"/>
-          <path fill="#E9EBE1" d="M 23,9 L 14,17 L 14,25 L 23,21 Z M 41,9 L 50,17 L 50,25 L 41,21 Z"/>
-          <path fill="#F2C230" d="M 24,27 L 40,27 L 40,33 L 24,33 Z"/>
-        </g>
-        <g stroke="#A1A694" stroke-width="2.2" stroke-linecap="round">
-          <line x1="6" y1="25" x2="11" y2="25"/><line x1="4" y1="32" x2="9" y2="32"/><line x1="6" y1="39" x2="11" y2="39"/>
-        </g>
+      <g transform="translate(14 14) scale(1.18)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <path stroke="#E9EBE1" stroke-width="7" d="M 5,56 L 23,8 L 41,56"/>
+        <path stroke="#F2C230" stroke-width="6" d="M 12,40 L 59,40 M 50,31 L 59,40 L 50,49"/>
       </g>
     </g>
 

@@ -40,6 +40,8 @@
       <Button Classes="text" Content="Clear" Click="ClearClick"/>
       <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"/>
     </WrapPanel>
+    <TextBlock Grid.Row="4" Classes="muted" FontSize="12" Margin="2,14,0,0" TextWrapping="Wrap" IsVisible="{Binding !Exchanges.Count}"
+               Text="{Binding ProxyUrl, StringFormat='Nothing captured yet. Press Start, then set a browser or client to use the HTTP proxy {0}. Each request it sends shows here.'}"/>
     <ListBox Grid.Row="4" Margin="0,10,0,0" ItemsSource="{Binding Exchanges}" SelectedItem="{Binding Selected}" Background="Transparent">
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="cap:CapturedExchange">

@@ -12,6 +12,7 @@ public partial class EnvironmentEditorView : UserControl
 
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
     void ResetClick(object? sender, RoutedEventArgs e) => Vm?.ResetCurrentToInitial();
+    void UseClick(object? sender, RoutedEventArgs e) => Vm?.MakeActive();
 
     void RemoveClick(object? sender, RoutedEventArgs e)
     {

@@ -18,6 +18,10 @@ public partial class SettingsOverlay : UserControl
         if ((sender as Control)?.DataContext is Swatch s) Vm?.SelectSwatch(s);
     }
 
+    void ClearHistoryClick(object? sender, RoutedEventArgs e) { if (sender is Button b) ConfirmTwice.Click(b, () => Vm?.ClearHistory()); }
+    void ClearRunsClick(object? sender, RoutedEventArgs e) { if (sender is Button b) ConfirmTwice.Click(b, () => Vm?.ClearRuns()); }
+    void ClearCookiesClick(object? sender, RoutedEventArgs e) { if (sender is Button b) ConfirmTwice.Click(b, () => Vm?.ClearCookies()); }
+
     void DoneClick(object? sender, RoutedEventArgs e)
     {
         Vm?.Save();

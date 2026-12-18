@@ -5,9 +5,13 @@
              x:Class="Anwebte.App.Views.HistoryDayView"
              x:DataType="vm:HistoryDayPageViewModel">
   <Grid RowDefinitions="64,30,*">
-    <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Numeric}" FontSize="17" Margin="18,0" VerticalAlignment="Center"/>
+    <Grid ColumnDefinitions="*,Auto" Margin="18,0">
+      <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Numeric}" FontSize="17" VerticalAlignment="Center"/>
+      <Button Grid.Column="1" Classes="text" Content="Delete this day" Click="DeleteDayClick" VerticalAlignment="Center"
+              ToolTip.Tip="Click twice: removes every request sent that day from the history"/>
+    </Grid>
     <Border Grid.Row="1" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
-      <Grid ColumnDefinitions="70,56,*,70,80,130" Margin="14,0,8,0">
+      <Grid ColumnDefinitions="70,56,*,70,80,130,32" Margin="14,0,8,0">
         <TextBlock Classes="columnHeader" Text="Time"/>
         <TextBlock Grid.Column="1" Classes="columnHeader" Text="Method"/>
         <TextBlock Grid.Column="2" Classes="columnHeader" Text="URL"/>
@@ -18,7 +22,7 @@
     <ListBox Grid.Row="2" Classes="rows" ItemsSource="{Binding Entries}">
       <ListBox.ItemTemplate>
         <DataTemplate DataType="vm:HistoryRow">
-          <Grid ColumnDefinitions="70,56,*,70,80,130" Margin="14,0,8,0">
+          <Grid ColumnDefinitions="70,56,*,70,80,130,32" Margin="14,0,8,0">
             <TextBlock Text="{Binding TimeText}" Classes="numeric muted" VerticalAlignment="Center"/>
             <c:MethodTag Grid.Column="1" Method="{Binding Method}" HorizontalAlignment="Left"/>
             <TextBlock Grid.Column="2" Text="{Binding Url}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0"/>
@@ -26,6 +30,9 @@
                        Foreground="{Binding StatusBrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
             <TextBlock Grid.Column="4" Text="{Binding DurationText}" Classes="numeric muted" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             <Button Grid.Column="5" Classes="text" Height="26" Content="Save as request" HorizontalAlignment="Right" Click="SaveAsClick"/>
+            <Button Grid.Column="6" Classes="icon" Width="26" Height="26" HorizontalAlignment="Right" Click="DeleteEntryClick" ToolTip.Tip="Delete from history">
+              <TextBlock Classes="icon" Text="&#xE74D;" FontSize="12"/>
+            </Button>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

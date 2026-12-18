@@ -68,6 +68,7 @@ public sealed partial class SidebarViewModel : ObservableObject
         _session = session;
         session.ExternalChange += _ => Rebuild();
         session.Sent += _ => RebuildHistory();
+        session.HistoryChanged += RebuildHistory;
         session.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(WorkspaceSession.ActiveEnvironment)) RebuildEnvironments();
@@ -75,7 +76,12 @@ public sealed partial class SidebarViewModel : ObservableObject
         Rebuild();
     }
 
-    public ObservableCollection<TreeNodeViewModel> Collections { get; } = new();
+    /// <summary>
+    /// The tree's top rows. A rebuild hands the tree a new list: clearing and refilling the one it shows left a stale
+    /// row on screen after a reload (the collection appeared twice).
+    /// </summary>
+    public ObservableCollection<TreeNodeViewModel> Collections { get => _collections; private set => SetProperty(ref _collections, value); }
+    ObservableCollection<TreeNodeViewModel> _collections = new();
     public ObservableCollection<EnvironmentRowViewModel> Environments { get; } = new();
     public ObservableCollection<HistoryDayViewModel> History { get; } = new();
     public ObservableCollection<LoadError> Problems { get; } = new();
@@ -102,10 +108,10 @@ public sealed partial class SidebarViewModel : ObservableObject
     {
         var expanded = Collections.SelectMany(c => c.SelfAndDescendants()).Where(n => n.IsExpanded).Select(n => n.RelativePath).ToHashSet();
         var selected = Selected?.RelativePath;
-        Collections.Clear();
-        foreach (var c in _session.Workspace.Collections) Collections.Add(new TreeNodeViewModel(c, null));
-        foreach (var n in Collections.SelectMany(c => c.SelfAndDescendants()))
+        var rows = new ObservableCollection<TreeNodeViewModel>(_session.Workspace.Collections.Select(c => new TreeNodeViewModel(c, null)));
+        foreach (var n in rows.SelectMany(c => c.SelfAndDescendants()))
             if (expanded.Contains(n.RelativePath)) n.IsExpanded = true;
+        Collections = rows;
         Selected = selected is null ? null : Find(selected);
         RebuildEnvironments();
         RebuildHistory();
@@ -164,6 +170,13 @@ public sealed partial class SidebarViewModel : ObservableObject
     public void RequestNewEnvironment() => NewEnvironmentRequested?.Invoke();
 
     public void ActivateHistory(HistoryDayViewModel day) => OpenHistoryDay?.Invoke(day.Day);
+
+    public void DeleteHistoryDay(HistoryDayViewModel day) => _session.DeleteHistoryDay(day.Day);
+
+    public void ClearHistory() => _session.ClearHistory();
+
+    public void UseEnvironment(EnvironmentRowViewModel row) =>
+        _session.ActiveEnvironment = _session.Workspace.Environments.FirstOrDefault(e => e.Slug == row.Environment.Slug);
 
     public void ShowFolderSettings(TreeNodeViewModel node)
     {

@@ -17,14 +17,18 @@
         <ComboBox Width="200" ItemsSource="{Binding Collections}" SelectedItem="{Binding NewCollection}" PlaceholderText="Collection">
           <ComboBox.ItemTemplate><DataTemplate x:DataType="core:CollectionItem"><TextBlock Text="{Binding Name}"/></DataTemplate></ComboBox.ItemTemplate>
         </ComboBox>
-        <TextBox Width="80" Watermark="Port" Text="{Binding NewPort}" FontFamily="{StaticResource Numeric}"/>
-        <TextBox Width="100" Watermark="Delay (ms)" Text="{Binding NewDelay}" FontFamily="{StaticResource Numeric}"/>
+        <TextBlock Text="Port" Classes="muted" VerticalAlignment="Center"/>
+        <TextBox Width="72" Watermark="3000" Text="{Binding NewPort}" FontFamily="{StaticResource Numeric}"/>
+        <TextBlock Text="Delay" Classes="muted" VerticalAlignment="Center"/>
+        <TextBox Width="80" Watermark="0 ms" Text="{Binding NewDelay}" FontFamily="{StaticResource Numeric}" ToolTip.Tip="Wait this many milliseconds before each answer"/>
         <CheckBox Content="Reachable from other machines" IsChecked="{Binding NewPublic}"/>
         <Button Classes="signal" Content="Add mock" Click="AddClick"/>
       </StackPanel>
     </Border>
     <TextBlock Grid.Row="2" Text="{Binding Message}" Classes="muted" FontSize="12" Margin="2,6,0,0" IsVisible="{Binding Message.Length}"/>
     <Grid Grid.Row="3" ColumnDefinitions="340,1,*" Margin="0,12,0,0">
+      <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Margin="2,4,12,0" IsVisible="{Binding !Mocks.Count}"
+                 Text="No mock servers yet. Choose a collection with saved examples and press Add mock: it answers on 127.0.0.1 at the port you pick."/>
       <ListBox ItemsSource="{Binding Mocks}" SelectedItem="{Binding Selected}" Background="Transparent">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:MockRowViewModel">
@@ -49,6 +53,8 @@
           <TextBlock Text="Calls" FontWeight="SemiBold" VerticalAlignment="Center"/>
           <SelectableTextBlock Text="{Binding Url}" FontFamily="{StaticResource Mono}" Classes="muted" VerticalAlignment="Center"/>
         </StackPanel>
+        <TextBlock Grid.Row="1" Classes="faint" FontSize="12" Margin="0,8,0,0" IsVisible="{Binding !Calls.Count, FallbackValue=True}"
+                   Text="Calls to the selected mock show here as they arrive."/>
         <ListBox Grid.Row="1" ItemsSource="{Binding Calls}" Background="Transparent" Margin="0,8,0,0">
           <ListBox.ItemTemplate>
             <DataTemplate x:DataType="mock:MockCall">

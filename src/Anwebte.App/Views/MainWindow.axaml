@@ -62,11 +62,57 @@
             </MenuFlyout>
           </Button.Flyout>
         </Button>
+        <!-- WHDM's icon row: act on the request in front without reaching for its pane. -->
+        <Border Width="10"/>
+        <Button Classes="icon" Name="SendButton" Click="SendClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Send the request (Ctrl+Enter)">
+          <TextBlock Classes="icon" Text="&#xE768;" FontSize="16"/>
+        </Button>
+        <Button Classes="icon" Name="StopButton" Click="StopClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Stop sending">
+          <TextBlock Classes="icon" Text="&#xE71A;" FontSize="16"/>
+        </Button>
+        <Button Classes="icon" Name="RunButton" Click="RunClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Run this request's collection">
+          <TextBlock Classes="icon" Text="&#xE8EE;" FontSize="16" Margin="0,2,0,0"/>
+        </Button>
+        <Rectangle Width="1" Height="16" Fill="{DynamicResource Rule}" Margin="6,0" VerticalAlignment="Center"/>
+        <Button Classes="icon" Name="FolderButton" Click="FolderClick" ToolTip.Tip="Show the workspace folder">
+          <TextBlock Classes="icon" Text="&#xE8B7;" FontSize="16"/>
+        </Button>
+        <Button Classes="icon" Name="MoreButton" ToolTip.Tip="More">
+          <TextBlock Classes="icon" Text="&#xE712;" FontSize="16"/>
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="Flows" Click="FlowsClick"/>
+              <MenuItem Header="Mock servers" Click="MocksClick"/>
+              <MenuItem Header="Scheduled runs" Click="SchedulesClick"/>
+              <MenuItem Header="Capture proxy" Click="CaptureClick"/>
+              <Separator/>
+              <MenuItem Header="Import…" Click="ImportClick"/>
+              <MenuItem Header="Open workspace…" Click="OpenWorkspaceClick"/>
+              <Separator/>
+              <MenuItem Header="Open data folder" Click="DataFolderClick"/>
+              <MenuItem Header="Settings" InputGesture="Ctrl+OemComma" Click="SettingsClick"/>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
         <ContentControl Name="ToolbarExtras" Margin="10,0,0,0"/>
       </StackPanel>
       <Border Grid.Column="1" Background="Transparent" IsHitTestVisible="False"/>
-      <TextBox Grid.Column="2" Name="SearchBox" Width="220" Height="26" MinHeight="0" Padding="10,3,10,0" VerticalAlignment="Center"
-               Watermark="Search  Ctrl+K" FontSize="13" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,8,0">
+        <!-- The active environment, where Postman has it: every send resolves {{variables}} from it. -->
+        <ComboBox Name="EnvPicker" Width="190" Height="26" MinHeight="0" ItemsSource="{Binding EnvironmentChoices}"
+                  SelectionChanged="EnvPickerChanged" ToolTip.Tip="Active environment: its variables fill {{variables}} in every request">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:MainWindowViewModel+EnvironmentChoice">
+              <StackPanel Orientation="Horizontal" Spacing="7">
+                <TextBlock Classes="icon" Text="&#xE774;" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedInk}"/>
+                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBox Name="SearchBox" Width="220" Height="26" MinHeight="0" Padding="10,0" VerticalAlignment="Center"
+                 Watermark="Search  Ctrl+K" FontSize="13" VerticalContentAlignment="Center"/>
+      </StackPanel>
       <StackPanel Grid.Column="3" Orientation="Horizontal">
         <Button Classes="caption" Width="40" Name="SettingsButton" ToolTip.Tip="Settings (Ctrl+,)" Click="SettingsClick">
           <TextBlock Classes="icon" Text="&#xE713;" FontSize="15"/>
@@ -94,18 +140,7 @@
     <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0"
             Padding="14,0,10,0">
       <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
-        <Button Name="EnvButton" Classes="icon" Width="NaN" Height="22" Padding="8,0" Margin="-8,0,0,0" ToolTip.Tip="Active environment"
-                Click="EnvButtonClick">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <Panel Width="6" Height="6" VerticalAlignment="Center">
-              <Ellipse Fill="{DynamicResource StatusOk}" IsVisible="{Binding HasActiveEnvironment}"/>
-              <Ellipse Fill="{DynamicResource FaintInk}" IsVisible="{Binding !HasActiveEnvironment}"/>
-            </Panel>
-            <TextBlock Text="{Binding ActiveEnvironmentName}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource PageInk}"/>
-            <TextBlock Classes="icon" Text="&#xE70D;" FontSize="8" Margin="0,1,0,0"/>
-          </StackPanel>
-        </Button>
-        <TextBlock Grid.Column="1" Text="{Binding SentTodayText}" FontSize="12" Classes="muted" VerticalAlignment="Center" Margin="14,0,0,0"/>
+        <TextBlock Grid.Column="1" Text="{Binding SentTodayText}" FontSize="12" Classes="muted" VerticalAlignment="Center"/>
         <TextBlock Grid.Column="2" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0" Foreground="{DynamicResource StatusServerError}"
                    Text="{Binding ProblemCount, StringFormat='{}{0} files could not be read'}" IsVisible="{Binding ProblemCount}"/>
         <Button Grid.Column="3" Classes="icon" Width="NaN" Height="22" Padding="8,0" HorizontalAlignment="Right" Margin="0,0,14,0"

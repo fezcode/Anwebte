@@ -25,6 +25,41 @@ public partial class MainWindow : Window
             if (e.Property == WindowStateProperty)
                 MaximizeGlyph.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
         };
+        DataContextChanged += (_, _) =>
+        {
+            if (_watched is not null) _watched.PropertyChanged -= ViewModelChanged;
+            _watched = Vm;
+            if (_watched is not null) _watched.PropertyChanged += ViewModelChanged;
+            SyncEnvPicker();
+        };
+        Opened += (_, _) => SyncEnvPicker();
+    }
+
+    // The environment picker is kept in step by hand: a two-way binding lost its selection while the window was being
+    // built (with tabs restored, the picker came up blank though an environment was active).
+    MainWindowViewModel? _watched;
+    bool _syncingPicker;
+
+    void ViewModelChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainWindowViewModel.ActiveChoice) or nameof(MainWindowViewModel.EnvironmentChoices))
+            Avalonia.Threading.Dispatcher.UIThread.Post(SyncEnvPicker);
+    }
+
+    void SyncEnvPicker()
+    {
+        if (Vm is not { } vm) return;
+        _syncingPicker = true;
+        try { EnvPicker.SelectedItem = vm.ActiveChoice; }
+        finally { _syncingPicker = false; }
+    }
+
+    void EnvPickerChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingPicker || Vm is not { } vm) return;
+        if (EnvPicker.SelectedItem is MainWindowViewModel.EnvironmentChoice choice) vm.ActiveChoice = choice;
+        // A selection lost to a list change is put back.
+        else Avalonia.Threading.Dispatcher.UIThread.Post(SyncEnvPicker);
     }
 
     MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
@@ -52,6 +87,11 @@ public partial class MainWindow : Window
 
     void MocksClick(object? sender, RoutedEventArgs e) => Vm?.OpenMocks();
     void FlowsClick(object? sender, RoutedEventArgs e) => Vm?.OpenFlows();
+    async void SendClick(object? sender, RoutedEventArgs e) { if (Vm is { } vm) await vm.SendActiveAsync(); }
+    void StopClick(object? sender, RoutedEventArgs e) => Vm?.StopActive();
+    void RunClick(object? sender, RoutedEventArgs e) => Vm?.RunActiveCollection();
+    void FolderClick(object? sender, RoutedEventArgs e) => Vm?.OpenWorkspaceFolder();
+    void DataFolderClick(object? sender, RoutedEventArgs e) => Vm?.OpenDataFolder();
     void SchedulesClick(object? sender, RoutedEventArgs e) => Vm?.OpenSchedules();
     void CaptureClick(object? sender, RoutedEventArgs e) => Vm?.OpenCapture();
 
@@ -124,31 +164,11 @@ public partial class MainWindow : Window
     public void OpenSettings()
     {
         if (Vm is null) return;
-        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths, Vm.Session.Protector);
+        SettingsLayer.DataContext = new SettingsViewModel(Vm.Themes, Vm.Session.Paths, Vm.Session.Protector) { Session = Vm.Session };
         SettingsLayer.IsVisible = true;
     }
 
     void SettingsClick(object? sender, RoutedEventArgs e) => OpenSettings();
-
-    void EnvButtonClick(object? sender, RoutedEventArgs e)
-    {
-        if (Vm is not { } vm) return;
-        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
-        foreach (var choice in vm.EnvironmentChoices)
-        {
-            var item = new MenuItem { Header = choice.Name };
-            item.Click += (_, _) => vm.SelectEnvironment(choice);
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new Separator());
-        var globals = new MenuItem { Header = "Edit globals" };
-        globals.Click += (_, _) => vm.OpenEnvironment(null);
-        menu.Items.Add(globals);
-        var add = new MenuItem { Header = "New environment" };
-        add.Click += (_, _) => vm.NewEnvironment();
-        menu.Items.Add(add);
-        menu.ShowAt(EnvButton);
-    }
 
     void TitleBarPressed(object? sender, PointerPressedEventArgs e)
     {

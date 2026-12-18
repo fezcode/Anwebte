@@ -30,14 +30,7 @@ public partial class FlowsView : UserControl
     // Deleting takes a second click on the same button ("Sure?"), so a stray click never removes a flow.
     void DeleteClick(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button b || b.DataContext is not FlowListing f) return;
-        if (b.Tag as string != "armed")
-        {
-            b.Tag = "armed";
-            b.Content = "Sure?";
-            return;
-        }
-        Vm?.DeleteFlow(f);
+        if (sender is Button b && b.DataContext is FlowListing f) ConfirmTwice.Click(b, () => Vm?.DeleteFlow(f));
     }
 
     void AddNodeClick(object? sender, RoutedEventArgs e)
