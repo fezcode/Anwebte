@@ -401,11 +401,15 @@ public sealed partial class FlowEditorViewModel : ObservableObject, IDisposable
         OutputsText = "";
         IsRunning = true;
         _cts = new CancellationTokenSource();
+        // Every stored secret, plus values scripts give secret-declared variables during the run, stay out of the log.
         var mask = SecretMask.FromVault(_session.Vault);
+        var secretKeys = _session.Workspace.Globals.Concat(_session.Workspace.Environments.SelectMany(e => e.Variables))
+            .Concat(_session.Workspace.AllItems().OfType<FolderItem>().SelectMany(f => f.Variables)).Where(v => v.Secret).Select(v => v.Key).ToHashSet();
         var byId = Nodes.ToDictionary(n => n.Id);
         var pipeline = new SendPipeline(_session.Scripts, _session.Engine, _session.Vault, _session.Cookies, _session.Workspace.Root,
             _session.Store.LoadSnapshot, _session.GrpcSender, _session.Contracts);
-        var runner = new FlowRunner(pipeline, _session.Scripts, _session.Workspace, _session.State.Clone(), _session.Vault);
+        var runner = new FlowRunner(pipeline, _session.Scripts, _session.Workspace, _session.State.Clone(), _session.Vault,
+            c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
         var progress = new StepProgress(step => _session.Post(() =>
         {
             var detail = mask.Mask(step.Error ?? step.Detail);
@@ -420,7 +424,7 @@ public sealed partial class FlowEditorViewModel : ObservableObject, IDisposable
         var flow = ToModel();
         try
         {
-            var result = await Task.Run(() => runner.RunAsync(flow, new FlowRunOptions(_session.ActiveEnvironment), progress, _cts.Token));
+            var result = await Task.Run(() => runner.RunAsync(flow, new FlowRunOptions(_session.ActiveEnvironment, Mask: mask.Mask), progress, _cts.Token));
             var failed = result.Steps.Count(s => s.Error is not null);
             var stopped = result.Cancelled ? "Stopped. " : result.Error is { } e ? mask.Mask(e) + " " : "";
             Summary = stopped + (failed > 0 ? $"{failed} step{(failed == 1 ? "" : "s")} failed · " : result.Passed ? "Passed · " : "")
@@ -484,8 +488,8 @@ public sealed partial class FlowsPageViewModel : ObservableObject, IDisposable
         try
         {
             var slug = Files.Save(flow);
+            if (!Leave()) { Files.Delete(slug); return; }
             NewName = "";
-            Leave();
             Editor = new FlowEditorViewModel(_session, slug, Files.Load(slug)!, _ => Refresh());
             Refresh();
         }
@@ -499,7 +503,7 @@ public sealed partial class FlowsPageViewModel : ObservableObject, IDisposable
         try
         {
             if (Files.Load(listing.Slug) is not { } flow) { Message = $"{listing.Name} is gone."; Refresh(); return; }
-            Leave();
+            if (!Leave()) { Current = Flows.FirstOrDefault(f => f.Slug == Editor?.Slug); return; }
             Editor = new FlowEditorViewModel(_session, listing.Slug, flow, _ => Refresh());
             Current = Flows.FirstOrDefault(f => f.Slug == listing.Slug);
         }
@@ -518,12 +522,17 @@ public sealed partial class FlowsPageViewModel : ObservableObject, IDisposable
         Refresh();
     }
 
-    /// <summary>Leaving a flow keeps its changes.</summary>
-    void Leave()
+    /// <summary>Leaving a flow keeps its changes; when they cannot be saved it stays open and says why (false).</summary>
+    bool Leave()
     {
-        if (Editor is null) return;
-        if (Editor.IsDirty) Editor.Save();
+        if (Editor is null) return true;
+        if (Editor.IsDirty && !Editor.Save())
+        {
+            Message = $"{Editor.Name} stays open: {Editor.Message}";
+            return false;
+        }
         Editor.Dispose();
+        return true;
     }
 
     public void Dispose()

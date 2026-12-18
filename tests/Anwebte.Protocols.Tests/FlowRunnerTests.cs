@@ -35,6 +35,7 @@ public sealed class FlowRunnerTests : IAsyncLifetime, IDisposable
         _app.MapGet("/orders", (HttpContext c) => c.Request.Headers.Authorization == "Bearer t-ada-42"
             ? Results.Json(new[] { new { id = 1, item = "book" }, new { id = 2, item = "pen" } }) : Results.StatusCode(403));
         _app.MapGet("/orders/{id}", (int id) => Results.Json(new { id, shipped = id == 1 }));
+        _app.MapGet("/say/{v}", (string v) => Results.Text(v));
         await _app.StartAsync();
         _url = _app.Urls.First();
     }
@@ -166,5 +167,67 @@ public sealed class FlowRunnerTests : IAsyncLifetime, IDisposable
         var stopped = await runner.RunAsync(slow, new FlowRunOptions(), null, cts.Token);
         Assert.True(stopped.Cancelled);
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(3), $"{sw.Elapsed}");
+    }
+
+    // Review fixes (1.0)
+
+    [Fact]
+    public async Task ReviewFix_LoopSideBranch_KeepsLastValue()
+    {
+        // inc feeds a check that loops back to it (wired first) and an Output (wired second): the Output must end with the last value.
+        var (runner, _, _) = Setup();
+        var f = new FlowDef { Name = "poll" };
+        f.Nodes.AddRange([N("start", FlowNodeKind.Start, "0"), N("inc", FlowNodeKind.Evaluate, "value + 1"), N("again", FlowNodeKind.If, "value < 3"), N("last", FlowNodeKind.Output)]);
+        f.Edges.AddRange([new("start", "out", "inc"), new("inc", "out", "again"), new("again", "true", "inc"), new("inc", "out", "last")]);
+        var r = await runner.RunAsync(f, new FlowRunOptions(), null, CancellationToken.None);
+        Assert.True(r.Passed, r.Error);
+        Assert.Equal("3", r.Outputs["last"]!.ToJsonString());
+    }
+
+    [Fact]
+    public async Task ReviewFix_MasksBeforeCutting()
+    {
+        var (runner, _, _) = Setup();
+        const string secret = "TOPSECRET-abcdefghijklmnopqrstuvwxyz";
+        var f = new FlowDef { Name = "long" };
+        f.Nodes.AddRange([N("start", FlowNodeKind.Start, $"{{ \"pad\": \"{new string('x', 270)}\", \"secret\": \"{secret}\" }}"), N("out", FlowNodeKind.Output)]);
+        f.Edges.Add(new("start", "out", "out"));
+        var r = await runner.RunAsync(f, new FlowRunOptions(Mask: t => t.Replace(secret, "••••")), null, CancellationToken.None);
+        Assert.All(r.Steps, s => Assert.DoesNotContain("TOPSEC", s.Detail));
+    }
+
+    [Fact]
+    public async Task ReviewFix_CollectionVariables_StayInTheirCollection()
+    {
+        var (runner, store, c) = Setup();
+        var setter = store.CreateRequest(c, "Set token", new RequestSpec { Url = "{{base}}/say/a" });
+        setter.Spec.Scripts.Test = "pm.collectionVariables.set('token', 'tX');";
+        store.Save(setter);
+        var other = store.CreateCollection("Other");
+        other.Variables.Add(new VariableDef("base", _url));
+        other.Variables.Add(new VariableDef("token", "tY"));
+        store.SaveFolder(other);
+        var say = store.CreateRequest(other, "Say token", new RequestSpec { Url = "{{base}}/say/{{token}}" });
+        var f = new FlowDef { Name = "two collections" };
+        var a = N("a", FlowNodeKind.Request); a.Request = setter.RelativePath;
+        var b = N("b", FlowNodeKind.Request); b.Request = say.RelativePath;
+        f.Nodes.AddRange([N("start", FlowNodeKind.Start, "{}"), a, b, N("out", FlowNodeKind.Output)]);
+        f.Edges.AddRange([new("start", "out", "a"), new("a", "success", "b"), new("b", "success", "out")]);
+        var r = await runner.RunAsync(f, new FlowRunOptions(), null, CancellationToken.None);
+        Assert.True(r.Passed, r.Error);
+        Assert.Equal("tY", r.Outputs["out"]!["body"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task ReviewFix_BrokenInput_GoesOutOfFail()
+    {
+        var (runner, _, c) = Setup();
+        var f = new FlowDef { Name = "bad input" };
+        var req = N("req", FlowNodeKind.Request); req.Request = PathOf(c, "Order"); req.Inputs["id"] = "value.nope.deeper";
+        f.Nodes.AddRange([N("start", FlowNodeKind.Start, "{}"), req, N("handled", FlowNodeKind.Output)]);
+        f.Edges.AddRange([new("start", "out", "req"), new("req", "fail", "handled")]);
+        var r = await runner.RunAsync(f, new FlowRunOptions(), null, CancellationToken.None);
+        Assert.Contains("Input id", r.Steps.Single(s => s.NodeId == "req").Error);
+        Assert.True(r.Outputs.ContainsKey("handled"));
     }
 }

@@ -10,7 +10,8 @@ using Anwebte.Core.Variables;
 namespace Anwebte.Core.Flows;
 
 /// <summary>How far a flow run may go. A flow that loops stops at <see cref="MaxSteps"/>.</summary>
-public sealed record FlowRunOptions(EnvironmentDef? Environment = null, int MaxSteps = 10_000, TimeSpan? Timeout = null, int MaxItems = 1000)
+public sealed record FlowRunOptions(EnvironmentDef? Environment = null, int MaxSteps = 10_000, TimeSpan? Timeout = null, int MaxItems = 1000,
+    Func<string, string>? Mask = null)
 {
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromMinutes(5);
     public const int MaxDelayMs = 60_000;
@@ -70,7 +71,9 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
     sealed class Run(FlowRunner owner, FlowDef flow, FlowRunOptions options, FlowResult result, IProgress<FlowStep>? progress, CancellationToken ct)
     {
         readonly Dictionary<string, JsonNode?> _vars = new(StringComparer.Ordinal);
-        readonly List<VariableChange> _changes = [];
+        // Each change with the collection of the request that made it: collection variables stay in their collection.
+        readonly List<(string? Collection, VariableChange Change)> _changes = [];
+        readonly Dictionary<string, HashSet<string>> _reach = new(StringComparer.Ordinal);
         readonly Stack<(FlowNode Node, JsonNode? Value)> _pending = new();
 
         public async Task Go()
@@ -89,7 +92,7 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
                 var (node, value) = _pending.Pop();
                 var sw = Stopwatch.StartNew();
                 var (port, output, error, detail, extra) = await Step(node, value).ConfigureAwait(false);
-                var step = new FlowStep(node.Id, node.Title, node.Kind, port, error, sw.Elapsed.TotalMilliseconds, detail);
+                var step = new FlowStep(node.Id, node.Title, node.Kind, port, error is null ? null : M(error), sw.Elapsed.TotalMilliseconds, M(detail));
                 result.Steps.Add(step);
                 progress?.Report(step);
                 // Pushed in reverse so they run in order; the For each's "done" goes under its items.
@@ -107,10 +110,39 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
             }
         }
 
+        /// <summary>
+        /// Sends the value to every node wired to the port, in wire order, except that a node that leads back here runs
+        /// last: a loop's side branches (an Output, a Set) then see each round's value before the next round starts.
+        /// </summary>
         void Send(FlowNode from, string port, JsonNode? value)
         {
-            var targets = flow.Edges.Where(e => e.From == from.Id && e.Port == port).Select(e => flow.Node(e.To)).OfType<FlowNode>().ToList();
+            var targets = flow.Edges.Where(e => e.From == from.Id && e.Port == port).Select(e => flow.Node(e.To)).OfType<FlowNode>()
+                .OrderBy(t => Reaches(t.Id).Contains(from.Id) ? 1 : 0).ToList();
             for (var i = targets.Count - 1; i >= 0; i--) _pending.Push((targets[i], value?.DeepClone()));
+        }
+
+        /// <summary>Every node reachable from <paramref name="id"/> (itself included when it is on a loop).</summary>
+        HashSet<string> Reaches(string id)
+        {
+            if (_reach.TryGetValue(id, out var known)) return known;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var todo = new Stack<string>([id]);
+            while (todo.Count > 0)
+            {
+                var at = todo.Pop();
+                foreach (var e in flow.Edges)
+                    if (e.From == at && seen.Add(e.To)) todo.Push(e.To);
+            }
+            return _reach[id] = seen;
+        }
+
+        string M(string text) => options.Mask?.Invoke(text) ?? text;
+
+        /// <summary>A value for a step's detail: masked whole, then cut (cutting first could leave part of a secret).</summary>
+        string Show(JsonNode? v)
+        {
+            var text = M(v?.ToJsonString(Relaxed) ?? "null");
+            return text.Length > 300 ? text[..297] + "..." : text;
         }
 
         async Task<(string? Port, JsonNode? Output, string? Error, string Detail, List<JsonNode?>? Items)> Step(FlowNode node, JsonNode? value)
@@ -177,9 +209,11 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
                 return ("fail", new JsonObject { ["error"] = missing }, missing, "", null);
             }
             var scopes = VariableScopes.Build(owner._ws, item, options.Environment, owner._state, owner._vault);
-            foreach (var c in _changes)
+            var collection = item.Collection?.RelativePath;
+            foreach (var (owner, c) in _changes)
             {
                 if (c.Scope is not (VariableScope.Global or VariableScope.Environment or VariableScope.Collection)) continue;
+                if (c.Scope == VariableScope.Collection && owner != collection) continue;
                 var target = scopes.Of(c.Scope);
                 if (c.Value is null) target.Remove(c.Key); else target[c.Key] = c.Value;
             }
@@ -188,12 +222,19 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
             {
                 if (k.Trim().Length == 0) continue;
                 try { scopes.Local[k.Trim()] = Text(await Eval(expr, value).ConfigureAwait(false)); }
-                catch (FlowException e) { return (null, null, $"Input {k}: {e.Message}", "", null); }
+                catch (FlowException e)
+                {
+                    var why = $"Input {k}: {e.Message}";
+                    return ("fail", new JsonObject { ["error"] = M(why) }, why, "", null);
+                }
             }
 
             var outcome = await owner._pipeline.RunAsync(item, item.Spec, new SendOptions(scopes, options.Environment), ct).ConfigureAwait(false);
-            _changes.AddRange(outcome.Changes);
-            foreach (var c in outcome.Changes) owner._onChange?.Invoke(c);
+            foreach (var c in outcome.Changes)
+            {
+                _changes.Add((collection, c));
+                owner._onChange?.Invoke(c);
+            }
             var r = outcome.Response;
             var headers = new JsonObject();
             foreach (var (k, v) in r.Headers) headers[k.ToLowerInvariant()] = headers[k.ToLowerInvariant()] is JsonValue prev ? prev.GetValue<string>() + ", " + v : v;
@@ -284,9 +325,6 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
 
     static string Kind(JsonNode? v) => v switch { null => "null", JsonObject => "an object", JsonArray => "a list", _ => "a " + v.GetValueKind().ToString().ToLowerInvariant() };
 
-    public static string Show(JsonNode? v)
-    {
-        var s = v?.ToJsonString() ?? "null";
-        return s.Length > 300 ? s[..297] + "..." : s;
-    }
+    /// <summary>JSON as people read it: "+", "&amp;" and quotes left as they are, so a secret mask finds them.</summary>
+    public static readonly JsonSerializerOptions Relaxed = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 }

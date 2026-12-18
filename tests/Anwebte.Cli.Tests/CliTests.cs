@@ -64,7 +64,7 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
     static Dictionary<string, string> Secret(string value) => new() { ["ANWEBTE_SECRET_TOKEN"] = value };
 
     /// <summary>A flow: Start → Echo (who from the value, the secret token as a header) → If 200 → Output; a broken Evaluate on the side when asked.</summary>
-    void WriteFlow(string name, bool broken)
+    void WriteFlow(string name, bool broken, bool twoOutputs = false)
     {
         var ws = WorkspaceStore.Open(_root);
         var echo = ws.AllItems().OfType<RequestItem>().Single(r => r.Name == "Echo");
@@ -74,8 +74,13 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
         call.Inputs["user"] = "value.user";
         flow.Nodes.Add(call);
         flow.Nodes.Add(new() { Id = "ok", Kind = Anwebte.Core.Flows.FlowNodeKind.If, Title = "Status 200?", Expression = "value.status === 200" });
-        flow.Nodes.Add(new() { Id = "out", Kind = Anwebte.Core.Flows.FlowNodeKind.Output, Title = "Echoed" });
+        flow.Nodes.Add(new() { Id = "out", Kind = Anwebte.Core.Flows.FlowNodeKind.Output, Title = twoOutputs ? "Output" : "Echoed" });
         flow.Edges.AddRange([new("start", "out", "echo"), new("echo", "success", "ok"), new("ok", "true", "out")]);
+        if (twoOutputs)
+        {
+            flow.Nodes.Add(new() { Id = "out2", Kind = Anwebte.Core.Flows.FlowNodeKind.Output, Title = "Output" });
+            flow.Edges.Add(new("start", "out", "out2"));
+        }
         if (broken)
         {
             flow.Nodes.Add(new() { Id = "bad", Kind = Anwebte.Core.Flows.FlowNodeKind.Evaluate, Title = "Broken", Expression = "value.nope.deeper" });
@@ -126,12 +131,23 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
     {
         WriteFlow("Echo chain", broken: false);
         var json = Path.Combine(_dir, "masked.json");
-        var (code, output, err) = Run(Secret("s3cret-flow-t0ken"), "flow", _root, "--flow", "Echo chain", "--environment", "CI", "--json", json);
+        // A token with characters JSON escapes (+, &, ') must be masked in every form.
+        const string token = "s3cret+flow&t0ken'x";
+        var (code, output, err) = Run(Secret(token), "flow", _root, "--flow", "Echo chain", "--environment", "CI", "--json", json);
         Assert.True(code == 0, output + err);
         // The echo puts the Authorization header (with the token) in the output: it is masked on screen and in the file.
         Assert.Contains("Bearer", output);
-        Assert.DoesNotContain("s3cret-flow-t0ken", output);
-        Assert.DoesNotContain("s3cret-flow-t0ken", File.ReadAllText(json));
+        foreach (var leak in new[] { "s3cret", "flow&t0ken", "t0ken" })
+        {
+            Assert.DoesNotContain(leak, output);
+            Assert.DoesNotContain(leak, File.ReadAllText(json));
+        }
+
+        // Two Output nodes with the same title both reach the report.
+        WriteFlow("Twins", broken: false, twoOutputs: true);
+        var twins = Path.Combine(_dir, "twins.json");
+        Run(Secret(token), "flow", _root, "--flow", "Twins", "--environment", "CI", "--json", twins);
+        Assert.Equal(2, System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(twins))!["outputs"]!.AsObject().Count);
     }
 
     [Fact]

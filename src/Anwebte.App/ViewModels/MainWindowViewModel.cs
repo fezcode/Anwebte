@@ -336,6 +336,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             case EnvironmentEditorViewModel { IsDirty: true } env: items.Add(env.Title); break;
             case FolderEditorViewModel { IsDirty: true } folder: items.Add(folder.Title); break;
+            case FlowsPageViewModel { Editor: { IsDirty: true } flow }: items.Add(flow.Name); break;
         }
         return items;
     }
@@ -349,6 +350,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             case EnvironmentEditorViewModel { IsDirty: true } env: ok &= env.Save(); break;
             case FolderEditorViewModel { IsDirty: true } folder: ok &= folder.Save(); break;
+            case FlowsPageViewModel { Editor: { IsDirty: true } flow }: ok &= flow.Save(); break;
         }
         return ok;
     }
@@ -469,6 +471,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         foreach (var t in Tabs) t.Dispose();
+        // The open page goes first: a flow page keeps its unsaved edits as it closes.
+        if (Editor is not PerfPageViewModel && Editor is IDisposable page) page.Dispose();
         Session.Dispose();
     }
 }

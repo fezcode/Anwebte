@@ -429,14 +429,18 @@ public static class Program
         var runner = new Anwebte.Core.Flows.FlowRunner(pipeline, scripts, ws, new LocalState(), vault, c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
         var width = Math.Min(28, flow.Nodes.Select(n => n.Title.Length).DefaultIfEmpty(4).Max());
         var progress = new SyncProgress<Anwebte.Core.Flows.FlowStep>(s =>
-            Say($"  {(s.Error is null ? "ok  " : "FAIL")} {Trim(s.Title, width).PadRight(width)}  {Trim(s.Error ?? s.Detail, 120)}  {s.Ms:0} ms"));
-        var result = await runner.RunAsync(flow, new Anwebte.Core.Flows.FlowRunOptions(environment), progress, ct);
-        var titles = flow.Nodes.ToDictionary(n => n.Id, n => n.Title);
+            // Masked whole first, then cut: a cut through a secret would leave part of it showing.
+            Say($"  {(s.Error is null ? "ok  " : "FAIL")} {Trim(mask.Mask(s.Title), width).PadRight(width)}  {Trim(mask.Mask(s.Error ?? s.Detail), 120)}  {s.Ms:0} ms"));
+        var result = await runner.RunAsync(flow, new Anwebte.Core.Flows.FlowRunOptions(environment, Mask: mask.Mask), progress, ct);
+        // Outputs by title; two with the same title are told apart by their node id.
+        var titleCounts = flow.Nodes.GroupBy(n => n.Title).ToDictionary(g => g.Key, g => g.Count());
+        var labels = flow.Nodes.ToDictionary(n => n.Id, n => titleCounts[n.Title] > 1 ? $"{n.Title} ({n.Id})" : n.Title);
+        var relaxed = Anwebte.Core.Flows.FlowRunner.Relaxed;
         if (result.Outputs.Count > 0)
         {
             Say();
             Say("Outputs");
-            foreach (var (id, value) in result.Outputs) Say($"  {titles.GetValueOrDefault(id, id)}: {value?.ToJsonString() ?? "null"}");
+            foreach (var (id, value) in result.Outputs) Say($"  {labels.GetValueOrDefault(id, id)}: {value?.ToJsonString(relaxed) ?? "null"}");
         }
         Say();
         if (result.Error is { } stop) Say(stop);
@@ -447,7 +451,7 @@ public static class Program
         if (json is not null)
         {
             var outputs = new System.Text.Json.Nodes.JsonObject();
-            foreach (var (id, value) in result.Outputs) outputs[titles.GetValueOrDefault(id, id)] = value?.DeepClone();
+            foreach (var (id, value) in result.Outputs) outputs[labels.GetValueOrDefault(id, id)] = value?.DeepClone();
             var doc = new System.Text.Json.Nodes.JsonObject
             {
                 ["flow"] = flow.Name, ["environment"] = environment?.Name, ["passed"] = result.Passed, ["cancelled"] = result.Cancelled,
@@ -460,7 +464,7 @@ public static class Program
             };
             var dir = Path.GetDirectoryName(Path.GetFullPath(json));
             if (dir is not null) Directory.CreateDirectory(dir);
-            File.WriteAllText(json, mask.Mask(doc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })));
+            File.WriteAllText(json, mask.Mask(doc.ToJsonString(new System.Text.Json.JsonSerializerOptions(relaxed) { WriteIndented = true })));
         }
         return result.Passed ? 0 : 1;
 
