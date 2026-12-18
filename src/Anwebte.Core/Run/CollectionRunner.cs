@@ -18,7 +18,7 @@ public sealed record RunStep(
     public bool Failed => Error is not null && !Skipped || Tests.Any(t => !t.Passed && !t.Skipped);
 }
 
-public sealed class RunResult
+public sealed record RunResult
 {
     public string Name { get; init; } = "";
     public string? Environment { get; init; }
