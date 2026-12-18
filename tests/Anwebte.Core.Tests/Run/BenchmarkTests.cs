@@ -86,15 +86,18 @@ public sealed class BenchmarkTests : IAsyncLifetime, IDisposable
         Assert.NotNull(refused.FirstError);
     }
 
+    sealed class Sync(Action<int> report) : IProgress<int> { public void Report(int value) => report(value); }
+
     [Fact]
     public async Task Benchmark_Cancel()
     {
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        var sw = Stopwatch.StartNew();
+        // Cancel once a few sends are done (a timer would race a loaded machine).
+        using var cts = new CancellationTokenSource();
+        var sw = new Stopwatch();
         var r = await Bench().RunAsync(new RequestSpec { Url = _url + "/work" }, new AuthSpec { Type = "none" }, "", new VariableScopes(),
-            new BenchmarkOptions(10_000, 2), null, cts.Token);
+            new BenchmarkOptions(10_000, 2), new Sync(n => { if (n == 3) { sw.Start(); cts.Cancel(); } }), cts.Token);
         Assert.True(r.Cancelled);
-        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"stopping took {sw.Elapsed}");
         Assert.InRange(r.Latencies.Count, 1, 100);
     }
 }
