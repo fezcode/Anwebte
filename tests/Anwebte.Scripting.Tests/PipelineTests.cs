@@ -225,3 +225,70 @@ public sealed class PipelineChecksTests : IAsyncLifetime, IDisposable
         Assert.False(state.Current.TryGetValue(VariableScopes.EnvStateId(env.Slug), out var cur) && cur.ContainsKey("echoed"));
     }
 }
+
+public sealed class TraceTests : IAsyncLifetime, IDisposable
+{
+    readonly TempDir _dir = new();
+    EchoServer _server = null!;
+
+    public async Task InitializeAsync() => _server = await EchoServer.StartAsync();
+    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public void Dispose() => _dir.Dispose();
+
+    async Task<SendOutcome> Send(Action<RequestSpec> edit)
+    {
+        var ws = WorkspaceStore.Create(_dir.File("ws" + Guid.NewGuid().ToString("N")[..6]), "W");
+        var vault = SecretVault.Load(_dir.File(Guid.NewGuid().ToString("N") + ".bin"), new FakeProtector());
+        var store = new WorkspaceStore(ws, vault);
+        var jar = new CookieJar();
+        var c = store.CreateCollection("C");
+        c.Variables.Add(new VariableDef("base", _server.Url));
+        c.Variables.Add(new VariableDef("token", "from-collection"));
+        store.SaveFolder(c);
+        var spec = new RequestSpec { Name = "R", Url = "{{base}}/echo?page={{page}}" };
+        spec.Params.Add(new KeyValueRow("page", "{{page}}"));
+        edit(spec);
+        var r = store.CreateRequest(c, "R", spec);
+        var scopes = VariableScopes.Build(ws, r, null, new LocalState(), vault);
+        scopes.Environment["page"] = "2";
+        return await new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, _dir.File("tmp")), vault, jar, ws.Root)
+            .RunAsync(r, r.Spec, new SendOptions(scopes), CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task Trace_ResolvedSourceAndChanges()
+    {
+        var outcome = await Send(s =>
+        {
+            s.Headers.Add(new KeyValueRow("Authorization", "Bearer {{token}}"));
+            s.Scripts.Pre = "// sign in\nconst t = 'abc';\npm.environment.set('token', t);";
+        });
+        var t = VariableTrace.For(outcome, "token", new HashSet<string>());
+        Assert.Equal("abc", t.FinalValue);
+        Assert.Equal(VariableScope.Environment, t.Source);
+        var change = Assert.Single(t.Changes);
+        Assert.Equal((VariableScope.Environment, "abc", "Request R / pre-request", 3), (change.Scope, change.Value, change.Script, change.Line));
+        Assert.Equal(["header Authorization"], t.UsedIn);
+
+        var page = VariableTrace.For(outcome, "page", new HashSet<string>());
+        Assert.Equal(("2", VariableScope.Environment), (page.FinalValue, page.Source));
+        Assert.Equal(["url", "param page"], page.UsedIn);
+        var missing = VariableTrace.For(outcome, "nope", new HashSet<string>());
+        Assert.Null(missing.FinalValue);
+        Assert.Empty(missing.UsedIn);
+    }
+
+    [Fact]
+    public async Task Trace_SecretMasked()
+    {
+        var outcome = await Send(s =>
+        {
+            s.Headers.Add(new KeyValueRow("X-Key", "{{token}}"));
+            s.Scripts.Pre = "pm.environment.set('token', 'top' + 'secret');";
+        });
+        var t = VariableTrace.For(outcome, "token", new HashSet<string> { "token" });
+        Assert.Equal("••••", t.FinalValue);
+        Assert.Equal("••••", Assert.Single(t.Changes).Value);
+        Assert.DoesNotContain(outcome.Uses, u => u.Value == "topsecret" && u.Name != "token");
+    }
+}

@@ -14,7 +14,7 @@ public sealed record SendOptions(VariableScopes Scopes, EnvironmentDef? Environm
 /// <summary>Everything one send produced.</summary>
 public sealed record SendOutcome(
     ResponseResult Response, RequestSpec Sent, IReadOnlyList<TestResult> Tests, IReadOnlyList<ConsoleEntry> Console,
-    IReadOnlyList<VariableChange> Changes, IReadOnlyList<VariableUse> Uses, bool Skipped, string? NextRequest, bool NextRequestSet,
+    IReadOnlyList<VariableChange> Changes, IReadOnlyList<TracedUse> Uses, bool Skipped, string? NextRequest, bool NextRequestSet,
     VariableScopes Scopes);
 
 /// <summary>
@@ -30,6 +30,7 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
         if (options.IterationData is { } row)
             foreach (var (k, v) in row) scopes.Data[k] = v;
         var console = new List<ConsoleEntry>();
+        List<TracedUse> uses = [];
         var ctx = new ScriptContext
         {
             EventName = "prerequest",
@@ -67,6 +68,8 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
             return Outcome(skipped, skipped: true);
         }
 
+        // The variables as the request uses them now (after the pre-request scripts), for the trace.
+        uses = VariableTrace.Scan(ctx.Request, AuthResolver.Effective(item, ctx.Request.Auth).Auth, scopes);
         var response = await SendAsync(item, ctx.Request, scopes, ct).ConfigureAwait(false);
         ctx.Response = response;
         ctx.EventName = "test";
@@ -121,7 +124,7 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
             ct.ThrowIfCancellationRequested();
         }
 
-        SendOutcome Outcome(ResponseResult r, bool skipped) => new(r, ctx.Request, ctx.Tests.ToList(), console, ctx.Changes.ToList(), [],
+        SendOutcome Outcome(ResponseResult r, bool skipped) => new(r, ctx.Request, ctx.Tests.ToList(), console, ctx.Changes.ToList(), uses,
             skipped, ctx.NextRequest, ctx.NextRequestSet, scopes);
     }
 
