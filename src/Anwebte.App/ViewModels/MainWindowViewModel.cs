@@ -95,6 +95,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         InfoText = null;
     }
 
+    public void ExportCollection(TreeNodeViewModel node, string path, bool includeSecrets)
+    {
+        if (node.Item is not CollectionItem c) return;
+        if (Session.Try(() => File.WriteAllText(path, Core.Interop.PostmanExporter.ExportCollection(c, Session.Store, includeSecrets)), "Could not export"))
+            InfoText = $"Exported \"{c.Name}\" as a Postman v2.1 collection{(includeSecrets ? " with its secrets" : "; secrets were left out")}.";
+    }
+
+    public void ExportEnvironment(EnvironmentDef env, string path, bool includeSecrets)
+    {
+        if (Session.Try(() => File.WriteAllText(path, Core.Interop.PostmanExporter.ExportEnvironment(env, Session.Store, includeSecrets)), "Could not export"))
+            InfoText = $"Exported \"{env.Name}\" as a Postman environment.";
+    }
+
     /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened.</summary>
     public void ImportFiles(IEnumerable<string> paths)
     {

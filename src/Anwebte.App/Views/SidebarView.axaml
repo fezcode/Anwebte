@@ -51,6 +51,8 @@
                   <MenuItem Header="New request" Click="MenuNewRequest" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="New folder" Click="MenuNewFolder" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="Settings…" Click="MenuSettings" IsVisible="{Binding IsFolder}"/>
+                  <MenuItem Header="Export as Postman v2.1…" Click="MenuExport" IsVisible="{Binding IsCollection}"/>
+                  <MenuItem Header="Copy as cURL" Click="MenuCopyCurl" IsVisible="{Binding IsRequest}"/>
                   <Separator/>
                   <MenuItem Header="Rename" InputGesture="F2" Click="MenuRename"/>
                   <MenuItem Header="Duplicate" InputGesture="Ctrl+D" Click="MenuDuplicate" IsVisible="{Binding IsRequest}"/>

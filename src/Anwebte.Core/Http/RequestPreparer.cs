@@ -95,10 +95,10 @@ public static partial class RequestPreparer
     /// The params table is the source of the query when it has rows (the editor keeps the URL in step);
     /// otherwise the URL's own query is sent as written.
     /// </summary>
-    static string BuildUrl(RequestSpec spec, Func<string, string> R)
+    public static string BuildUrl(RequestSpec spec, Func<string, string> R)
     {
         var url = R(spec.Url).Trim();
-        if (!HasScheme().IsMatch(url)) url = "http://" + url;
+        if (!HasScheme().IsMatch(url) && !url.StartsWith("{{", StringComparison.Ordinal)) url = "http://" + url;
         var hash = url.IndexOf('#');
         if (hash >= 0) url = url[..hash];
         var q = url.IndexOf('?');
@@ -134,7 +134,7 @@ public static partial class RequestPreparer
         return sb.ToString();
     }
 
-    static HttpContent? BuildBody(RequestBody body, string root, Func<string, string> R)
+    public static HttpContent? BuildBody(RequestBody body, string root, Func<string, string> R)
     {
         switch (body.Mode)
         {

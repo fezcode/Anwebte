@@ -333,6 +333,17 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     public void Cancel() => _cts?.Cancel();
 
+    /// <summary>The request as it would be sent now (active environment, auth applied), rendered for code.</summary>
+    public Core.CodeGen.RenderedRequest Render(bool resolveVariables = true)
+    {
+        var spec = ToSpec();
+        var (auth, owner) = Core.Auth.AuthResolver.Effective(Item, spec.Auth);
+        return Core.CodeGen.RenderedRequest.From(spec, auth, owner,
+            resolveVariables ? _session.ScopesFor(Item) : new Core.Variables.VariableScopes(), _session.Vault, _session.Workspace.Root);
+    }
+
+    public string CopyAsCurl(Core.CodeGen.CurlShell shell = Core.CodeGen.CurlShell.Bash) => Core.CodeGen.CurlGenerator.Generate(Render(), shell);
+
     // ---- disk changes ----
 
     public void OnExternalChange(WorkspaceChangeKind kind)

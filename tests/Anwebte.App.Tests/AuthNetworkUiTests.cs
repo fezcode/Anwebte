@@ -282,3 +282,37 @@ public class ImportUiTests : IDisposable
         Assert.Contains("not a Postman", vm.ErrorText);
     }
 }
+
+public class ExportUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void ExportCollection_And_CopyAsCurl()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var c = session.Store.CreateCollection("C");
+        var spec = new RequestSpec { Method = "POST", Url = "{{base}}/x" };
+        spec.Auth.Type = "bearer";
+        spec.Auth.Fields["token"] = "t0k";
+        var r = session.Store.CreateRequest(c, "R", spec);
+        var env = session.Store.CreateEnvironment("E");
+        env.Variables.Add(new VariableDef("base", "https://api.test"));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var vm = new MainWindowViewModel(session, new ThemeManager());
+        vm.SidebarVm.Rebuild();
+        var file = _dir.File("out.json");
+        vm.ExportCollection(vm.SidebarVm.Collections[0], file, includeSecrets: false);
+        Assert.Equal(Core.Interop.ImportKind.PostmanCollection, Core.Interop.PostmanImporter.Detect(File.ReadAllText(file)));
+        Assert.DoesNotContain("t0k", File.ReadAllText(file));
+        var tab = vm.Open(r);
+        var curl = tab.CopyAsCurl(Core.CodeGen.CurlShell.Bash);
+        Assert.StartsWith("curl 'https://api.test/x'", curl);
+        Assert.Contains("Authorization: Bearer t0k", curl);
+    }
+}
