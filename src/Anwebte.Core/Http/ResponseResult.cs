@@ -18,4 +18,7 @@ public sealed class ResponseResult
     public IReadOnlyList<KeyValuePair<string, string>> RequestHeaders { get; init; } = [];
 
     public bool IsError => ErrorKind != ErrorKind.None;
+
+    /// <summary>How many redirects were followed to get this response.</summary>
+    public int Redirects { get; init; }
 }

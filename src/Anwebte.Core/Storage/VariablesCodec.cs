@@ -11,9 +11,10 @@ internal static class VariablesCodec
         var arr = new PimlArray();
         foreach (var v in vars)
         {
-            var o = new PimlObject { { "key", new PimlString(v.Key) } };
+            var o = new PimlObject();
+            PutExact(o, "key", v.Key);
             if (v.Secret) o.Add("secret", true);
-            else o.Add("value", new PimlString(v.Value));
+            else PutExact(o, "value", v.Value);
             if (!v.Enabled) o.Add("disabled", true);
             arr.Add(o);
         }
@@ -22,8 +23,8 @@ internal static class VariablesCodec
 
     public static List<VariableDef> Read(PimlObject root, string key = "variables") =>
         Items(root, key).Select(o => new VariableDef(
-            Str(o, "key") ?? "",
-            Bool(o, "secret", false) ? "" : Str(o, "value") ?? "",
+            Exact(o, "key") ?? "",
+            Bool(o, "secret", false) ? "" : Exact(o, "value") ?? "",
             Bool(o, "secret", false),
             !Bool(o, "disabled", false))).ToList();
 }

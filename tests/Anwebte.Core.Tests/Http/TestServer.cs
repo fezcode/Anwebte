@@ -77,6 +77,10 @@ public sealed class TestServer : IAsyncLifetime
         app.Map("/slow/{ms:int}", async (int ms, CancellationToken ct) => { await Task.Delay(ms, ct); return "done"; });
         app.Map("/set-cookie", (HttpContext ctx) => { ctx.Response.Headers.SetCookie = "sid=abc; Path=/"; return "ok"; });
         app.Map("/redirect", () => Results.Redirect("/echo"));
+        app.Map("/login-redirect", (HttpContext ctx) => { ctx.Response.Headers.SetCookie = "session=xyz; Path=/"; return Results.Redirect("/echo"); });
+        app.Map("/redirect-to", (string url) => Results.Redirect(url));
+        app.Map("/redirect-code/{code:int}", (int code, HttpContext ctx) => { ctx.Response.StatusCode = code; ctx.Response.Headers.Location = "/echo"; return Task.CompletedTask; });
+        app.Map("/loop", () => Results.Redirect("/loop"));
         app.Map("/binary", async (HttpContext ctx) =>
         {
             ctx.Response.ContentType = "application/octet-stream";

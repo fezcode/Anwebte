@@ -43,7 +43,10 @@ public static partial class RequestPreparer
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
             throw new RequestPreparationException($"Not a valid http(s) URL: {url}");
 
-        var message = new HttpRequestMessage(new HttpMethod(spec.Method.Trim().ToUpperInvariant()), uri);
+        var methodName = spec.Method.Trim().ToUpperInvariant();
+        if (methodName.Length == 0 || !methodName.All(c => c is >= 'A' and <= 'Z' or >= '0' and <= '9' or '-' or '_' or '.'))
+            throw new RequestPreparationException($"\"{spec.Method}\" is not a valid HTTP method");
+        var message = new HttpRequestMessage(new HttpMethod(methodName), uri);
         var contentHeaders = new List<(string Name, string Value)>();
         foreach (var h in spec.Headers.Where(h => h.Enabled))
         {
@@ -71,11 +74,15 @@ public static partial class RequestPreparer
 
         Auth.AuthResolver.Apply(message, ctx, R);
 
+        var sensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Authorization", "Proxy-Authorization", "Cookie" };
+        if (ctx.EffectiveAuth.Type == "apikey" && ctx.EffectiveAuth.Fields.TryGetValue("key", out var keyHeader)
+            && (!ctx.EffectiveAuth.Fields.TryGetValue("in", out var where) || where != "query")) sensitive.Add(R(keyHeader).Trim());
         return new PreparedRequest
         {
             Message = message,
-            ResolvedUrl = uri.OriginalString,
+            ResolvedUrl = message.RequestUri!.OriginalString,
             Unresolved = unresolved.DistinctBy(u => u.Name).ToList(),
+            SensitiveHeaders = sensitive,
         };
     }
 

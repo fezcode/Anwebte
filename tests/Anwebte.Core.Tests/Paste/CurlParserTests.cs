@@ -20,8 +20,9 @@ public class CurlParserTests
         Assert.Equal("POST", spec.Method);
         Assert.Equal("https://api.example.com/v1/users?page=2&q=a%20b", spec.Url);
         Assert.Equal([new KeyValueRow("page", "2"), new KeyValueRow("q", "a b")], spec.Params);
-        Assert.Equal(3, spec.Headers.Count);
-        Assert.Equal(new KeyValueRow("authorization", "Bearer abc"), spec.Headers[1]);
+        Assert.Equal(2, spec.Headers.Count);
+        Assert.Equal("bearer", spec.Auth.Type);
+        Assert.Equal("abc", spec.Auth.Fields["token"]);
         Assert.Equal(BodyMode.Raw, spec.Body.Mode);
         Assert.Equal(RawLanguage.Json, spec.Body.Language);
         Assert.Equal("{\"name\":\"Ada\",\"bio\":\"it's me\\n\"}", spec.Body.Raw);
@@ -82,7 +83,8 @@ public class CurlParserTests
     {
         var spec = CurlParser.Parse("curl -I -b 'sid=1' -A 'bot/1' https://x.test/")!;
         Assert.Equal("HEAD", spec.Method);
-        Assert.Contains(new KeyValueRow("Cookie", "sid=1"), spec.Headers);
+        Assert.DoesNotContain(spec.Headers, h => h.Key == "Cookie");
+        Assert.Equal(["sid=1"], CurlParser.ParseWithReport("curl -I -b 'sid=1' -A 'bot/1' https://x.test/")!.Cookies);
         Assert.Contains(new KeyValueRow("User-Agent", "bot/1"), spec.Headers);
     }
 

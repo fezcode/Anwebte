@@ -13,7 +13,8 @@ public sealed class HttpEngine : IDisposable
 {
     readonly CookieJar _cookies;
     readonly string _tempDir;
-    readonly Dictionary<(bool Verify, bool Follow), HttpMessageInvoker> _invokers = new();
+    public const int MaxRedirects = 10;
+    readonly Dictionary<bool, HttpMessageInvoker> _invokers = new();
     readonly object _gate = new();
 
     static HttpEngine() => _ = TlsEventListener.Instance;
@@ -37,12 +38,8 @@ public sealed class HttpEngine : IDisposable
         var msg = prepared.Message;
         msg.Version = settings.HttpVersion switch { "2" => HttpVersion.Version20, "3" => HttpVersion.Version30, _ => HttpVersion.Version11 };
         msg.VersionPolicy = HttpVersionPolicy.RequestVersionOrLower;
-        if (settings.UseCookies && msg.RequestUri is { } uri && _cookies.HeaderFor(uri) is { } jarCookies)
-        {
-            var existing = msg.Headers.TryGetValues("Cookie", out var v) ? string.Join("; ", v) : null;
-            msg.Headers.Remove("Cookie");
-            msg.Headers.TryAddWithoutValidation("Cookie", existing is null ? jarCookies : existing + "; " + jarCookies);
-        }
+        var userCookie = msg.Headers.TryGetValues("Cookie", out var uc) ? string.Join("; ", uc) : null;
+        ApplyCookies(msg, settings, userCookie);
         var requestHeaders = SnapshotHeaders(msg);
 
         var recorder = new TimingRecorder();
@@ -61,13 +58,34 @@ public sealed class HttpEngine : IDisposable
 
         try
         {
-            using var response = await Invoker(settings).SendAsync(msg, linked.Token).ConfigureAwait(false);
+            if (msg.Content is not null && settings.FollowRedirects) await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
+            var current = msg;
+            var hops = 0;
+            var hopStart = start;
+            HttpResponseMessage response;
+            while (true)
+            {
+                hopStart = Stopwatch.GetTimestamp();
+                response = await Invoker(settings).SendAsync(current, linked.Token).ConfigureAwait(false);
+                if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
+                    _cookies.Store(current.RequestUri!, setCookies);
+                if (!settings.FollowRedirects || !IsRedirect(response.StatusCode) || response.Headers.Location is not { } location) break;
+                if (++hops > MaxRedirects)
+                {
+                    response.Dispose();
+                    return Fail(ErrorKind.Protocol, $"Stopped after {MaxRedirects} redirects; the server may be redirecting in a loop.");
+                }
+                var next = Redirected(current, response.StatusCode, new Uri(current.RequestUri!, location), prepared.SensitiveHeaders, settings, userCookie);
+                response.Dispose();
+                recorder = new TimingRecorder();
+                next.Options.Set(TimingRecorder.Key, recorder);
+                current = next;
+            }
+            using var _ = response;
             var headersAt = Stopwatch.GetTimestamp();
-            if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var setCookies))
-                _cookies.Store(response.RequestMessage?.RequestUri ?? msg.RequestUri!, setCookies);
             var body = await ReadBodyAsync(response, settings.MaxResponseBytes, linked.Token).ConfigureAwait(false);
             var end = Stopwatch.GetTimestamp();
-            var toHeaders = Stopwatch.GetElapsedTime(start, headersAt);
+            var toHeaders = Stopwatch.GetElapsedTime(hopStart, headersAt);
             var wait = toHeaders - recorder.Dns - recorder.Connect - recorder.Tls;
             return new ResponseResult
             {
@@ -77,7 +95,8 @@ public sealed class HttpEngine : IDisposable
                 Headers = response.Headers.Concat(response.Content.Headers)
                     .SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).ToList(),
                 Body = body,
-                ResolvedUrl = response.RequestMessage?.RequestUri?.OriginalString ?? prepared.ResolvedUrl,
+                ResolvedUrl = current.RequestUri?.OriginalString ?? prepared.ResolvedUrl,
+                Redirects = hops,
                 Method = msg.Method.Method,
                 RequestHeaders = requestHeaders,
                 Timings = new Timings(recorder.Dns, recorder.Connect, recorder.Tls, wait < TimeSpan.Zero ? TimeSpan.Zero : wait,
@@ -101,6 +120,37 @@ public sealed class HttpEngine : IDisposable
         {
             return Fail(ErrorKind.Protocol, e.Message);
         }
+    }
+
+    static bool IsRedirect(HttpStatusCode code) => (int)code is 301 or 302 or 303 or 307 or 308;
+
+    void ApplyCookies(HttpRequestMessage msg, RequestSettings settings, string? userCookie)
+    {
+        msg.Headers.Remove("Cookie");
+        var jar = settings.UseCookies && msg.RequestUri is { } uri ? _cookies.HeaderFor(uri) : null;
+        var value = string.Join("; ", new[] { userCookie, jar }.Where(v => !string.IsNullOrEmpty(v)));
+        if (value.Length > 0) msg.Headers.TryAddWithoutValidation("Cookie", value);
+    }
+
+    /// <summary>
+    /// The next request of a redirect chain: 303 (and 301/302 after POST) become GET without a body, 307/308 keep
+    /// method and body. Leaving the origin drops credential headers and the user's own cookies; the jar adds the new host's.
+    /// </summary>
+    HttpRequestMessage Redirected(HttpRequestMessage from, HttpStatusCode code, Uri to, IReadOnlySet<string> sensitive, RequestSettings settings, string? userCookie)
+    {
+        var keepMethod = (int)code is 307 or 308 || ((int)code is 301 or 302 && from.Method != HttpMethod.Post);
+        var method = (int)code == 303 && from.Method != HttpMethod.Head ? HttpMethod.Get : keepMethod ? from.Method : HttpMethod.Get;
+        var next = new HttpRequestMessage(method, to) { Version = from.Version, VersionPolicy = from.VersionPolicy };
+        var sameOrigin = Uri.Compare(from.RequestUri, to, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
+        foreach (var h in from.Headers)
+        {
+            if (h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || h.Key.Equals("Host", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!sameOrigin && sensitive.Contains(h.Key)) continue;
+            next.Headers.TryAddWithoutValidation(h.Key, h.Value);
+        }
+        if (method == from.Method && from.Content is not null) next.Content = from.Content;
+        ApplyCookies(next, settings, sameOrigin ? userCookie : null);
+        return next;
     }
 
     static IReadOnlyList<KeyValuePair<string, string>> SnapshotHeaders(HttpRequestMessage msg)
@@ -141,14 +191,14 @@ public sealed class HttpEngine : IDisposable
     {
         lock (_gate)
         {
-            var key = (s.VerifyTls, s.FollowRedirects);
+            var key = s.VerifyTls;
             if (_invokers.TryGetValue(key, out var inv)) return inv;
             var handler = new SocketsHttpHandler
             {
                 UseCookies = false,
                 AutomaticDecompression = DecompressionMethods.None,
-                AllowAutoRedirect = s.FollowRedirects,
-                MaxAutomaticRedirections = 10,
+                // Redirects are followed by SendAsync so each hop stores its cookies and credentials stay on their origin.
+                AllowAutoRedirect = false,
                 PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
                 UseProxy = false,
                 ConnectCallback = (ctx, token) =>

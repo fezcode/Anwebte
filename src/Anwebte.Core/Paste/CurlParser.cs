@@ -4,6 +4,12 @@ using Anwebte.Core.Model;
 
 namespace Anwebte.Core.Paste;
 
+/// <summary>
+/// A parsed cURL command plus what was done with its credentials: Authorization moved into auth (vaulted on save),
+/// cookies handed to the cookie jar, other credential headers dropped. None of them stay as header rows.
+/// </summary>
+public sealed record CurlParseResult(RequestSpec Spec, int MovedCredentials, IReadOnlyList<string> Cookies, IReadOnlyList<string> DroppedHeaders);
+
 /// <summary>Turns a pasted cURL command (bash or Windows cmd quoting, as browsers copy them) into a request.</summary>
 public static partial class CurlParser
 {
@@ -19,7 +25,79 @@ public static partial class CurlParser
 
     public static bool LooksLikeCurl(string text) => CurlStart().IsMatch(text + " ");
 
-    public static RequestSpec? Parse(string text)
+    static readonly HashSet<string> CredentialHeaders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "x-api-key", "api-key", "apikey", "x-auth-token", "x-access-token", "proxy-authorization", "x-csrf-token", "x-xsrf-token",
+    };
+
+    public static RequestSpec? Parse(string text) => ParseWithReport(text)?.Spec;
+
+    public static CurlParseResult? ParseWithReport(string text)
+    {
+        if (ParseRaw(text) is not { } spec) return null;
+        var moved = 0;
+        var cookies = new List<string>();
+        var dropped = new List<string>();
+        var kept = new List<KeyValueRow>();
+        var authFromFlag = spec.Auth.Type != "inherit";
+        foreach (var h in spec.Headers)
+        {
+            if (h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && !authFromFlag && spec.Auth.Type == "inherit" && ToAuth(h.Value) is { } auth)
+            {
+                spec.Auth = auth;
+                moved++;
+            }
+            else if (h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+            {
+                dropped.Add(h.Key);
+            }
+            else if (h.Key.Equals("Cookie", StringComparison.OrdinalIgnoreCase))
+            {
+                cookies.AddRange(h.Value.Split(';').Select(c => c.Trim()).Where(c => c.Contains('=')));
+            }
+            else if (CredentialHeaders.Contains(h.Key))
+            {
+                if (spec.Auth.Type == "inherit" && h.Key.Contains("key", StringComparison.OrdinalIgnoreCase))
+                {
+                    spec.Auth = new AuthSpec { Type = "apikey" };
+                    spec.Auth.Fields["key"] = h.Key;
+                    spec.Auth.Fields["value"] = h.Value;
+                    moved++;
+                }
+                else dropped.Add(h.Key);
+            }
+            else kept.Add(h);
+        }
+        spec.Headers = kept;
+        return new CurlParseResult(spec, moved, cookies, dropped);
+    }
+
+    static AuthSpec? ToAuth(string value)
+    {
+        var v = value.Trim();
+        if (v.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
+        {
+            var a = new AuthSpec { Type = "bearer" };
+            a.Fields["token"] = v[7..].Trim();
+            return a;
+        }
+        if (v.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(v[6..].Trim()));
+                var c = decoded.IndexOf(':');
+                var a = new AuthSpec { Type = "basic" };
+                a.Fields["username"] = c >= 0 ? decoded[..c] : decoded;
+                a.Fields["password"] = c >= 0 ? decoded[(c + 1)..] : "";
+                return a;
+            }
+            catch (FormatException) { return null; }
+        }
+        return null;
+    }
+
+    static RequestSpec? ParseRaw(string text)
     {
         if (!LooksLikeCurl(text)) return null;
         var tokens = Tokenize(IsCmd(text) ? UnCmd(text) : text);

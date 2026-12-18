@@ -19,18 +19,52 @@ public sealed class HistoryStore(string dir)
 
     string DayFile(DateOnly day) => Path.Combine(dir, day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + ".piml");
 
+    readonly Dictionary<DateOnly, int> _counts = new();
+
+    /// <summary>Appends one entry to the day's file (no re-read, no rewrite).</summary>
     public void Add(HistoryEntry e)
     {
         if (e.BodyHead is { Length: > MaxBodyHead }) e = e with { BodyHead = e.BodyHead[..MaxBodyHead] };
         var day = DateOnly.FromDateTime(e.At.LocalDateTime);
+        var text = Piml.Piml.Write(new PimlObject { { "entries", new PimlArray { ToPiml(e) } } }).Replace("\r\n", "\n");
         lock (_gate)
         {
             Directory.CreateDirectory(dir);
-            var entries = Day(day).ToList();
-            entries.Add(e);
-            var arr = new PimlArray();
-            foreach (var x in entries) arr.Add(ToPiml(x));
-            AtomicFile.WriteAllText(DayFile(day), Piml.Piml.Write(new PimlObject { { "entries", arr } }));
+            var file = DayFile(day);
+            var before = CountFor(day, locked: true);
+            if (!File.Exists(file)) File.WriteAllText(file, text, new UTF8Encoding(false));
+            else
+            {
+                // Everything after the "(entries)" line is one list item; appending it extends the list.
+                var item = text[(text.IndexOf('\n') + 1)..];
+                using var stream = new FileStream(file, FileMode.Append, FileAccess.Write, FileShare.Read);
+                var bytes = new UTF8Encoding(false).GetBytes(item.EndsWith('\n') ? item : item + "\n");
+                stream.Write(bytes);
+            }
+            _counts[day] = before + 1;
+        }
+    }
+
+    /// <summary>How many entries a day has, without parsing them (counted once, then kept up to date).</summary>
+    public int CountFor(DateOnly day) => CountFor(day, locked: false);
+
+    int CountFor(DateOnly day, bool locked)
+    {
+        if (!locked) Monitor.Enter(_gate);
+        try
+        {
+            if (_counts.TryGetValue(day, out var n)) return n;
+            var file = DayFile(day);
+            n = 0;
+            if (File.Exists(file))
+                foreach (var line in File.ReadLines(file))
+                    if (line.StartsWith("  >", StringComparison.Ordinal)) n++;
+            _counts[day] = n;
+            return n;
+        }
+        finally
+        {
+            if (!locked) Monitor.Exit(_gate);
         }
     }
 

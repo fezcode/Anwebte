@@ -62,9 +62,14 @@ public sealed class VariableScopes
         foreach (var v in vars)
         {
             if (!v.Enabled) continue;
-            var value = v.Secret ? vault.Get(secretKey(v.Key)) ?? v.Value : v.Value;
-            if (current is not null && current.TryGetValue(v.Key, out var cur)) value = cur;
-            target[v.Key] = value;
+            if (v.Secret)
+            {
+                // Secrets come only from the vault; with no value there, the variable stays undefined (and visibly unresolved).
+                var secret = vault.Get(SecretKeys.Current(stateId, v.Key)) ?? vault.Get(secretKey(v.Key));
+                if (secret is not null) target[v.Key] = secret;
+                continue;
+            }
+            target[v.Key] = current is not null && current.TryGetValue(v.Key, out var cur) ? cur : v.Value;
         }
         if (current is null) return;
         foreach (var (k, v) in current)

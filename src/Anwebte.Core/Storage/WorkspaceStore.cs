@@ -313,7 +313,8 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
         var oldPath = item.RelativePath;
         var newSlug = item switch
         {
-            CollectionItem => Slug.Unique(Slug.From(newName), s => s != item.Slug && ws.Collections.Any(c => c.Slug == s)),
+            CollectionItem => Slug.Unique(Slug.From(newName), s => s != item.Slug
+                && (ws.Collections.Any(c => c.Slug == s) || Directory.Exists(Path.Combine(ws.Root, CollectionsDir, s)))),
             _ => UniqueChildSlug(item.Parent!, Slug.From(newName), item),
         };
         if (newSlug != item.Slug) Relocate(item, item.Parent, newSlug);

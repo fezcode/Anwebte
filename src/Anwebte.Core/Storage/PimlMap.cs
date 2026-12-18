@@ -49,18 +49,40 @@ public static class PimlMap
 
     public static List<KeyValueRow> Rows(PimlObject obj, string key) =>
         Items(obj, key).Select(o => new KeyValueRow(
-            Str(o, "key") ?? "",
-            Str(o, "value") ?? "",
+            Exact(o, "key") ?? "",
+            Exact(o, "value") ?? "",
             !Bool(o, "disabled", false),
-            Str(o, "description"))).ToList();
+            Exact(o, "description"))).ToList();
+
+    /// <summary>
+    /// Adds a short free-text value: inline when it round-trips exactly, otherwise as <c>(key_b64)</c> so CRLF,
+    /// blank lines and trailing spaces survive.
+    /// </summary>
+    public static void PutExact(PimlObject o, string key, string value)
+    {
+        if (Survives(value)) o.Add(key, new PimlString(value));
+        else o.Add(key + "_b64", new PimlString(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(value))));
+    }
+
+    public static string? Exact(PimlObject o, string key)
+    {
+        if (Str(o, key + "_b64") is { } b64)
+        {
+            try { return System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(b64)); }
+            catch (FormatException) { return b64; }
+        }
+        return Str(o, key);
+    }
 
     public static PimlArray RowsToPiml(IEnumerable<KeyValueRow> rows)
     {
         var arr = new PimlArray();
         foreach (var r in rows)
         {
-            var o = new PimlObject { { "key", new PimlString(r.Key) }, { "value", new PimlString(r.Value) } };
-            if (!string.IsNullOrEmpty(r.Description)) o.Add("description", new PimlString(r.Description));
+            var o = new PimlObject();
+            PutExact(o, "key", r.Key);
+            PutExact(o, "value", r.Value);
+            if (!string.IsNullOrEmpty(r.Description)) PutExact(o, "description", r.Description);
             if (!r.Enabled) o.Add("disabled", true);
             arr.Add(o);
         }

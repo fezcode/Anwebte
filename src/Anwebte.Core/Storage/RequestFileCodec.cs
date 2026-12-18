@@ -137,10 +137,11 @@ public static class RequestFileCodec
                 var arr = new PimlArray();
                 foreach (var r in b.FormData)
                 {
-                    var row = new PimlObject { { "key", new PimlString(r.Key) } };
-                    if (r.Kind == FormRowKind.File) { row.Add("type", "file"); row.Add("src", new PimlString(r.Value)); }
-                    else row.Add("value", new PimlString(r.Value));
-                    if (!string.IsNullOrEmpty(r.Description)) row.Add("description", new PimlString(r.Description));
+                    var row = new PimlObject();
+                    PutExact(row, "key", r.Key);
+                    if (r.Kind == FormRowKind.File) { row.Add("type", "file"); PutExact(row, "src", r.Value); }
+                    else PutExact(row, "value", r.Value);
+                    if (!string.IsNullOrEmpty(r.Description)) PutExact(row, "description", r.Description);
                     if (!r.Enabled) row.Add("disabled", true);
                     arr.Add(row);
                 }
@@ -166,8 +167,8 @@ public static class RequestFileCodec
         b.FormData = Items(o, "formdata").Select(r =>
         {
             var isFile = Str(r, "type") == "file";
-            return new FormRow(Str(r, "key") ?? "", (isFile ? Str(r, "src") : Str(r, "value")) ?? "",
-                isFile ? FormRowKind.File : FormRowKind.Text, !Bool(r, "disabled", false), Str(r, "description"));
+            return new FormRow(Exact(r, "key") ?? "", (isFile ? Exact(r, "src") : Exact(r, "value")) ?? "",
+                isFile ? FormRowKind.File : FormRowKind.Text, !Bool(r, "disabled", false), Exact(r, "description"));
         }).ToList();
         b.BinaryFile = Str(o, "file");
         b.GraphQLQuery = ReadText(o, "query", readSidecar);
