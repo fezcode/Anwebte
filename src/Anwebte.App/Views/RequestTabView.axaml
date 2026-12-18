@@ -44,7 +44,7 @@
     </StackPanel>
 
     <!-- Request line -->
-    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" Margin="14,10,14,8">
+    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="14,10,14,8">
       <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="5,0,0,5">
         <ComboBox Name="MethodBox" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
@@ -71,7 +71,10 @@
       <ToggleButton Grid.Column="4" Classes="icon" Width="34" Height="34" Margin="6,0,0,0" IsChecked="{Binding ShowCode}" ToolTip.Tip="Code for this request">
         <TextBlock Classes="icon" Text="&#xE943;" FontSize="15"/>
       </ToggleButton>
-      <Button Grid.Column="5" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Name="ExamplesButton" ToolTip.Tip="Saved examples">
+      <Button Grid.Column="6" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Click="BenchmarkClick" ToolTip.Tip="Benchmark this request">
+        <TextBlock Classes="icon" Text="&#xEC4A;" FontSize="15"/>
+      </Button>
+      <Button Grid.Column="5" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Name="ExamplesButton" ToolTip.Tip="Saved examples and snapshot">
         <Panel>
           <TextBlock Classes="icon" Text="&#xE7C3;" FontSize="15"/>
           <Border IsVisible="{Binding HasExamples}" Width="6" Height="6" CornerRadius="3" Background="{DynamicResource SignalFill}"
@@ -100,6 +103,15 @@
               </ItemsControl>
               <Separator/>
               <Button Classes="text" Content="Save response as example…" IsEnabled="{Binding CanSaveExample}" Click="SaveExampleClick"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+              <Separator/>
+              <TextBlock Classes="groupLabel" Text="Snapshot"/>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding SnapshotInfo}" IsVisible="{Binding HasSnapshot}"/>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasSnapshot}"
+                         Text="Approve a response and every later send, run and CLI run checks it still matches (ignored paths aside)."/>
+              <Button Classes="text" Content="Approve response as snapshot" IsEnabled="{Binding CanApproveSnapshot}" Click="ApproveSnapshotClick"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+              <Button Classes="text" Content="Remove snapshot" IsVisible="{Binding HasSnapshot}" Click="RemoveSnapshotClick"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
             </StackPanel>
           </Flyout>
@@ -245,6 +257,15 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <StackPanel Spacing="4" Margin="0,14,0,0" IsVisible="{Binding #Root.((vm:RequestTabViewModel)DataContext).HasSnapshot}">
+              <TextBlock Classes="groupLabel" Text="Snapshot"/>
+              <TextBlock Classes="faint" FontSize="12" Text="{Binding #Root.((vm:RequestTabViewModel)DataContext).SnapshotInfo}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Classes="cell" FontFamily="{StaticResource Mono}" Watermark="Paths to ignore, e.g. $.id, $..updatedAt"
+                         Text="{Binding #Root.((vm:RequestTabViewModel)DataContext).SnapshotIgnore}"/>
+                <Button Grid.Column="1" Classes="text" Content="Save" Click="SaveSnapshotIgnoreClick"/>
+              </Grid>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

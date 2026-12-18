@@ -308,6 +308,21 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
 
     // ---------------- examples ----------------
 
+    public string SnapshotFileOf(RequestItem r) => Path.Combine(DirOf(r.Parent!), r.Slug + Run.SnapshotFiles.Suffix);
+
+    /// <summary>The request's approved snapshot, or null.</summary>
+    public Run.Snapshot? LoadSnapshot(RequestItem r)
+    {
+        var file = SnapshotFileOf(r);
+        if (!File.Exists(file)) return null;
+        try { return Run.SnapshotFiles.Read(File.ReadAllText(file)); }
+        catch (Exception e) when (e is IOException or Piml.PimlException) { return null; }
+    }
+
+    public void SaveSnapshot(RequestItem r, Run.Snapshot snapshot) => Write(SnapshotFileOf(r), Run.SnapshotFiles.Write(snapshot));
+
+    public void DeleteSnapshot(RequestItem r) => DeleteFile(SnapshotFileOf(r));
+
     public string ExamplesDirOf(RequestItem r) => Path.Combine(DirOf(r.Parent!), r.Slug + ExampleFiles.FolderSuffix);
 
     public IReadOnlyList<ExampleSpec> Examples(RequestItem r)
@@ -395,6 +410,7 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
                 DeleteFile(FileOf(r));
                 WriteSidecars(DirOf(r.Parent!), r.Slug, new Dictionary<string, string>());
                 if (Directory.Exists(ExamplesDirOf(r))) Directory.Delete(ExamplesDirOf(r), recursive: true);
+                if (File.Exists(SnapshotFileOf(r))) DeleteFile(SnapshotFileOf(r));
                 break;
             case FolderItem f:
                 if (Directory.Exists(DirOf(f))) Directory.Delete(DirOf(f), recursive: true);
@@ -430,6 +446,8 @@ public sealed class WorkspaceStore(Workspace ws, SecretVault vault, ConcurrentDi
                 }
                 var examples = Path.Combine(oldDir, r.Slug + ExampleFiles.FolderSuffix);
                 if (Directory.Exists(examples)) Directory.Move(examples, Path.Combine(newDir, newSlug + ExampleFiles.FolderSuffix));
+                var snapshot = Path.Combine(oldDir, r.Slug + Run.SnapshotFiles.Suffix);
+                if (File.Exists(snapshot)) MoveFile(snapshot, Path.Combine(newDir, newSlug + Run.SnapshotFiles.Suffix));
                 break;
             }
             case FolderItem f:

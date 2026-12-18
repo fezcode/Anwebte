@@ -155,6 +155,11 @@ public partial class SidebarView : UserControl
     void GlobalsClick(object? sender, RoutedEventArgs e) => Vm.ActivateGlobals();
 
     void CookiesClick(object? sender, RoutedEventArgs e) => Vm.ActivateCookies();
+
+    void MenuRun(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender)?.Item is Anwebte.Core.Model.FolderItem f) Vm.ActivateRunner(f);
+    }
     void CompareEnvironmentsClick(object? sender, RoutedEventArgs e) => Vm.ActivateCompareEnvironments();
 
     void EnvTapped(object? sender, TappedEventArgs e)

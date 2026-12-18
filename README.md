@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.4.0" src="https://img.shields.io/badge/version-0.4.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-F2C230?labelColor=23271F&style=flat-square">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
@@ -59,9 +59,11 @@ Scripts run in an embedded JavaScript engine with time and memory limits: no Nod
 process, no access to your files. Your own modules go in the workspace's `packages` folder for
 `pm.require`.
 
-**Runs without limits.** The collection runner takes CSV and JSON data files, iterations, delays
-and ordering, and exports JSON, JUnit and HTML reports. Performance runs add virtual users and
-latency percentiles. `anwebte run` runs the same collections from the command line for CI.
+**Runs without limits.** The collection runner takes CSV and JSON data files, iterations, delays,
+ordering and `setNextRequest`, and exports JSON, JUnit and HTML reports. Approve a response as a
+snapshot and every later run checks it still matches. Benchmark a single request at any
+concurrency for a latency histogram. `anwebte-cli run` runs the same collections from the command line
+for CI.
 
 **Mocks, docs and code.** Local mock servers that answer from your saved examples. Static API
 documentation generated from a collection. Code generation for cURL, PowerShell, C#, JavaScript,
@@ -168,20 +170,40 @@ you edit it. Any theme can take your own accent color and glass level.
 
 <p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
 
+## Command line
+
+`anwebte-cli.exe` is installed beside the app. It runs a collection exactly as the app's runner does,
+for CI or Task Scheduler:
+
+```
+anwebte-cli run C:\src\my-api\api-tests --collection "Users API" --environment CI ^
+  --data users.csv --reporters cli,junit,html --out reports
+```
+
+It starts from the workspace's initial values and never reads the app's vault: a variable marked
+secret, say `token`, comes from `ANWEBTE_SECRET_TOKEN` or a `--secrets` file, and secret values
+never appear in the output or the reports. Exit codes: 0 all passed, 1 a test or request failed,
+2 the command or workspace is wrong. Run `anwebte-cli --help` for every option.
+
+To call it as `anwebte-cli` from any prompt, add the install folder
+(`%LOCALAPPDATA%\Programs\ANWEBTE` by default) to your user PATH.
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
 ## Roadmap
 
 ANWEBTE ships in phases. Each one is a complete, usable release. **0.1** brought workspaces, every body
 type, variables and secrets, cookies, history, the response pane and themes. **0.2** added every auth
 scheme, client certificates, custom CA trust, proxy settings and a cookie manager. **0.3** completed
 phase 1: Postman import and export, code generation, the waterfall, response diff and more. **0.4**
-(out now) runs your scripts: the `pm` API and its libraries, a console, a Tests tab, assertions and
-captures without code, and a variable trace on hover. **0.5** completes phase 2 with the collection
-runner, the `anwebte` command line, snapshots and a single-request benchmark.
+ran your scripts: the `pm` API and its libraries, a console, a Tests tab, assertions and captures
+without code, and a variable trace. **0.5** (out now) completes phase 2 with the collection runner
+and data files, reports, the `anwebte-cli` command line, snapshot tests and a single-request benchmark.
 
 | Phase | Scope |
 |---|---|
 | **1. Core client** | Files on disk, HTTP with every body type, variables and secrets, all auth schemes, cookies, certificates, proxy, history, response views, waterfall, diff, Postman import and export, cURL/HAR/raw HTTP paste, code generation, themes. **Done in 0.3.** |
-| **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte run` CLI, single-request benchmark. **Scripts done in 0.4.** |
+| **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
 | **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, gRPC, MQTT, SOAP. |
 | **4. Tooling** | Mock servers, performance runs, scheduled runs, OpenAPI sync and contract checking, HAR/Insomnia/Bruno import, API docs, visualizer, capture proxy. |
 | **5. Flows** | Visual, node-based request chaining. |

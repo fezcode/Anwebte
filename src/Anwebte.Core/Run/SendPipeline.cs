@@ -22,7 +22,8 @@ public sealed record SendOutcome(
 /// order, then assertions and captures. Scripts change a copy of the request; variable changes are returned for the
 /// caller to persist (see <see cref="VariablePersistence"/>).
 /// </summary>
-public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, SecretVault vault, CookieJar cookies, string workspaceRoot)
+public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, SecretVault vault, CookieJar cookies, string workspaceRoot,
+    Func<RequestItem, Snapshot?>? snapshots = null)
 {
     public async Task<SendOutcome> RunAsync(RequestItem item, RequestSpec editing, SendOptions options, CancellationToken ct)
     {
@@ -112,6 +113,10 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
             ctx.Changes.AddRange(changes);
             console.AddRange(captureConsole);
         }
+
+        // An approved snapshot is one more check, after everything else.
+        if (!response.IsError && snapshots?.Invoke(item) is { } snap)
+            ctx.Tests.Add(SnapshotCheck.Evaluate(snap, response));
         return Outcome(response, skipped: false);
 
         async Task RunScript(string name, string source)

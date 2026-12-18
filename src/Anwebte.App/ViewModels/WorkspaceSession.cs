@@ -68,6 +68,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
 
     public void ReportError(string message) => _dispatch(() => Error?.Invoke(message));
 
+    /// <summary>Runs <paramref name="action"/> on the UI thread (directly in tests).</summary>
+    public void Post(Action action) => _dispatch(action);
+
     /// <summary>Runs a file operation; a failure is reported instead of thrown. Returns whether it succeeded.</summary>
     public bool Try(Action action, string what)
     {
@@ -129,7 +132,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     public async Task<Core.Run.SendOutcome> SendAsync(RequestItem item, RequestSpec editing, CancellationToken ct)
     {
         var env = ActiveEnvironment;
-        var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root);
+        var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root, Store.LoadSnapshot);
         var scopes = ScopesFor(item);
         // Scripts are synchronous JavaScript: run the whole pipeline on the thread pool so the window never waits on them.
         var outcome = await Task.Run(() => pipeline.RunAsync(item, editing, new Core.Run.SendOptions(scopes, env), ct), ct).ConfigureAwait(false);
