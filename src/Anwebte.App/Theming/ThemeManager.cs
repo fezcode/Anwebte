@@ -84,6 +84,28 @@ public sealed class ThemeManager : IDisposable
             app.Resources["TreeViewItemBorderBrush" + k] = Brushes.Transparent;
         }
         app.Resources["TreeViewItemMinHeight"] = 30d;
+        // Menus (context menus and menu flyouts) as WHDM's WinUI menus: an opaque header-colored card, row hover, faint
+        // shortcuts and chevrons, a hairline rule between groups.
+        var card = new SolidColorBrush(ThemeFile.Composite(colors["HeaderFill"], ThemeFile.Composite(colors["ListFill"], dark ? Colors.Black : Colors.White)));
+        var faint = new SolidColorBrush(colors["FaintInk"]);
+        var rule = new SolidColorBrush(colors["Rule"]);
+        app.Resources["MenuFlyoutPresenterBackground"] = card;
+        app.Resources["MenuFlyoutPresenterBorderBrush"] = rule;
+        app.Resources["MenuFlyoutItemBackground"] = Brushes.Transparent;
+        app.Resources["MenuFlyoutItemBackgroundPointerOver"] = hover;
+        app.Resources["MenuFlyoutItemBackgroundPressed"] = selected;
+        app.Resources["MenuFlyoutItemBackgroundDisabled"] = Brushes.Transparent;
+        app.Resources["MenuFlyoutSubItemBackgroundSubMenuOpened"] = hover;
+        foreach (var k in new[] { "", "PointerOver", "Pressed" })
+        {
+            app.Resources["MenuFlyoutItemForeground" + k] = ink;
+            app.Resources["MenuFlyoutItemKeyboardAcceleratorTextForeground" + k] = faint;
+            app.Resources["MenuFlyoutSubItemChevron" + k] = faint;
+        }
+        app.Resources["MenuFlyoutItemForegroundDisabled"] = faint;
+        app.Resources["MenuFlyoutItemKeyboardAcceleratorTextForegroundDisabled"] = faint;
+        app.Resources["MenuFlyoutSubItemChevronDisabled"] = faint;
+        app.Resources["MenuFlyoutSeparatorBackground"] = rule;
         // Shown where the system has no Mica/acrylic: the list surface, opaque.
         var list = colors["ListFill"];
         app.Resources["WindowFallback"] = new SolidColorBrush(ThemeFile.Composite(list, dark ? Colors.Black : Colors.White));
