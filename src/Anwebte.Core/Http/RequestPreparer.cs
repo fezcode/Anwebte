@@ -72,7 +72,7 @@ public static partial class RequestPreparer
         if (!message.Headers.Contains("Accept")) message.Headers.TryAddWithoutValidation("Accept", "*/*");
         if (!message.Headers.Contains("Accept-Encoding")) message.Headers.TryAddWithoutValidation("Accept-Encoding", "gzip, deflate, br");
 
-        Auth.AuthResolver.Apply(message, ctx, R);
+        var (applier, authFields) = Auth.AuthResolver.Apply(message, ctx, R);
 
         var sensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Authorization", "Proxy-Authorization", "Cookie" };
         if (ctx.EffectiveAuth.Type == "apikey" && ctx.EffectiveAuth.Fields.TryGetValue("key", out var keyHeader)
@@ -83,6 +83,9 @@ public static partial class RequestPreparer
             ResolvedUrl = message.RequestUri!.OriginalString,
             Unresolved = unresolved.DistinctBy(u => u.Name).ToList(),
             SensitiveHeaders = sensitive,
+            AuthApplier = applier,
+            AuthFields = authFields,
+            AuthContext = new Auth.AuthContext(ctx.Vault, ctx.AuthOwnerPath, R),
         };
     }
 

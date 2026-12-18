@@ -5,6 +5,8 @@ namespace Anwebte.Core.Auth;
 public sealed class ApiKeyAuth : IAuthApplier
 {
     public string Type => "apikey";
+    public string Label => "API key";
+    public IReadOnlyList<AuthField> Fields { get; } = [new("key", "Key", AuthFieldKind.Text, "X-Api-Key"), new("value", "Value", AuthFieldKind.Secret), new("in", "Add to", AuthFieldKind.Choice, "header", ["header", "query"])];
 
     public void Apply(HttpRequestMessage message, IReadOnlyDictionary<string, string> f)
     {

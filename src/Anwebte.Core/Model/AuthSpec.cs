@@ -10,7 +10,7 @@ public sealed class AuthSpec
     public static readonly IReadOnlySet<string> SensitiveFields = new HashSet<string>(StringComparer.Ordinal)
     {
         "password", "token", "value", "client_secret", "secret_key", "session_token", "consumer_secret",
-        "token_secret", "auth_key", "access_token", "refresh_token", "passphrase", "private_key",
+        "token_secret", "auth_key", "access_token", "refresh_token", "passphrase", "private_key", "client_token", "secret",
     };
 
     public string Type { get; set; } = "inherit";

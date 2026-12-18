@@ -81,6 +81,7 @@ public sealed class TestServer : IAsyncLifetime
         app.Map("/redirect-to", (string url) => Results.Redirect(url));
         app.Map("/redirect-code/{code:int}", (int code, HttpContext ctx) => { ctx.Response.StatusCode = code; ctx.Response.Headers.Location = "/echo"; return Task.CompletedTask; });
         app.Map("/loop", () => Results.Redirect("/loop"));
+        app.Map("/needs-retry", (HttpContext ctx) => ctx.Request.Headers.ContainsKey("X-Retry") ? Results.Ok("ok") : Results.StatusCode(401));
         app.Map("/binary", async (HttpContext ctx) =>
         {
             ctx.Response.ContentType = "application/octet-stream";

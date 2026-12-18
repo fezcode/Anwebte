@@ -3,6 +3,8 @@ namespace Anwebte.Core.Auth;
 public sealed class BearerAuth : IAuthApplier
 {
     public string Type => "bearer";
+    public string Label => "Bearer token";
+    public IReadOnlyList<AuthField> Fields { get; } = [new("token", "Token", AuthFieldKind.Secret)];
 
     public void Apply(HttpRequestMessage message, IReadOnlyDictionary<string, string> f)
     {

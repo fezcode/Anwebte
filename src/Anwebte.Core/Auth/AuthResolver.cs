@@ -7,16 +7,29 @@ namespace Anwebte.Core.Auth;
 /// <summary>Finds a request's effective auth (walking inherit up the tree) and applies it.</summary>
 public static class AuthResolver
 {
-    static readonly Dictionary<string, IAuthApplier> Appliers =
+    static readonly Dictionary<string, IAuthApplier> Registered =
         new IAuthApplier[] { new BasicAuth(), new BearerAuth(), new ApiKeyAuth() }.ToDictionary(a => a.Type);
 
-    public static IReadOnlyList<string> Types { get; } = ["inherit", "none", .. Appliers.Keys];
+    /// <summary>The order schemes appear in the editor; unknown (plug-in) types come after these.</summary>
+    public static readonly IReadOnlyList<string> DisplayOrder =
+        ["basic", "bearer", "apikey", "digest", "oauth1", "oauth2", "hawk", "awsv4", "ntlm", "edgegrid", "jwt", "asap"];
 
-    public static void Register(IAuthApplier applier)
+    public static IEnumerable<IAuthApplier> Appliers => Registered.Values.OrderBy(Rank);
+
+    public static IReadOnlyList<string> Types => ["inherit", "none", .. Appliers.Select(a => a.Type)];
+
+    static int Rank(IAuthApplier a) => DisplayOrder.ToList().IndexOf(a.Type) is var i and >= 0 ? i : int.MaxValue;
+
+    public static IAuthApplier? Get(string type) => Registered.GetValueOrDefault(type);
+
+    public static string LabelOf(string type) => type switch
     {
-        Appliers[applier.Type] = applier;
-        if (!Types.Contains(applier.Type)) ((List<string>)Types).Add(applier.Type);
-    }
+        "inherit" => "Inherit from parent",
+        "none" => "No auth",
+        _ => Get(type)?.Label ?? type,
+    };
+
+    public static void Register(IAuthApplier applier) => Registered[applier.Type] = applier;
 
     /// <summary>The auth that applies to <paramref name="item"/> and the path of the item that owns it (for vault keys).</summary>
     public static (AuthSpec Auth, string OwnerPath) Effective(WorkspaceItem item, AuthSpec? editing = null)
@@ -40,11 +53,16 @@ public static class AuthResolver
         return fields;
     }
 
-    public static void Apply(HttpRequestMessage message, RequestContext ctx, Func<string, string> resolve)
+    /// <summary>Applies the effective auth; returns the scheme and its resolved fields (for handshakes and preflights), or nulls.</summary>
+    public static (IAuthApplier? Applier, IReadOnlyDictionary<string, string> Fields) Apply(HttpRequestMessage message, RequestContext ctx, Func<string, string> resolve)
     {
         var auth = ctx.EffectiveAuth;
-        if (!Appliers.TryGetValue(auth.Type, out var applier)) return;
-        if (message.Headers.Contains("Authorization") && auth.Type is "basic" or "bearer") return;
-        applier.Apply(message, Fields(auth, ctx.AuthOwnerPath, ctx.Vault, resolve));
+        var none = (null as IAuthApplier, (IReadOnlyDictionary<string, string>)new Dictionary<string, string>());
+        if (!Registered.TryGetValue(auth.Type, out var applier)) return none;
+        // A user-typed Authorization header wins over schemes that would write that header.
+        if (message.Headers.Contains("Authorization") && auth.Type is not ("apikey" or "awsv4")) return none;
+        var fields = Fields(auth, ctx.AuthOwnerPath, ctx.Vault, resolve);
+        applier.Apply(message, fields);
+        return (applier, fields);
     }
 }

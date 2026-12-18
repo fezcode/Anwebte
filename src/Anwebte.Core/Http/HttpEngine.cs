@@ -58,7 +58,10 @@ public sealed class HttpEngine : IDisposable
 
         try
         {
-            if (msg.Content is not null && settings.FollowRedirects) await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
+            if (prepared.AuthApplier is Auth.IAuthPreflight preflight && prepared.AuthContext is { } authContext)
+                await preflight.PrepareAsync(msg, prepared.AuthFields, authContext, linked.Token).ConfigureAwait(false);
+            if (msg.Content is not null && (settings.FollowRedirects || prepared.AuthApplier is Auth.IAuthHandshake))
+                await msg.Content.LoadIntoBufferAsync(linked.Token).ConfigureAwait(false);
             var current = msg;
             var hops = 0;
             var hopStart = start;
@@ -80,6 +83,24 @@ public sealed class HttpEngine : IDisposable
                 recorder = new TimingRecorder();
                 next.Options.Set(TimingRecorder.Key, recorder);
                 current = next;
+            }
+            // One answer to a challenge (Digest, NTLM): the scheme builds the retry from the 401 it got.
+            if (response.StatusCode == HttpStatusCode.Unauthorized && prepared.AuthApplier is Auth.IAuthHandshake handshake
+                && await handshake.OnResponseAsync(current, response, prepared.AuthFields, linked.Token).ConfigureAwait(false) is { } retry)
+            {
+                retry.Version = current.Version;
+                retry.VersionPolicy = current.VersionPolicy;
+                if (retry.Content is null && current.Content is not null && retry.Method == current.Method) retry.Content = current.Content;
+                foreach (var h in current.Headers)
+                    if (!retry.Headers.Contains(h.Key) && !h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase))
+                        retry.Headers.TryAddWithoutValidation(h.Key, h.Value);
+                response.Dispose();
+                recorder = new TimingRecorder();
+                retry.Options.Set(TimingRecorder.Key, recorder);
+                hopStart = Stopwatch.GetTimestamp();
+                response = await Invoker(settings).SendAsync(retry, linked.Token).ConfigureAwait(false);
+                if (settings.UseCookies && response.Headers.TryGetValues("Set-Cookie", out var retryCookies)) _cookies.Store(retry.RequestUri!, retryCookies);
+                current = retry;
             }
             using var _ = response;
             var headersAt = Stopwatch.GetTimestamp();
