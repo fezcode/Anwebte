@@ -43,10 +43,12 @@ public static class Program
           anwebte-cli docs <workspace> --collection <name> --out <file.html>
           anwebte-cli mock <workspace> --collection <name> --port <n> [--delay <ms>]
           anwebte-cli perf <workspace> --collection <name> --users <n> --duration <60s> [options]
+          anwebte-cli flow <workspace> --flow <name> [--environment <name>] [--secrets <file>] [--json <file>]
 
         run: runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
         docs: writes the collection's API documentation as one self-contained HTML file (no secret values).
         mock: serves the collection's saved examples on 127.0.0.1:<port> until Ctrl+C.
+        flow: runs a flow (flows/<name>.flow.piml): each step, the outputs, exit 1 when a step failed.
         perf: a load test: virtual users send the collection's requests in order, again and again.
           --users <n> (max 1000)  --duration <60s|5m|1h> (max 24h)  --ramp <10s>  --spike-at <s> --spike-users <n> --spike-for <s>
           --think <ms>  --report <file.html>  --json <file.json>   (also --environment, --folder, --secrets, --insecure, --timeout)
@@ -85,6 +87,7 @@ public static class Program
             if (args[0] == "docs") return Docs(args[1..], output);
             if (args[0] == "mock") return await Mock(args[1..], output, ct);
             if (args[0] == "perf") return await PerfCommand(args[1..], output, error, env, temp, ct);
+            if (args[0] == "flow") return await FlowCommand(args[1..], output, env, temp, ct);
             if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte-cli --help.");
             var o = Options.Parse(args[1..]);
             return await RunCollection(o, output, env, temp, ct);
@@ -329,6 +332,150 @@ public static class Program
         return 0;
     }
 
+    /// <summary>
+    /// Secrets: a fresh, temporary vault filled from the environment and the --secrets file; never the app's vault.
+    /// Every value goes into the mask; Keys are the secret-declared variable names, Missing those with no value.
+    /// </summary>
+    static (SecretVault Vault, SecretMask Mask, HashSet<string> Keys, List<string> Missing) LoadSecrets(Workspace ws, EnvironmentDef? environment,
+        string? secretsFile, IReadOnlyDictionary<string, string> env, string temp)
+    {
+        Directory.CreateDirectory(temp);
+        var vault = SecretVault.Load(Path.Combine(temp, "vault.bin"), new IdentityProtector());
+        var fromFile = secretsFile is null ? new Dictionary<string, string>() : ReadSecrets(secretsFile);
+        var mask = new SecretMask();
+        var secretKeys = new HashSet<string>(StringComparer.Ordinal);
+        string? SecretFor(string key)
+        {
+            var n = Normalize(key);
+            var value = env.TryGetValue("ANWEBTE_SECRET_" + n, out var v) ? v : fromFile.TryGetValue(n, out var f) ? f : null;
+            mask.Add(value);
+            return value;
+        }
+        var missing = new List<string>();
+        void Fill(IEnumerable<VariableDef> defs, Func<string, string> vaultKey)
+        {
+            foreach (var d in defs.Where(d => d.Secret && d.Enabled))
+            {
+                secretKeys.Add(d.Key);
+                if (SecretFor(d.Key) is { } v) vault.Set(vaultKey(d.Key), v); else missing.Add(d.Key);
+            }
+        }
+        Fill(ws.Globals, SecretKeys.Global);
+        if (environment is not null) Fill(environment.Variables, k => SecretKeys.Env(environment.Slug, k));
+        foreach (var f in ws.AllItems().OfType<FolderItem>()) Fill(f.Variables, k => SecretKeys.Var(f.RelativePath, k));
+        return (vault, mask, secretKeys, missing);
+    }
+
+    /// <summary><c>anwebte-cli flow</c>: runs one flow of the workspace and prints each step, the outputs and a summary.</summary>
+    static async Task<int> FlowCommand(string[] a, TextWriter output, IReadOnlyDictionary<string, string> env, string temp, CancellationToken ct)
+    {
+        string? workspace = null, name = null, environmentName = null, secrets = null, json = null;
+        int? timeout = null;
+        var insecure = false;
+        for (var i = 0; i < a.Length; i++)
+        {
+            string Value() => i + 1 < a.Length ? a[++i] : throw new UsageException($"{a[i]} needs a value.");
+            switch (a[i])
+            {
+                case "--flow" or "-f": name = Value(); break;
+                case "--environment" or "-e": environmentName = Value(); break;
+                case "--secrets": secrets = Value(); break;
+                case "--json": json = Value(); break;
+                case "--insecure": insecure = true; break;
+                case "--timeout":
+                    var t = Value();
+                    timeout = int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var ms) ? ms : throw new UsageException($"--timeout takes a whole number, not \"{t}\".");
+                    break;
+                default:
+                    if (a[i].StartsWith('-') || workspace is not null) throw new UsageException($"Unknown option \"{a[i]}\". Run anwebte-cli --help.");
+                    workspace = a[i];
+                    break;
+            }
+        }
+        if (workspace is null) throw new UsageException("Give the workspace folder: anwebte-cli flow <workspace> --flow <name>.");
+        if (name is null) throw new UsageException("Give the flow to run with --flow <name>.");
+        var root = Path.GetFullPath(workspace);
+        if (!File.Exists(Path.Combine(root, "anwebte.piml"))) throw new UsageException($"\"{workspace}\" is not an ANWEBTE workspace (no anwebte.piml there).");
+        var ws = WorkspaceStore.Open(root);
+        var files = new Anwebte.Core.Flows.FlowFiles(root);
+        var listed = files.List();
+        var found = listed.FirstOrDefault(f => f.Slug == name) ?? listed.FirstOrDefault(f => string.Equals(f.Name, name, StringComparison.OrdinalIgnoreCase))
+            ?? throw new UsageException($"There is no flow \"{name}\". Flows: {(listed.Count == 0 ? "none" : string.Join(", ", listed.Select(f => f.Name)))}.");
+        Anwebte.Core.Flows.FlowDef flow;
+        try { flow = files.Load(found.Slug) ?? throw new UsageException($"The flow \"{name}\" is gone."); }
+        catch (InvalidDataException e) { throw new UsageException(e.Message); }
+
+        EnvironmentDef? environment = null;
+        if (environmentName is not null)
+            environment = ws.Environments.FirstOrDefault(e => string.Equals(e.Name, environmentName, StringComparison.OrdinalIgnoreCase) || e.Slug == environmentName)
+                ?? throw new UsageException($"There is no environment \"{environmentName}\". Environments: {string.Join(", ", ws.Environments.Select(e => e.Name))}.");
+        var (vault, mask, secretKeys, missing) = LoadSecrets(ws, environment, secrets, env, temp);
+        foreach (var r in ws.AllItems().OfType<RequestItem>())
+        {
+            if (insecure) r.Spec.Settings.VerifyTls = false;
+            if (timeout is { } t) r.Spec.Settings.TimeoutMs = t;
+        }
+        void Say(string line = "") => output.WriteLine(mask.Mask(line));
+        Say($"ANWEBTE {Version} · flow {flow.Name}{(environment is null ? "" : " · environment " + environment.Name)}");
+        foreach (var m in missing.Distinct()) Say($"  note: no value for the secret variable \"{m}\" (set ANWEBTE_SECRET_{Normalize(m)} or use --secrets)");
+        foreach (var note in flow.Notes) Say("  note: " + note);
+
+        var jar = new CookieJar();
+        var store = new WorkspaceStore(ws, vault);
+        var engine = new HttpEngine(jar, Path.Combine(temp, "bodies"));
+        var scripts = new JintScriptEngine();
+        var grpc = new Anwebte.Protocols.Grpc.GrpcResolver(root);
+        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot, new Anwebte.Protocols.Grpc.GrpcSender(engine, vault, root, grpc), new ContractCheck(root));
+        var runner = new Anwebte.Core.Flows.FlowRunner(pipeline, scripts, ws, new LocalState(), vault, c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); });
+        var width = Math.Min(28, flow.Nodes.Select(n => n.Title.Length).DefaultIfEmpty(4).Max());
+        var progress = new SyncProgress<Anwebte.Core.Flows.FlowStep>(s =>
+            Say($"  {(s.Error is null ? "ok  " : "FAIL")} {Trim(s.Title, width).PadRight(width)}  {Trim(s.Error ?? s.Detail, 120)}  {s.Ms:0} ms"));
+        var result = await runner.RunAsync(flow, new Anwebte.Core.Flows.FlowRunOptions(environment), progress, ct);
+        var titles = flow.Nodes.ToDictionary(n => n.Id, n => n.Title);
+        if (result.Outputs.Count > 0)
+        {
+            Say();
+            Say("Outputs");
+            foreach (var (id, value) in result.Outputs) Say($"  {titles.GetValueOrDefault(id, id)}: {value?.ToJsonString() ?? "null"}");
+        }
+        Say();
+        if (result.Error is { } stop) Say(stop);
+        if (result.Cancelled) Say("Stopped.");
+        var failed = result.Steps.Count(s => s.Error is not null);
+        Say($"{result.Steps.Count} step{(result.Steps.Count == 1 ? "" : "s")}{(failed > 0 ? $", {failed} failed" : "")} in {result.Elapsed.TotalSeconds:0.00} s");
+
+        if (json is not null)
+        {
+            var outputs = new System.Text.Json.Nodes.JsonObject();
+            foreach (var (id, value) in result.Outputs) outputs[titles.GetValueOrDefault(id, id)] = value?.DeepClone();
+            var doc = new System.Text.Json.Nodes.JsonObject
+            {
+                ["flow"] = flow.Name, ["environment"] = environment?.Name, ["passed"] = result.Passed, ["cancelled"] = result.Cancelled,
+                ["error"] = result.Error, ["seconds"] = Math.Round(result.Elapsed.TotalSeconds, 3),
+                ["steps"] = new System.Text.Json.Nodes.JsonArray(result.Steps.Select(s => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+                {
+                    ["node"] = s.NodeId, ["title"] = s.Title, ["kind"] = s.Kind.ToString(), ["port"] = s.Port, ["error"] = s.Error, ["detail"] = s.Detail, ["ms"] = Math.Round(s.Ms, 1),
+                }).ToArray()),
+                ["outputs"] = outputs,
+            };
+            var dir = Path.GetDirectoryName(Path.GetFullPath(json));
+            if (dir is not null) Directory.CreateDirectory(dir);
+            File.WriteAllText(json, mask.Mask(doc.ToJsonString(new System.Text.Json.JsonSerializerOptions { WriteIndented = true })));
+        }
+        return result.Passed ? 0 : 1;
+
+        static string Trim(string s, int max)
+        {
+            s = s.ReplaceLineEndings(" ");
+            return s.Length > max ? s[..(max - 1)] + "…" : s;
+        }
+    }
+
+    sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
+    }
+
     static async Task<int> RunCollection(Options o, TextWriter output, IReadOnlyDictionary<string, string> env, string temp, CancellationToken ct)
     {
         var root = Path.GetFullPath(o.Workspace);
@@ -352,31 +499,7 @@ public static class Program
         List<IReadOnlyDictionary<string, string>>? data = null;
         if (o.Data is not null) data = File.Exists(o.Data) ? DataFile.Load(Path.GetFullPath(o.Data), null) : DataFile.Load(o.Data, root);
 
-        // Secrets: a fresh, temporary vault filled from the environment and the --secrets file; never the app's vault.
-        Directory.CreateDirectory(temp);
-        var vault = SecretVault.Load(Path.Combine(temp, "vault.bin"), new IdentityProtector());
-        var fromFile = o.Secrets is null ? new Dictionary<string, string>() : ReadSecrets(o.Secrets);
-        var mask = new SecretMask();
-        var secretKeys = new HashSet<string>(StringComparer.Ordinal);
-        string? SecretFor(string key)
-        {
-            var n = Normalize(key);
-            var value = env.TryGetValue("ANWEBTE_SECRET_" + n, out var v) ? v : fromFile.TryGetValue(n, out var f) ? f : null;
-            mask.Add(value);
-            return value;
-        }
-        var missing = new List<string>();
-        void Fill(IEnumerable<VariableDef> defs, Func<string, string> vaultKey)
-        {
-            foreach (var d in defs.Where(d => d.Secret && d.Enabled))
-            {
-                secretKeys.Add(d.Key);
-                if (SecretFor(d.Key) is { } v) vault.Set(vaultKey(d.Key), v); else missing.Add(d.Key);
-            }
-        }
-        Fill(ws.Globals, SecretKeys.Global);
-        if (environment is not null) Fill(environment.Variables, k => SecretKeys.Env(environment.Slug, k));
-        foreach (var f in ws.AllItems().OfType<FolderItem>()) Fill(f.Variables, k => SecretKeys.Var(f.RelativePath, k));
+        var (vault, mask, secretKeys, missing) = LoadSecrets(ws, environment, o.Secrets, env, temp);
 
         foreach (var r in requests)
         {

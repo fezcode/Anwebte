@@ -63,6 +63,77 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
 
     static Dictionary<string, string> Secret(string value) => new() { ["ANWEBTE_SECRET_TOKEN"] = value };
 
+    /// <summary>A flow: Start → Echo (who from the value, the secret token as a header) → If 200 → Output; a broken Evaluate on the side when asked.</summary>
+    void WriteFlow(string name, bool broken)
+    {
+        var ws = WorkspaceStore.Open(_root);
+        var echo = ws.AllItems().OfType<RequestItem>().Single(r => r.Name == "Echo");
+        var flow = new Anwebte.Core.Flows.FlowDef { Name = name };
+        flow.Nodes.Add(new() { Id = "start", Kind = Anwebte.Core.Flows.FlowNodeKind.Start, Title = "Start", Expression = "{ \"user\": \"ada\" }" });
+        var call = new Anwebte.Core.Flows.FlowNode { Id = "echo", Kind = Anwebte.Core.Flows.FlowNodeKind.Request, Title = "Echo", Request = echo.RelativePath };
+        call.Inputs["user"] = "value.user";
+        flow.Nodes.Add(call);
+        flow.Nodes.Add(new() { Id = "ok", Kind = Anwebte.Core.Flows.FlowNodeKind.If, Title = "Status 200?", Expression = "value.status === 200" });
+        flow.Nodes.Add(new() { Id = "out", Kind = Anwebte.Core.Flows.FlowNodeKind.Output, Title = "Echoed" });
+        flow.Edges.AddRange([new("start", "out", "echo"), new("echo", "success", "ok"), new("ok", "true", "out")]);
+        if (broken)
+        {
+            flow.Nodes.Add(new() { Id = "bad", Kind = Anwebte.Core.Flows.FlowNodeKind.Evaluate, Title = "Broken", Expression = "value.nope.deeper" });
+            flow.Edges.Add(new("start", "out", "bad"));
+        }
+        new Anwebte.Core.Flows.FlowFiles(_root).Save(flow);
+    }
+
+    [Fact]
+    public void Cli_Flow()
+    {
+        WriteFlow("Echo chain", broken: false);
+        WriteFlow("Echo broken", broken: true);
+        var (code, output, err) = Run(Secret("t0k-flow"), "flow", _root, "--flow", "Echo chain", "--environment", "CI");
+        Assert.True(code == 0, output + err);
+        Assert.Contains("Echo chain", output);
+        Assert.Contains("Status 200?", output);
+        Assert.Contains("Echoed", output);
+        Assert.Contains("?u=ada", output);
+        Assert.Contains("4 steps", output);
+
+        // A step that fails makes the exit code 1; the slug finds the flow too.
+        var (code2, output2, _) = Run(Secret("t0k-flow"), "flow", _root, "--flow", "echo-broken", "--environment", "CI");
+        Assert.Equal(1, code2);
+        Assert.Contains("nope", output2);
+        Assert.Contains("1 failed", output2);
+
+        // A flow that is not there lists the ones that are.
+        var (code3, _, err3) = Run(null, "flow", _root, "--flow", "Nope");
+        Assert.Equal(2, code3);
+        Assert.Contains("Echo chain", err3);
+        var (code4, _, err4) = Run(null, "flow", _root);
+        Assert.Equal(2, code4);
+        Assert.Contains("--flow", err4);
+
+        // --json writes the result.
+        var json = Path.Combine(_dir, "flow.json");
+        var (code5, _, _) = Run(Secret("t0k-flow"), "flow", _root, "--flow", "Echo chain", "--environment", "CI", "--json", json);
+        Assert.Equal(0, code5);
+        var doc = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(json))!;
+        Assert.True(doc["passed"]!.GetValue<bool>());
+        Assert.Equal(4, doc["steps"]!.AsArray().Count);
+        Assert.Contains("?u=ada", doc["outputs"]!["Echoed"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void Cli_Flow_Masks()
+    {
+        WriteFlow("Echo chain", broken: false);
+        var json = Path.Combine(_dir, "masked.json");
+        var (code, output, err) = Run(Secret("s3cret-flow-t0ken"), "flow", _root, "--flow", "Echo chain", "--environment", "CI", "--json", json);
+        Assert.True(code == 0, output + err);
+        // The echo puts the Authorization header (with the token) in the output: it is masked on screen and in the file.
+        Assert.Contains("Bearer", output);
+        Assert.DoesNotContain("s3cret-flow-t0ken", output);
+        Assert.DoesNotContain("s3cret-flow-t0ken", File.ReadAllText(json));
+    }
+
     [Fact]
     public void Cli_RunPasses_Exit0()
     {

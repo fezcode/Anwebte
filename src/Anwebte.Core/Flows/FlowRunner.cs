@@ -37,7 +37,8 @@ public sealed class FlowResult
 /// (a For each's "done" runs after every item). Expressions run in the script engine, with its limits; requests run
 /// through the send pipeline with the flow's variables as local variables.
 /// </summary>
-public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Workspace ws, LocalState state, SecretVault vault)
+public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Workspace ws, LocalState state, SecretVault vault,
+    Action<VariableChange>? onChange = null)
 {
     const int MaxPending = 100_000;
     const int MaxBodyChars = 5_000_000;
@@ -192,6 +193,7 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
 
             var outcome = await owner._pipeline.RunAsync(item, item.Spec, new SendOptions(scopes, options.Environment), ct).ConfigureAwait(false);
             _changes.AddRange(outcome.Changes);
+            foreach (var c in outcome.Changes) owner._onChange?.Invoke(c);
             var r = outcome.Response;
             var headers = new JsonObject();
             foreach (var (k, v) in r.Headers) headers[k.ToLowerInvariant()] = headers[k.ToLowerInvariant()] is JsonValue prev ? prev.GetValue<string>() + ", " + v : v;
@@ -257,6 +259,7 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
     readonly Workspace _ws = ws;
     readonly LocalState _state = state;
     readonly SecretVault _vault = vault;
+    readonly Action<VariableChange>? _onChange = onChange;
 
     sealed class FlowException(string message) : Exception(message);
 
