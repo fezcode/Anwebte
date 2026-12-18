@@ -264,6 +264,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         Editor = new SchedulesPageViewModel(Session);
     }
 
+    public void OpenFlows()
+    {
+        ActiveTab = null;
+        Editor = new FlowsPageViewModel(Session);
+    }
+
     public void OpenMocks()
     {
         ActiveTab = null;

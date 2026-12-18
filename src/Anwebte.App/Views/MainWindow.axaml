@@ -52,6 +52,7 @@
               <MenuItem Header="Import WSDL from URL…" Click="ImportWsdlUrlClick"/>
               <MenuItem Header="Import Bruno collection folder…" Click="ImportBrunoClick"/>
               <Separator/>
+              <MenuItem Header="Flows" Click="FlowsClick"/>
               <MenuItem Header="Mock servers" Click="MocksClick"/>
               <MenuItem Header="Scheduled runs" Click="SchedulesClick"/>
               <MenuItem Header="Capture proxy" Click="CaptureClick"/>

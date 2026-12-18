@@ -211,8 +211,9 @@ public sealed class FlowRunner(SendPipeline pipeline, IScriptEngine scripts, Wor
             var failedTests = outcome.Tests.Count(t => !t.Passed && !t.Skipped);
             var response = new JsonObject
             {
-                ["status"] = r.Status, ["reason"] = r.Reason, ["headers"] = headers, ["body"] = body,
+                ["status"] = r.Status, ["reason"] = r.Reason, ["body"] = body,
                 ["time"] = Math.Round(r.Timings.Total.TotalMilliseconds, 1), ["tests"] = new JsonObject { ["passed"] = outcome.Tests.Count(t => t.Passed), ["failed"] = failedTests },
+                ["headers"] = headers,
             };
             var sent = $"{r.Method} {r.ResolvedUrl}";
             if (outcome.Skipped) { response["error"] = r.ErrorMessage; return ("fail", response, null, sent + ": skipped by a script", null); }
