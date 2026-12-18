@@ -68,6 +68,9 @@ public sealed class ThemeManager : IDisposable
             app.Resources[key] = new SolidColorBrush(color);
             app.Resources[key + "Color"] = color;
         }
+        // Shown where the system has no Mica/acrylic: the list surface, opaque.
+        var list = colors["ListFill"];
+        app.Resources["WindowFallback"] = new SolidColorBrush(ThemeFile.Composite(list, dark ? Colors.Black : Colors.White));
         // Fluent controls (checkboxes, toggles, focus) follow the signal color.
         var signal = colors["SignalFill"];
         app.Resources["SystemAccentColor"] = signal;

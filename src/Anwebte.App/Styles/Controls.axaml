@@ -1,0 +1,306 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <!--
+    The WHDM look, rebuilt for Avalonia: olive surfaces, one signal color, compact metrics.
+    Brushes come from ThemeManager as DynamicResources named after the palette keys.
+  -->
+  <Styles.Resources>
+    <FontFamily x:Key="Numeric">Bahnschrift, Segoe UI</FontFamily>
+    <FontFamily x:Key="Mono">Cascadia Mono, Consolas, Courier New</FontFamily>
+    <FontFamily x:Key="Icons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+    <FontFamily x:Key="Text">Segoe UI</FontFamily>
+    <CornerRadius x:Key="ControlCornerRadius">5</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">8</CornerRadius>
+  </Styles.Resources>
+
+  <!-- Icon glyphs -->
+  <Style Selector="TextBlock.icon">
+    <Setter Property="FontFamily" Value="{StaticResource Icons}"/>
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+
+  <!-- 32×28 icon button; the 16 px glyph sits dead center. -->
+  <Style Selector="Button.icon">
+    <Setter Property="Width" Value="32"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="Button.icon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+  </Style>
+  <Style Selector="Button.icon:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+  </Style>
+
+  <!-- Title-bar caption buttons: 46×40, square, not tab stops. -->
+  <Style Selector="Button.caption">
+    <Setter Property="Width" Value="46"/>
+    <Setter Property="Height" Value="40"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#C42B1C"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+
+  <!-- 28 px text buttons. Segoe's line box carries descender space, so the text is lifted 2 px. -->
+  <Style Selector="Button.text, Button.signal">
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="12,0,12,2"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="Button.text">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="Button.text:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="Button.signal">
+    <Setter Property="Background" Value="{DynamicResource SignalFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource OnSignal}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.signal:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SignalFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource OnSignal}"/>
+    <Setter Property="Opacity" Value="0.88"/>
+  </Style>
+  <Style Selector="Button.signal:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.75"/>
+  </Style>
+  <Style Selector="Button.signal:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TrackFill}"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+  </Style>
+
+  <!-- Text styles -->
+  <Style Selector="TextBlock.columnHeader">
+    <Setter Property="Margin" Value="0,2,0,0"/>
+    <Setter Property="FontFamily" Value="{StaticResource Numeric}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="TextBlock.groupLabel">
+    <Setter Property="FontFamily" Value="{StaticResource Numeric}"/>
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+    <Setter Property="Margin" Value="10,0,0,4"/>
+  </Style>
+  <Style Selector="TextBlock.fieldLabel">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+    <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="TextBlock.numeric">
+    <Setter Property="FontFamily" Value="{StaticResource Numeric}"/>
+    <Setter Property="Margin" Value="0,2,0,0"/>
+  </Style>
+  <Style Selector="TextBlock.muted">
+    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+  </Style>
+  <Style Selector="TextBlock.faint">
+    <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+  </Style>
+
+  <!-- Fields -->
+  <Style Selector="TextBox">
+    <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Padding" Value="9,4,9,4"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource MutedInk}"/>
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource SignalFill}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style Selector="TextBox.cell">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="MinHeight" Value="26"/>
+    <Setter Property="Padding" Value="4,4,4,3"/>
+  </Style>
+  <Style Selector="TextBox.cell:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+  </Style>
+  <Style Selector="TextBox.cell:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+  </Style>
+
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="28"/>
+    <Setter Property="Height" Value="28"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="Padding" Value="9,0,0,1"/>
+    <Setter Property="Background" Value="{DynamicResource FieldFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
+  </Style>
+
+  <Style Selector="CheckBox">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="6,0,0,0"/>
+  </Style>
+
+  <!-- Sidebar navigation list: flat 30 px rows, signal marker on the left when selected. -->
+  <Style Selector="ListBox.nav, ListBox.rows">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem">
+    <Setter Property="Margin" Value="0,1"/>
+    <Setter Property="Padding" Value="10,0"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Height" Value="30"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="Box" CornerRadius="5" Background="Transparent"/>
+          <Border Name="Marker" Width="3" Height="14" CornerRadius="1.5" HorizontalAlignment="Left"
+                  Background="{DynamicResource SignalFill}" IsVisible="False"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <!-- Fluent paints the presenter on hover/selection with the accent; our Box border does that job instead. -->
+  <Style Selector="ListBox.nav > ListBoxItem /template/ ContentPresenter#PART_ContentPresenter, ListBox.rows > ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:pointerover /template/ Border#Box">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:selected /template/ Border#Box">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+  </Style>
+  <Style Selector="ListBox.nav > ListBoxItem:selected /template/ Border#Marker">
+    <Setter Property="IsVisible" Value="True"/>
+  </Style>
+
+  <!-- Table rows: 36 px, full width, rule underneath, full-height marker when selected. -->
+  <Style Selector="ListBox.rows > ListBoxItem">
+    <Setter Property="Margin" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="MinHeight" Value="36"/>
+    <Setter Property="Height" Value="36"/>
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Border Name="Box" Background="Transparent" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"/>
+          <Border Name="Marker" Width="3" HorizontalAlignment="Left" Background="{DynamicResource SignalFill}" IsVisible="False" Margin="0,0,0,1"/>
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Padding="{TemplateBinding Padding}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Center" Margin="0,0,0,1"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="ListBox.rows > ListBoxItem:pointerover /template/ Border#Box">
+    <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+  </Style>
+  <Style Selector="ListBox.rows > ListBoxItem:selected /template/ Border#Box">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+  </Style>
+  <Style Selector="ListBox.rows > ListBoxItem:selected /template/ Border#Marker">
+    <Setter Property="IsVisible" Value="True"/>
+  </Style>
+
+  <!-- Tab strips (request tabs, sub-tabs): text tabs with a 2 px signal underline on the selected one. -->
+  <Style Selector="TabControl.strip">
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="TabControl.strip > TabItem">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Margin" Value="0,0,20,0"/>
+    <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+    <Setter Property="Template">
+      <ControlTemplate TargetType="TabItem">
+        <Panel Background="Transparent">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}"
+                            VerticalAlignment="Center" Margin="0,0,0,2" TextElement.Foreground="{TemplateBinding Foreground}"/>
+          <Border Name="Underline" Height="2" VerticalAlignment="Bottom" Background="{DynamicResource SignalFill}" IsVisible="False" CornerRadius="1"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="TabControl.strip > TabItem:pointerover:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="TabControl.strip > TabItem:selected:selected">
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="TabControl.strip > TabItem:selected /template/ Border#Underline:selected /template/ Border#Underline">
+    <Setter Property="IsVisible" Value="True"/>
+  </Style>
+
+  <!-- Menus and flyouts keep WHDM's 8 px overlay corners. -->
+  <Style Selector="FlyoutPresenter, MenuFlyoutPresenter">
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Background" Value="{DynamicResource HeaderFill}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
+  </Style>
+  <Style Selector="MenuItem">
+    <Setter Property="FontSize" Value="13"/>
+    <Setter Property="MinHeight" Value="30"/>
+    <Setter Property="Padding" Value="10,0"/>
+  </Style>
+
+  <Style Selector="GridSplitter.rule">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+  </Style>
+</Styles>

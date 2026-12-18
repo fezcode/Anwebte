@@ -1,0 +1,81 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Anwebte.App.ViewModels"
+        xmlns:c="using:Anwebte.App.Controls"
+        x:Class="Anwebte.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Icon="/Assets/icon.ico"
+        Width="1180" Height="760" MinWidth="900" MinHeight="560"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="40"
+        TransparencyLevelHint="Mica, AcrylicBlur, None"
+        Background="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource WindowFallback}"
+        FontFamily="{StaticResource Text}" FontSize="13"
+        Foreground="{DynamicResource PageInk}">
+  <Grid Name="Root" RowDefinitions="40,*,26">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="208" MinWidth="160" MaxWidth="480"/>
+      <ColumnDefinition Width="*"/>
+    </Grid.ColumnDefinitions>
+
+    <!-- Title bar + toolbar. Lives in the root grid so its first column follows the sidebar width. -->
+    <Border Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
+            Name="TitleBar" PointerPressed="TitleBarPressed" DoubleTapped="TitleBarDoubleTapped"/>
+    <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+      <c:Mark Width="18" Height="18" VerticalAlignment="Center"/>
+      <TextBlock Text="ANWEBTE" FontFamily="{StaticResource Numeric}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" VerticalAlignment="Center"/>
+    </StackPanel>
+    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,0,0,0">
+      <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Name="Toolbar">
+        <Button Classes="signal" Name="NewButton" ToolTip.Tip="New request (Ctrl+N)">
+          <StackPanel Orientation="Horizontal" Spacing="7">
+            <TextBlock Classes="icon" Text="&#xE710;" FontSize="11" Margin="0,2,0,0"/>
+            <TextBlock Text="New" VerticalAlignment="Center"/>
+          </StackPanel>
+          <Button.Flyout>
+            <MenuFlyout Placement="BottomEdgeAlignedLeft">
+              <MenuItem Header="Request" InputGesture="Ctrl+N" Name="NewRequestMenu"/>
+              <MenuItem Header="Folder" Name="NewFolderMenu"/>
+              <MenuItem Header="Collection" Name="NewCollectionMenu"/>
+              <Separator/>
+              <MenuItem Header="Environment" Name="NewEnvironmentMenu"/>
+            </MenuFlyout>
+          </Button.Flyout>
+        </Button>
+        <ContentControl Name="ToolbarExtras" Margin="10,0,0,0"/>
+      </StackPanel>
+      <Border Grid.Column="1" Background="Transparent" IsHitTestVisible="False"/>
+      <TextBox Grid.Column="2" Name="SearchBox" Width="220" Height="26" MinHeight="0" Padding="10,3,10,0" VerticalAlignment="Center"
+               Watermark="Search  Ctrl+K" FontSize="13" Margin="0,0,8,0" VerticalContentAlignment="Center"/>
+      <StackPanel Grid.Column="3" Orientation="Horizontal">
+        <Button Classes="caption" Width="40" Name="SettingsButton" ToolTip.Tip="Settings (Ctrl+,)">
+          <TextBlock Classes="icon" Text="&#xE713;" FontSize="15"/>
+        </Button>
+        <Button Classes="caption" Click="MinimizeClick" ToolTip.Tip="Minimize"><TextBlock Classes="icon" Text="&#xE921;" FontSize="10"/></Button>
+        <Button Classes="caption" Click="MaximizeClick" ToolTip.Tip="Maximize"><TextBlock Classes="icon" Name="MaximizeGlyph" Text="&#xE922;" FontSize="10"/></Button>
+        <Button Classes="caption close" Click="CloseClick" ToolTip.Tip="Close"><TextBlock Classes="icon" Text="&#xE8BB;" FontSize="10"/></Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Sidebar -->
+    <Border Grid.Row="1" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
+      <ContentControl Content="{Binding Sidebar}" Name="SidebarHost"/>
+    </Border>
+    <GridSplitter Grid.Row="1" Classes="rule" Width="5" HorizontalAlignment="Right" ResizeDirection="Columns" Margin="0,0,-2,0" ZIndex="1"/>
+
+    <!-- Main page -->
+    <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource ListFill}">
+      <ContentControl Content="{Binding Editor}" Name="EditorHost"/>
+    </Border>
+
+    <!-- Status bar -->
+    <Border Grid.Row="2" Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0"
+            Padding="14,0,10,0">
+      <ContentControl Name="StatusHost"/>
+    </Border>
+  </Grid>
+</Window>

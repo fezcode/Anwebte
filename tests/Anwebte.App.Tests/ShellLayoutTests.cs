@@ -1,0 +1,138 @@
+using Anwebte.App.Controls;
+using Anwebte.App.Theming;
+using Anwebte.App.ViewModels;
+using Anwebte.App.Views;
+using Anwebte.Core.State;
+using Anwebte.Core.Storage;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Layout;
+using Avalonia.Media;
+
+namespace Anwebte.App.Tests;
+
+public class ShellLayoutTests : IDisposable
+{
+    static readonly Color Rule = Color.Parse("#343A2D");
+    static readonly Color Signal = Color.Parse("#F2C230");
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    public static string ArtifactDir => Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "artifacts"));
+
+    static void Theme(AppearanceMode mode) => new ThemeManager { Mode = mode }.Apply(Application.Current!);
+
+    MainWindow Shell(AppearanceMode mode = AppearanceMode.Dark)
+    {
+        Theme(mode);
+        var root = _dir.File("ws");
+        if (!WorkspaceStore.IsWorkspace(root)) WorkspaceStore.Create(root, "Demo APIs");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var window = new MainWindow { DataContext = new MainWindowViewModel(session, new ThemeManager { Mode = mode }), Width = 1180, Height = 720 };
+        window.Show();
+        return window;
+    }
+
+    static Pixel Capture(Window w)
+    {
+        Dispatcher();
+        return new Pixel(w.CaptureRenderedFrame()!);
+    }
+
+    static void Dispatcher() => Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+    [AvaloniaFact]
+    public void TitleBar_Is40px_SidebarIs208px_StatusBarIs26px()
+    {
+        var w = Shell();
+        var px = Capture(w);
+        Assert.Contains(39, px.RowsMatching(600, Rule));
+        Assert.Contains(694, px.RowsMatching(600, Rule));
+        Assert.Contains(207, px.ColumnsMatching(300, Rule));
+        Assert.DoesNotContain(206, px.ColumnsMatching(300, Rule));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void TitleBar_HasWordmarkAndSignalButton()
+    {
+        var w = Shell();
+        var px = Capture(w);
+        // The "+ New" signal button starts 16 px right of the sidebar, 28 px tall, centered in the 40 px title bar.
+        var signalCols = px.ColumnsMatching(20, Signal).Where(x => x > 208).ToList();
+        Assert.NotEmpty(signalCols);
+        Assert.InRange(signalCols.Min(), 222, 226);
+        var signalRows = px.RowsMatching(signalCols.Min() + 4, Signal).ToList();
+        Assert.InRange(signalRows.Count, 26, 28);
+        w.Close();
+    }
+
+    static (Window w, Pixel px) Host(Control content, int width = 400, int height = 200)
+    {
+        Theme(AppearanceMode.Dark);
+        var w = new Window { Width = width, Height = height, Content = content, Background = new SolidColorBrush(Color.Parse("#23271F")) };
+        w.Show();
+        Dispatcher();
+        var frame = w.CaptureRenderedFrame()!;
+        Directory.CreateDirectory(ArtifactDir);
+        frame.Save(Path.Combine(ArtifactDir, $"host-{content.GetType().Name}-{string.Join("-", content.Classes)}.png"));
+        return (w, new Pixel(frame));
+    }
+
+    [AvaloniaFact]
+    public void SelectedNavRow_HasSignalMarker3x14()
+    {
+        var list = new ListBox { Classes = { "nav" }, ItemsSource = new[] { "All", "Downloading", "Failed" }, SelectedIndex = 1, Width = 192, Margin = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        var (w, px) = Host(list);
+        var markerCols = Enumerable.Range(0, 60).Where(x => px.RowsMatching(x, Signal).Any()).ToList();
+        Assert.Equal(3, markerCols.Count);
+        var markerRows = px.RowsMatching(markerCols[1], Signal, tolerance: 16).ToList();
+        Assert.Equal(14, markerRows.Count);
+        // Second 30 px row (with 1 px margins) is centered on y = 8 + 32 + 16.
+        Assert.InRange((markerRows.Min() + markerRows.Max()) / 2.0, 54, 58);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void ListRow_Is36pxWithRule()
+    {
+        var list = new ListBox { Classes = { "rows" }, ItemsSource = new[] { "", "", "" }, SelectedIndex = 0, VerticalAlignment = VerticalAlignment.Top };
+        var (w, px) = Host(list);
+        var rules = px.RowsMatching(200, Rule).ToList();
+        Assert.Equal([35, 71, 107], rules.Take(3));
+        Assert.Equal(35, px.RowsMatching(1, Signal).Count());
+        Assert.Equal([0, 1, 2], px.ColumnsMatching(10, Signal));
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void MethodTag_Is40x18_Centered()
+    {
+        var tag = new MethodTag { Method = "GET", HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(10) };
+        var (w, _) = Host(tag);
+        Assert.Equal(new Size(40, 18), tag.Bounds.Size);
+        Assert.Equal("GET", tag.Label);
+        Assert.Equal("DEL", new MethodTag { Method = "DELETE" }.Label);
+        Assert.Equal("OPT", new MethodTag { Method = "OPTIONS" }.Label);
+        w.Close();
+    }
+
+    [AvaloniaFact]
+    public void Snapshot_WritesPngForReview()
+    {
+        foreach (var mode in new[] { AppearanceMode.Dark, AppearanceMode.Light })
+        {
+            var w = Shell(mode);
+            Dispatcher();
+            var frame = w.CaptureRenderedFrame()!;
+            var path = Path.Combine(ArtifactDir, $"shell-olive-{mode.ToString().ToLowerInvariant()}.png");
+            Directory.CreateDirectory(ArtifactDir);
+            frame.Save(path);
+            Assert.True(File.Exists(path));
+            w.Close();
+        }
+    }
+}

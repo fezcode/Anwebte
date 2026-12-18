@@ -1,3 +1,4 @@
+using Anwebte.App.Theming;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -7,7 +8,14 @@ namespace Anwebte.App;
 
 public partial class App : Application
 {
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    /// <summary>The app-wide theme choice.</summary>
+    public static ThemeManager Themes { get; } = new();
+
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        Themes.Apply(this);
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
