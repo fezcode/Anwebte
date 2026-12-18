@@ -111,6 +111,7 @@
         <DataTemplate DataType="vm:BenchmarkPageViewModel"><views:BenchmarkView/></DataTemplate>
         <DataTemplate DataType="vm:RunnerPageViewModel"><views:RunnerView/></DataTemplate>
         <DataTemplate DataType="vm:MocksPageViewModel"><views:MocksView/></DataTemplate>
+        <DataTemplate DataType="vm:PerfPageViewModel"><views:PerfView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
     <GridSplitter Grid.Column="1" Name="SplitSplitter" Classes="rule" ResizeDirection="Columns" Background="{DynamicResource Rule}" Width="1"

@@ -91,6 +91,8 @@ public sealed partial class SidebarViewModel : ObservableObject
     /// <summary>Raised to open the runner for a collection or folder.</summary>
     public event Action<FolderItem>? OpenRunner;
     public void ActivateRunner(FolderItem folder) => OpenRunner?.Invoke(folder);
+    public event Action<FolderItem>? OpenPerformance;
+    public void ActivatePerformance(FolderItem folder) => OpenPerformance?.Invoke(folder);
     public event Action<DateOnly>? OpenHistoryDay;
     public event Action<WorkspaceItem>? Deleted;
 

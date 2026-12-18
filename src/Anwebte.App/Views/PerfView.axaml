@@ -1,0 +1,68 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:run="using:Anwebte.Core.Run"
+             x:Class="Anwebte.App.Views.PerfView"
+             x:DataType="vm:PerfPageViewModel">
+  <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="20,16">
+    <StackPanel Spacing="2">
+      <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold"/>
+      <TextBlock Classes="muted" FontSize="12" Text="Virtual users send the requests here in order, again and again. A request is an error when it fails to send, answers 5xx or fails a test."/>
+    </StackPanel>
+    <WrapPanel Grid.Row="1" Margin="0,14,0,0" ItemSpacing="10" LineSpacing="8">
+      <StackPanel Spacing="2"><TextBlock Classes="fieldLabel" Text="Users"/><TextBox Width="80" Text="{Binding Users}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2"><TextBlock Classes="fieldLabel" Text="Duration (s)"/><TextBox Width="90" Text="{Binding Duration}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2"><TextBlock Classes="fieldLabel" Text="Profile"/>
+        <ComboBox Width="120" ItemsSource="{Binding Shapes}" SelectedItem="{Binding Shape}">
+          <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:ShapeChoice"><TextBlock Text="{Binding Label}"/></DataTemplate></ComboBox.ItemTemplate>
+        </ComboBox></StackPanel>
+      <StackPanel Spacing="2" IsVisible="{Binding IsRampUp}"><TextBlock Classes="fieldLabel" Text="Ramp up (s)"/><TextBox Width="90" Text="{Binding Ramp}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2" IsVisible="{Binding IsSpike}"><TextBlock Classes="fieldLabel" Text="Spike at (s)"/><TextBox Width="90" Text="{Binding SpikeAt}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2" IsVisible="{Binding IsSpike}"><TextBlock Classes="fieldLabel" Text="Extra users"/><TextBox Width="90" Text="{Binding SpikeUsers}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2" IsVisible="{Binding IsSpike}"><TextBlock Classes="fieldLabel" Text="For (s)"/><TextBox Width="80" Text="{Binding SpikeFor}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel Spacing="2"><TextBlock Classes="fieldLabel" Text="Think time (ms)"/><TextBox Width="100" Text="{Binding Think}" FontFamily="{StaticResource Numeric}"/></StackPanel>
+      <StackPanel VerticalAlignment="Bottom" Orientation="Horizontal" Spacing="6">
+        <Button Classes="signal" Content="Start" Click="StartClick" IsVisible="{Binding !IsRunning}"/>
+        <Button Classes="text" Content="Stop" Click="StopClick" IsVisible="{Binding IsRunning}"/>
+        <Button Classes="text" Content="Save report…" Click="SaveClick" IsEnabled="{Binding Result, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+      </StackPanel>
+    </WrapPanel>
+    <TextBlock Grid.Row="2" Text="{Binding Status}" Margin="0,10,0,0" FontFamily="{StaticResource Numeric}"/>
+    <ScrollViewer Grid.Row="3" Margin="0,10,0,0">
+      <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="*,16,*" RowDefinitions="Auto,140,Auto,140">
+          <TextBlock Classes="groupLabel" Text="Requests per second"/>
+          <c:LineChart Grid.Row="1" Values="{Binding Throughput}" BrushKey="SignalInk"/>
+          <TextBlock Grid.Column="2" Classes="groupLabel" Text="Latency, 90th percentile"/>
+          <c:LineChart Grid.Row="1" Grid.Column="2" Values="{Binding Latency}" BrushKey="SignalInk" Unit=" ms"/>
+          <TextBlock Grid.Row="2" Classes="groupLabel" Text="Errors per second" Margin="0,10,0,0"/>
+          <c:LineChart Grid.Row="3" Values="{Binding ErrorSeries}" BrushKey="StatusServerError"/>
+          <TextBlock Grid.Row="2" Grid.Column="2" Classes="groupLabel" Text="Active users" Margin="0,10,0,0"/>
+          <c:LineChart Grid.Row="3" Grid.Column="2" Values="{Binding UserSeries}" BrushKey="SignalInk"/>
+        </Grid>
+        <Grid ColumnDefinitions="*,70,60,70,70,70,70" Margin="0,12,0,0">
+          <TextBlock Classes="columnHeader" Text="Request"/><TextBlock Grid.Column="1" Classes="columnHeader" Text="Count"/>
+          <TextBlock Grid.Column="2" Classes="columnHeader" Text="Errors"/><TextBlock Grid.Column="3" Classes="columnHeader" Text="p50"/>
+          <TextBlock Grid.Column="4" Classes="columnHeader" Text="p90"/><TextBlock Grid.Column="5" Classes="columnHeader" Text="p99"/>
+          <TextBlock Grid.Column="6" Classes="columnHeader" Text="Max"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Rows}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="run:PerfRequestStats">
+              <Grid ColumnDefinitions="*,70,60,70,70,70,70" Margin="0,2">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                <TextBlock Grid.Column="1" Classes="numeric" Text="{Binding Requests}"/>
+                <TextBlock Grid.Column="2" Classes="numeric" Text="{Binding Errors}"/>
+                <TextBlock Grid.Column="3" Classes="numeric" Text="{Binding P50, StringFormat='{}{0:0} ms'}"/>
+                <TextBlock Grid.Column="4" Classes="numeric" Text="{Binding P90, StringFormat='{}{0:0} ms'}"/>
+                <TextBlock Grid.Column="5" Classes="numeric" Text="{Binding P99, StringFormat='{}{0:0} ms'}"/>
+                <TextBlock Grid.Column="6" Classes="numeric" Text="{Binding Max, StringFormat='{}{0:0} ms'}"/>
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

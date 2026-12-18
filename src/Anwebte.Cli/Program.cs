@@ -42,10 +42,15 @@ public static class Program
           anwebte-cli run <workspace> --collection <name> [options]
           anwebte-cli docs <workspace> --collection <name> --out <file.html>
           anwebte-cli mock <workspace> --collection <name> --port <n> [--delay <ms>]
+          anwebte-cli perf <workspace> --collection <name> --users <n> --duration <60s> [options]
 
         run: runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
         docs: writes the collection's API documentation as one self-contained HTML file (no secret values).
         mock: serves the collection's saved examples on 127.0.0.1:<port> until Ctrl+C.
+        perf: a load test: virtual users send the collection's requests in order, again and again.
+          --users <n> (max 1000)  --duration <60s|5m|1h> (max 24h)  --ramp <10s>  --spike-at <s> --spike-users <n> --spike-for <s>
+          --think <ms>  --report <file.html>  --json <file.json>   (also --environment, --folder, --secrets, --insecure, --timeout)
+          Exit codes: 0 no errors, 1 some requests failed, 2 the command or workspace is wrong.
 
         Options
           --collection <name>        Collection name or folder name (required)
@@ -79,8 +84,68 @@ public static class Program
             if (args[0] is "--version" or "-v") { output.WriteLine(Version); return 0; }
             if (args[0] == "docs") return Docs(args[1..], output);
             if (args[0] == "mock") return await Mock(args[1..], output, ct);
+            if (args[0] == "perf") return await PerfCommand(args[1..], output, error, env, temp, ct);
             if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte-cli --help.");
             var o = Options.Parse(args[1..]);
+            return await RunCollection(o, output, env, temp, ct);
+        }
+        catch (Exception e) when (e is UsageException or DataFileException or Piml.PimlException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            error.WriteLine("anwebte-cli: " + e.Message);
+            return 2;
+        }
+        finally
+        {
+            try { if (Directory.Exists(temp)) Directory.Delete(temp, true); } catch (IOException) { }
+        }
+    }
+
+    sealed record PerfArgs(int Users, TimeSpan Duration, TimeSpan Ramp, TimeSpan SpikeAt, int SpikeUsers, TimeSpan SpikeFor, int Think, string? Report, string? Json);
+
+    static TimeSpan Span(string name, string v)
+    {
+        var t = v.Trim().ToLowerInvariant();
+        (string Suffix, double Scale)[] units = [("ms", 0.001), ("s", 1), ("m", 60), ("h", 3600)];
+        foreach (var (suffix, scale) in units)
+            if (t.EndsWith(suffix) && double.TryParse(t[..^suffix.Length], NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && n >= 0
+                && !(suffix == "s" && t.EndsWith("ms")))
+                return TimeSpan.FromSeconds(n * scale);
+        if (double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var plain) && plain >= 0) return TimeSpan.FromSeconds(plain);
+        throw new UsageException($"{name} takes a time such as 30s, 5m or 1h, not \"{v}\".");
+    }
+
+    static async Task<int> PerfCommand(string[] args, TextWriter output, TextWriter error, IReadOnlyDictionary<string, string> env, string temp, CancellationToken ct)
+    {
+        // The load options are taken out; the rest are run's (workspace, collection, environment, secrets...).
+        var rest = new List<string>();
+        int users = 1, spikeUsers = 0, think = 0;
+        TimeSpan duration = TimeSpan.FromSeconds(30), ramp = default, spikeAt = default, spikeFor = default;
+        string? report = null, json = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            string Value() => i + 1 < args.Length ? args[++i] : throw new UsageException($"{args[i]} needs a value.");
+            int Number(string name)
+            {
+                var v = Value();
+                return int.TryParse(v, NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : throw new UsageException($"{name} takes a whole number, not \"{v}\".");
+            }
+            switch (args[i])
+            {
+                case "--users": users = Number("--users"); break;
+                case "--duration": duration = Span("--duration", Value()); break;
+                case "--ramp": ramp = Span("--ramp", Value()); break;
+                case "--spike-at": spikeAt = Span("--spike-at", Value()); break;
+                case "--spike-users": spikeUsers = Number("--spike-users"); break;
+                case "--spike-for": spikeFor = Span("--spike-for", Value()); break;
+                case "--think": think = Number("--think"); break;
+                case "--report": report = Value(); break;
+                case "--json": json = Value(); break;
+                default: rest.Add(args[i]); break;
+            }
+        }
+        var o = Options.Parse([.. rest]) with { Perf = new PerfArgs(users, duration, ramp, spikeAt, spikeUsers, spikeFor, think, report, json) };
+        try
+        {
             return await RunCollection(o, output, env, temp, ct);
         }
         catch (Exception e) when (e is UsageException or DataFileException or Piml.PimlException or IOException or UnauthorizedAccessException or ArgumentException)
@@ -97,6 +162,8 @@ public static class Program
     sealed record Options(string Workspace, string Collection, string? Folder, List<string> Exclude, string? Environment, int? Iterations,
         string? Data, int Delay, bool Bail, HashSet<string> Reporters, string Out, string? Secrets, bool Insecure, int? Timeout, bool Verbose)
     {
+        public PerfArgs? Perf { get; init; }
+
         public static Options Parse(string[] a)
         {
             string? workspace = null, collection = null, folder = null, environment = null, data = null, secrets = null;
@@ -144,6 +211,35 @@ public static class Program
             if (collection is null) throw new UsageException("Give the collection to run with --collection <name>.");
             return new Options(workspace, collection, folder, exclude, environment, iterations, data, delay, bail, reporters, outDir, secrets, insecure, timeout, verbose);
         }
+    }
+
+    static async Task<int> RunLoad(Options o, PerfArgs p, SendPipeline pipeline, Workspace ws, SecretVault vault, List<RequestItem> requests,
+        EnvironmentDef? environment, CollectionItem collection, SecretMask mask, Action<string> say, CancellationToken ct)
+    {
+        var shape = p.SpikeUsers > 0 && p.SpikeFor > TimeSpan.Zero ? LoadShape.Spike : p.Ramp > TimeSpan.Zero ? LoadShape.RampUp : LoadShape.Fixed;
+        var options = PerformanceRun.Clamp(new PerfOptions(requests.Select(r => r.RelativePath).ToList(), p.Users, p.Duration, shape, p.Ramp, p.SpikeAt, p.SpikeUsers, p.SpikeFor, p.Think, environment));
+        say($"Load: {options.Users} users · {shape} · {options.Duration.TotalSeconds:0} s · {requests.Count} request(s)");
+        var run = new PerformanceRun(pipeline, ws, new LocalState(), vault);
+        var result = await run.RunAsync(options, new SyncPerf(s => say(
+            $"  {s.Second,4}s  {s.ActiveUsers,4} users  {s.Requests,6} req  {s.Errors,5} err  p50 {s.P50,7:0.#} ms  p90 {s.P90,7:0.#} ms")), ct);
+        say($"{result.Requests} requests in {result.Elapsed.TotalSeconds:0.#} s ({result.Throughput:0.#}/s), {result.Errors} errors ({result.ErrorRate:P1}); p50 {result.P50:0.#} ms, p90 {result.P90:0.#} ms, p99 {result.P99:0.#} ms{(result.Cancelled ? " (stopped early)" : "")}");
+        void Write(string? path, string text)
+        {
+            if (path is null) return;
+            var full = Path.GetFullPath(path);
+            Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+            File.WriteAllText(full, mask.Mask(text));
+            say("Wrote " + full);
+        }
+        Write(p.Report, PerfReport.Html(result, collection.Name));
+        Write(p.Json, PerfReport.Json(result));
+        return result.Errors > 0 ? 1 : 0;
+    }
+
+    sealed class SyncPerf(Action<PerfSecond> report) : IProgress<PerfSecond>
+    {
+        readonly object _gate = new();
+        public void Report(PerfSecond value) { lock (_gate) report(value); }
     }
 
     sealed class IdentityProtector : ISecretProtector
@@ -301,6 +397,7 @@ public static class Program
         var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault,
             onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); },
             streams: new StreamStepRunner(engine, scripts, vault, jar, root, grpc));
+        if (o.Perf is { } load) return await RunLoad(o, load, pipeline, ws, vault, requests, environment, collection, mask, Say, ct);
         var iterations = o.Iterations ?? (data is { Count: > 0 } ? data.Count : 1);
         var cli = o.Reporters.Contains("cli");
         var lastIteration = -1;

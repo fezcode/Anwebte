@@ -181,6 +181,11 @@ public partial class SidebarView : UserControl
 
     void CookiesClick(object? sender, RoutedEventArgs e) => Vm.ActivateCookies();
 
+    void MenuPerformance(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender)?.Item is Anwebte.Core.Model.FolderItem f) Vm.ActivatePerformance(f);
+    }
+
     void MenuRun(object? sender, RoutedEventArgs e)
     {
         if (MenuNode(sender)?.Item is Anwebte.Core.Model.FolderItem f) Vm.ActivateRunner(f);
