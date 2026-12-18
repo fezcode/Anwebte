@@ -8,7 +8,7 @@ namespace Anwebte.Core.Auth;
 public static class AuthResolver
 {
     static readonly Dictionary<string, IAuthApplier> Registered =
-        new IAuthApplier[] { new BasicAuth(), new BearerAuth(), new ApiKeyAuth(), new DigestAuth(), new NtlmAuth(), new OAuth1Auth(), new OAuth2Auth() }.ToDictionary(a => a.Type);
+        new IAuthApplier[] { new BasicAuth(), new BearerAuth(), new ApiKeyAuth(), new DigestAuth(), new NtlmAuth(), new OAuth1Auth(), new OAuth2Auth(), new HawkAuth(), new AwsSigV4Auth(), new EdgeGridAuth(), new JwtAuth(), new AsapAuth() }.ToDictionary(a => a.Type);
 
     /// <summary>The order schemes appear in the editor; unknown (plug-in) types come after these.</summary>
     public static readonly IReadOnlyList<string> DisplayOrder =
