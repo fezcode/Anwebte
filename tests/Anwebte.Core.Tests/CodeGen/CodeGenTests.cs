@@ -58,7 +58,7 @@ public class CodeGenTests
         {
             case "csharp":
                 var tree = CSharpSyntaxTree.ParseText(code, new CSharpParseOptions(LanguageVersion.Latest));
-                Assert.Empty(tree.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error));
+                Assert.DoesNotContain(tree.GetDiagnostics(), d => d.Severity == DiagnosticSeverity.Error);
                 break;
             case "python": Check("python", "py", code, f => $"-c \"import ast,sys; ast.parse(open(sys.argv[1], encoding='utf-8').read())\" \"{f}\""); break;
             case "go": Check("gofmt", "go", code, f => $"-e \"{f}\""); break;

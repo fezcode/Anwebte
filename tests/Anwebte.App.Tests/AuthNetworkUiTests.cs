@@ -476,7 +476,7 @@ public class SplitExamplesBulkTests : IDisposable
         Assert.False(tab.CanSaveExample);
         await tab.SendCommand.ExecuteAsync(null);
         Assert.True(tab.CanSaveExample);
-        var saved = tab.SaveAsExample("Happy path");
+        var saved = tab.SaveAsExample("Happy path")!;
         Assert.Equal("Happy path", Assert.Single(tab.Examples).Name);
         var stored = Assert.Single(session.Store.Examples(r));
         Assert.Equal(200, stored.Status);
@@ -548,5 +548,90 @@ public class SplitExamplesBulkTests : IDisposable
         vm.Close(ta);
         Assert.Null(vm.SplitTab);
         w.Close();
+    }
+}
+
+public class PasteAndPreviewTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose()
+    {
+        Services.HtmlPreview.Current = Services.HtmlPreview.Default;
+        _dir.Dispose();
+    }
+
+    sealed class FakePreview(bool available) : Services.IHtmlPreview
+    {
+        public string? Html;
+        public bool IsAvailable => available;
+        public Control Create(string html)
+        {
+            Html = html;
+            return new Border { Name = "FakePreview" };
+        }
+    }
+
+    static ResponseViewModel Html(string body, string contentType = "text/html; charset=utf-8") => new(new Anwebte.Core.Http.ResponseResult
+    {
+        Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = "https://example.com/",
+        Body = Anwebte.Core.Http.ResponseBody.FromText(body, contentType),
+    });
+
+    [Fact]
+    public async Task Preview_AvailableForHtml()
+    {
+        var html = Html("<html><body><h1>Hi</h1></body></html>");
+        await html.LoadAsync();
+        Assert.True(html.CanPreview);
+        html.View = "preview";
+        Assert.True(html.IsPreviewView);
+        Assert.False(html.IsTextView);
+        var json = Html("{\"a\":1}", "application/json");
+        await json.LoadAsync();
+        Assert.False(json.CanPreview);
+    }
+
+    [AvaloniaFact]
+    public async Task Preview_HostShowsPreviewOrFallback()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var fake = new FakePreview(true);
+        Services.HtmlPreview.Current = fake;
+        var vm = Html("<h1>Hello</h1>");
+        await vm.LoadAsync();
+        var w = new Window { Content = new Views.ResponsePaneView { DataContext = vm }, Width = 900, Height = 500 };
+        w.Show();
+        vm.View = "preview";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Equal("<h1>Hello</h1>", fake.Html);
+        Assert.Contains(w.GetVisualDescendants().OfType<Border>(), b => b.Name == "FakePreview" && b.IsEffectivelyVisible);
+        vm.View = "raw";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Border>(), b => b.Name == "FakePreview");
+
+        Services.HtmlPreview.Current = new FakePreview(false);
+        vm.View = "preview";
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text!.Contains("WebView2"));
+        w.Close();
+    }
+
+    [Fact]
+    public void Paste_HarIntoUrlBox_FillsRequest()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = "https://old.example" });
+        var tab = new RequestTabViewModel(session, r);
+        tab.Url = "PATCH /v2/items/9 HTTP/1.1\nHost: api.example.com\nContent-Type: application/json\nAuthorization: Bearer t0k\n\n{\"done\":true}";
+        Assert.Equal("PATCH", tab.Method);
+        Assert.Equal("https://api.example.com/v2/items/9", tab.Url);
+        Assert.Equal("bearer", tab.Auth.Type);
+        Assert.Contains("raw HTTP request", tab.CurlNotice);
+        Assert.DoesNotContain("t0k", File.ReadAllText(session.Store.FileOf(r)));
+        tab.UndoCurlPaste();
+        Assert.Equal("https://old.example", tab.Url);
     }
 }

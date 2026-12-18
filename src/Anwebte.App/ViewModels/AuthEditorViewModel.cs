@@ -179,7 +179,9 @@ public sealed partial class AuthEditorViewModel : ObservableObject
             if (!auth.Fields.ContainsKey(k)) _values[k] = _session.Vault.Get(SecretKeys.Auth(ownerPath, k)) ?? "";
         foreach (var r in Rows) r.PropertyChanged -= RowChanged;
         Rows.Clear();
+#pragma warning disable MVVMTK0034 // loading: set the field so OnTypeChanged (which resets fields) does not run
         _type = auth.Type;
+#pragma warning restore MVVMTK0034
         BuildRows();
         OnPropertyChanged(nameof(Type));
         OnPropertyChanged(nameof(SelectedOption));

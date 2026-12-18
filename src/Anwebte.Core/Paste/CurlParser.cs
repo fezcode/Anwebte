@@ -32,9 +32,11 @@ public static partial class CurlParser
 
     public static RequestSpec? Parse(string text) => ParseWithReport(text)?.Spec;
 
-    public static CurlParseResult? ParseWithReport(string text)
+    public static CurlParseResult? ParseWithReport(string text) => ParseRaw(text) is { } spec ? Sift(spec) : null;
+
+    /// <summary>Moves credentials out of headers (into Auth, whose secrets go to the vault) and cookies into the jar.</summary>
+    internal static CurlParseResult Sift(RequestSpec spec)
     {
-        if (ParseRaw(text) is not { } spec) return null;
         var moved = 0;
         var cookies = new List<string>();
         var dropped = new List<string>();
@@ -203,42 +205,49 @@ public static partial class CurlParser
         }
         else if (data.Count > 0)
         {
-            var joined = string.Join("&", data);
             var contentType = headers.LastOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))?.Value ?? "";
-            var trimmed = joined.TrimStart();
-            if (contentType.Contains("json", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith('{') || trimmed.StartsWith('['))
-            {
-                spec.Body.Mode = BodyMode.Raw;
-                spec.Body.Language = RawLanguage.Json;
-                spec.Body.Raw = joined;
-            }
-            else if (contentType.Contains("xml", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith('<'))
-            {
-                spec.Body.Mode = BodyMode.Raw;
-                spec.Body.Language = RawLanguage.Xml;
-                spec.Body.Raw = joined;
-            }
-            else if (contentType.Length == 0 || contentType.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)
-                     && joined.Split('&').All(p => p.Length > 0))
-            {
-                spec.Body.Mode = BodyMode.UrlEncoded;
-                spec.Body.UrlEncoded = joined.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p =>
-                {
-                    var eq = p.IndexOf('=');
-                    return eq < 0 ? new KeyValueRow(Decode(p), "") : new KeyValueRow(Decode(p[..eq]), Decode(p[(eq + 1)..]));
-                }).ToList();
-            }
-            else
-            {
-                spec.Body.Mode = BodyMode.Raw;
-                spec.Body.Language = RawLanguage.Text;
-                spec.Body.Raw = joined;
-            }
+            ApplyBody(spec, contentType, string.Join("&", data));
         }
 
-        var path = Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : url;
-        spec.Name = $"{spec.Method} {path}";
+        spec.Name = NameFor(spec.Method, url);
         return spec;
+    }
+
+    internal static string NameFor(string method, string url) =>
+        $"{method} {(Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : url)}";
+
+    /// <summary>Puts a body into the request: JSON and XML as raw text, form-encoded as rows, anything else as plain text.</summary>
+    internal static void ApplyBody(RequestSpec spec, string contentType, string joined)
+    {
+        var trimmed = joined.TrimStart();
+        if (contentType.Contains("json", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith('{') || trimmed.StartsWith('['))
+        {
+            spec.Body.Mode = BodyMode.Raw;
+            spec.Body.Language = RawLanguage.Json;
+            spec.Body.Raw = joined;
+        }
+        else if (contentType.Contains("xml", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith('<'))
+        {
+            spec.Body.Mode = BodyMode.Raw;
+            spec.Body.Language = RawLanguage.Xml;
+            spec.Body.Raw = joined;
+        }
+        else if (contentType.Length == 0 || contentType.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase)
+                 && joined.Split('&').All(p => p.Length > 0))
+        {
+            spec.Body.Mode = BodyMode.UrlEncoded;
+            spec.Body.UrlEncoded = joined.Split('&', StringSplitOptions.RemoveEmptyEntries).Select(p =>
+            {
+                var eq = p.IndexOf('=');
+                return eq < 0 ? new KeyValueRow(Decode(p), "") : new KeyValueRow(Decode(p[..eq]), Decode(p[(eq + 1)..]));
+            }).ToList();
+        }
+        else
+        {
+            spec.Body.Mode = BodyMode.Raw;
+            spec.Body.Language = RawLanguage.Text;
+            spec.Body.Raw = joined;
+        }
     }
 
     public static List<KeyValueRow> QueryRows(string url)

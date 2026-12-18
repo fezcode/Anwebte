@@ -110,7 +110,11 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
 
     public bool HasTree => Tree.Count > 0;
     public bool IsTreeView => View == "tree";
-    public bool IsTextView => View != "tree";
+    public bool IsPreviewView => View == "preview";
+    public bool IsTextView => View is not "tree" and not "preview";
+    /// <summary>HTML bodies (that fit in memory) can be rendered, offline and with scripts off.</summary>
+    public bool CanPreview => Language == "html" && !IsBinary && !IsLarge && RawText is not null && RawText.Length <= MaxPreviewChars;
+    public const int MaxPreviewChars = 1_500_000;
     public string FilterHint => Language == "xml" ? "XPath, e.g. //item/name" : "JSONPath, e.g. $.items[*].id";
     public bool CanFilter => Language is "json" or "xml" && !IsLarge && !IsBinary;
 
@@ -126,6 +130,7 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DisplayText));
         OnPropertyChanged(nameof(IsTreeView));
         OnPropertyChanged(nameof(IsTextView));
+        OnPropertyChanged(nameof(IsPreviewView));
     }
 
     partial void OnPrettyTextChanged(string? value) => OnPropertyChanged(nameof(DisplayText));
@@ -244,6 +249,7 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
         View = IsBinary ? "hex" : CanPretty ? "pretty" : "raw";
         IsLoading = false;
         OnPropertyChanged(nameof(CanFilter));
+        OnPropertyChanged(nameof(CanPreview));
     }
 
     sealed record Decoded(string? Raw, string? Hex, string? Pretty, bool Large, IReadOnlyList<JsonTreeNode> Tree, JsonNode? Json, XDocument? Xml);

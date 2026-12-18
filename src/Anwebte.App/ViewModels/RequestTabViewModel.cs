@@ -112,7 +112,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnUrlChanged(string? oldValue, string newValue)
     {
         if (_loading || _syncing) return;
-        if (CurlParser.LooksLikeCurl(newValue) && CurlParser.ParseWithReport(newValue) is { } report)
+        if (PasteRouter.Parse(newValue) is { } report)
         {
             _beforeCurl = ToSpec();
             _beforeCurl.Url = oldValue ?? "";
@@ -134,9 +134,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Touch();
     }
 
-    string DescribeCurlImport(CurlParseResult report)
+    string DescribeCurlImport(PasteResult report)
     {
-        var parts = new List<string> { "Imported from the pasted cURL command." };
+        var parts = new List<string> { $"Imported from the pasted {report.KindLabel}." };
+        if (report.HarEntries > 1) parts.Add($"The HAR had {report.HarEntries} entries; this is the first.");
         if (report.MovedCredentials > 0) parts.Add("Its credentials moved to Auth; the values stay in this computer's vault, not in the file.");
         if (report.Cookies.Count > 0 && Uri.TryCreate(report.Spec.Url, UriKind.Absolute, out var uri))
         {

@@ -76,6 +76,8 @@
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=raw}" Click="ViewClick" Tag="raw"/>
           <RadioButton Classes="seg" GroupName="view" Content="Tree" IsVisible="{Binding HasTree}"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=tree}" Click="ViewClick" Tag="tree"/>
+          <RadioButton Classes="seg" GroupName="view" Content="Preview" IsVisible="{Binding CanPreview}" ToolTip.Tip="Rendered offline: scripts off, nothing fetched"
+                       IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=preview}" Click="ViewClick" Tag="preview"/>
           <RadioButton Classes="seg" GroupName="view" Content="Hex" IsVisible="{Binding IsBinary}"
                        IsChecked="{Binding View, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=hex}" Click="ViewClick" Tag="hex"/>
         </StackPanel>
@@ -94,6 +96,7 @@
       <Border Grid.Row="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0">
         <Panel>
           <c:CodeEditor IsReadOnly="True" Text="{Binding DisplayText}" Language="{Binding Language}" IsVisible="{Binding IsTextView}"/>
+          <ContentControl Name="PreviewHost" IsVisible="{Binding IsPreviewView}" Background="White"/>
           <TreeView Classes="nav" ItemsSource="{Binding Tree}" IsVisible="{Binding IsTreeView}" Margin="6,4">
             <TreeView.ItemTemplate>
               <TreeDataTemplate DataType="vm:JsonTreeNode" ItemsSource="{Binding Children}">
