@@ -69,7 +69,7 @@ public static class DynamicVariables
         ["$randomPrice"] = f => f.Commerce.Price(),
         ["$randomCurrencyCode"] = f => f.Finance.Currency().Code,
         ["$randomCurrencyName"] = f => f.Finance.Currency().Description,
-        ["$randomCurrencySymbol"] = f => f.Finance.Currency().Symbol,
+        ["$randomCurrencySymbol"] = f => f.Finance.Currency(includeFundCodes: false) is { Symbol.Length: > 0 } c ? c.Symbol : "$",
         ["$randomBitcoin"] = f => f.Finance.BitcoinAddress(),
         ["$randomBankAccount"] = f => f.Finance.Account(),
         ["$randomBankAccountName"] = f => f.Finance.AccountName(),
@@ -119,7 +119,9 @@ public static class DynamicVariables
     {
         if (Map.TryGetValue(name, out var gen))
         {
-            value = gen(Fake.Value!);
+            // A few faker lists contain empty entries; retry so a variable never resolves to "".
+            value = "";
+            for (var i = 0; i < 8 && value.Length == 0; i++) value = gen(Fake.Value!);
             return true;
         }
         value = "";
