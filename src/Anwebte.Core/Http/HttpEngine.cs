@@ -133,6 +133,10 @@ public sealed class HttpEngine : IDisposable
         {
             return Fail(ErrorKind.Cancelled, "Cancelled");
         }
+        catch (Auth.AuthException e)
+        {
+            return Fail(ErrorKind.Other, e.Message);
+        }
         catch (HttpRequestException e)
         {
             var (kind, message) = Classify(e);
