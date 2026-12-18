@@ -32,5 +32,9 @@ public class OpenApiUiTests : IDisposable
         var target = _dir.File("out.json");
         await vm.ExportOpenApiAsync(vm.SidebarVm.Collections.Single(c => c.Name == "Tiny"), target);
         Assert.Contains("\"/b\"", File.ReadAllText(target));
+
+        var docs = _dir.File("docs.html");
+        await vm.GenerateDocsAsync(vm.SidebarVm.Collections.Single(c => c.Name == "Tiny"), docs);
+        Assert.Contains("<title>Tiny</title>", File.ReadAllText(docs));
     }
 }

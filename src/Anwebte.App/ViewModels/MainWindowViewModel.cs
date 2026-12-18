@@ -255,6 +255,22 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Writes the collection's documentation as one HTML file (no secret values).</summary>
+    public async Task GenerateDocsAsync(TreeNodeViewModel node, string path)
+    {
+        if (Current(node) is not { } c) return;
+        try
+        {
+            var html = await Task.Run(() => Core.Docs.DocsGenerator.Generate(c, Session.Store));
+            await File.WriteAllTextAsync(path, html);
+            InfoText = $"Wrote the documentation of {c.Name}.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "Could not write the documentation: " + e.Message;
+        }
+    }
+
     /// <summary>Writes the collection as an OpenAPI 3.1 file (no auth values).</summary>
     public async Task ExportOpenApiAsync(TreeNodeViewModel node, string path)
     {

@@ -54,6 +54,7 @@
                   <MenuItem Header="Settings…" Click="MenuSettings" IsVisible="{Binding IsFolder}"/>
                   <MenuItem Header="Export as Postman v2.1…" Click="MenuExport" IsVisible="{Binding IsCollection}"/>
                   <MenuItem Header="Export as OpenAPI 3.1…" Click="MenuExportOpenApi" IsVisible="{Binding IsCollection}"/>
+                  <MenuItem Header="Generate docs…" Click="MenuDocs" IsVisible="{Binding IsCollection}"/>
                   <MenuItem Header="Sync with OpenAPI" Click="MenuSyncOpenApi" IsVisible="{Binding IsOpenApiLinked}"/>
                   <MenuItem Header="Copy as cURL" Click="MenuCopyCurl" IsVisible="{Binding IsRequest}"/>
                   <Separator/>

@@ -141,6 +141,16 @@ public partial class SidebarView : UserControl
         if (file?.TryGetLocalPath() is { } path) await main.ExportOpenApiAsync(n, path);
     }
 
+    async void MenuDocs(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is not { } n || TopLevel.GetTopLevel(this) is not Window owner || owner.DataContext is not MainWindowViewModel main) return;
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Generate API documentation", SuggestedFileName = n.Name + ".html", DefaultExtension = "html",
+        });
+        if (file?.TryGetLocalPath() is { } path) await main.GenerateDocsAsync(n, path);
+    }
+
     async void MenuSyncOpenApi(object? sender, RoutedEventArgs e)
     {
         if (MenuNode(sender) is { } n && TopLevel.GetTopLevel(this) is Window { DataContext: MainWindowViewModel main }) await main.SyncOpenApiAsync(n);

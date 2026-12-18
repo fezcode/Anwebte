@@ -393,3 +393,28 @@ public sealed class CliContractTests : IAsyncLifetime, IDisposable
         Assert.Contains("name", o.ToString());
     }
 }
+
+public sealed class CliDocsTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Cli_Docs()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var c = store.CreateCollection("Users API");
+        store.CreateRequest(c, "List users", new RequestSpec { Url = "https://api.example/users" });
+        var outFile = Path.Combine(_dir, "docs", "users.html");
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(["docs", root, "--collection", "Users API", "--out", outFile], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult();
+        Assert.True(code == 0, o.ToString() + e);
+        Assert.Contains("List users", File.ReadAllText(outFile));
+        Assert.Contains(outFile, o.ToString());
+        Assert.Equal(2, Program.Run(["docs", root, "--collection", "Nope", "--out", outFile], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult());
+    }
+}
