@@ -87,8 +87,41 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] object? _editor;
     [ObservableProperty] RequestTabViewModel? _activeTab;
     [ObservableProperty] string? _errorText;
+    [ObservableProperty] string? _infoText;
 
-    public void DismissError() => ErrorText = null;
+    public void DismissError()
+    {
+        ErrorText = null;
+        InfoText = null;
+    }
+
+    /// <summary>Imports Postman (and later other) exports into this workspace and reports what happened.</summary>
+    public void ImportFiles(IEnumerable<string> paths)
+    {
+        var report = new Core.Interop.ImportReport();
+        foreach (var path in paths)
+        {
+            try
+            {
+                var r = Core.Interop.Importers.Import(File.ReadAllText(path), Session.Store);
+                report.Collections += r.Collections;
+                report.Folders += r.Folders;
+                report.Requests += r.Requests;
+                report.Examples += r.Examples;
+                report.Environments += r.Environments;
+                report.SecretsMoved += r.SecretsMoved;
+                report.Warnings.AddRange(r.Warnings);
+            }
+            catch (Exception e) when (e is Core.Interop.ImportException or IOException or UnauthorizedAccessException)
+            {
+                ErrorText = $"{Path.GetFileName(path)}: {e.Message}";
+            }
+        }
+        SidebarVm.Rebuild();
+        OnPropertyChanged(nameof(EnvironmentChoices));
+        if (report.Collections + report.Environments + report.Requests > 0 || report.Warnings.Count > 0)
+            InfoText = report.Summary() + (report.Warnings.Count > 0 ? " " + string.Join(" ", report.Warnings.Distinct()) : "");
+    }
 
     /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>
     public IReadOnlyList<string> UnsavedItems()

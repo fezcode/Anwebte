@@ -74,6 +74,14 @@
       </ScrollViewer>
     </Border>
 
+    <Border Grid.Row="1" IsVisible="{Binding InfoText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
+            BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6" VerticalAlignment="Top">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Classes="icon" Text="&#xE930;" FontSize="14" Foreground="{DynamicResource StatusOk}" Margin="0,0,10,0"/>
+        <TextBlock Grid.Column="1" Text="{Binding InfoText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+      </Grid>
+    </Border>
     <Border Grid.Row="1" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
             BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6">
       <Grid ColumnDefinitions="Auto,*,Auto">

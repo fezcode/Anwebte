@@ -258,3 +258,27 @@ public class ReviewFix02AppTests : IDisposable
         Assert.DoesNotContain("secret-token-value", decoded);
     }
 }
+
+public class ImportUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public void ImportFile_ShowsReportAndRebuildsSidebar()
+    {
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var vm = new MainWindowViewModel(session, new ThemeManager());
+        var file = _dir.File("c.postman_collection.json");
+        File.WriteAllText(file, """{"info":{"name":"Imported","schema":"https://schema.getpostman.com/json/collection/v2.1.0/collection.json"},"item":[{"name":"Ping","request":{"method":"GET","url":"https://x.test/ping"}}]}""");
+        vm.ImportFiles([file]);
+        Assert.Equal("Imported 1 collection, 1 request.", vm.InfoText);
+        Assert.Equal("Imported", Assert.Single(vm.SidebarVm.Collections).Name);
+        File.WriteAllText(file, "{}");
+        vm.ImportFiles([file]);
+        Assert.Contains("not a Postman", vm.ErrorText);
+    }
+}
