@@ -50,6 +50,43 @@ public class EnvironmentPickerTests : IDisposable
     }
 }
 
+public class EnvironmentPickerRestoreTests : IDisposable
+{
+    readonly TempDir _dir = new();
+    public void Dispose() => _dir.Dispose();
+
+    [Avalonia.Headless.XUnit.AvaloniaFact]
+    public void Picker_ShowsAnEnvironmentThatWasActiveBeforeTheWindowOpened()
+    {
+        // As at startup: the session restores the last environment before the window exists.
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        // The real dispatcher, as the app has it: the watcher's reload of the saved environment arrives later.
+        var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var local = s.Store.CreateEnvironment("Local");
+        local.Variables.Add(new VariableDef("base", "https://api.example.com"));
+        s.Store.SaveEnvironment(local);
+        s.ActiveEnvironment = local;
+        s.Store.CreateEnvironment("Staging");
+        var c = s.Store.CreateCollection("Users API");
+        var get = s.Store.CreateRequest(c, "Get user", new RequestSpec { Url = "{{base}}/users/1" });
+        var vm = new MainWindowViewModel(s, new Theming.ThemeManager());
+        vm.SidebarVm.Rebuild();
+        // Tabs restored with the window, as at startup.
+        var tab = vm.Open(get);
+        vm.ActiveTab = tab;
+        var w = new Views.MainWindow { DataContext = vm, Width = 1280, Height = 800 };
+        w.Show();
+        // The first frame, as the user first sees the window.
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var picker = w.GetVisualDescendants().OfType<ComboBox>().Single(c => c.Name == "EnvPicker");
+        Assert.Equal("Local", (picker.SelectedItem as MainWindowViewModel.EnvironmentChoice)?.Name);
+        Assert.Equal("Local", s.ActiveEnvironment?.Name);
+        w.Close();
+        s.Dispose();
+    }
+}
+
 public class ToolbarActionTests : IDisposable
 {
     readonly TempDir _dir = new();
