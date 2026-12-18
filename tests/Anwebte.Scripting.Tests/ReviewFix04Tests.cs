@@ -49,7 +49,9 @@ public class ReviewFix04Tests
     [Fact]
     public async Task Console_IsCapped()
     {
-        var o = await Run("for (let i = 0; i < 100000; i++) console.log(i); console.log('x'.repeat(50000));");
+        // This checks the cap, not the speed: under a parallel build's load 100,000 logs can pass the default 10 s.
+        var o = await Run("for (let i = 0; i < 100000; i++) console.log(i); console.log('x'.repeat(50000));",
+            limits: ScriptLimits.Default with { Timeout = TimeSpan.FromSeconds(60) });
         Assert.True(o.Ok, o.Error);
         Assert.True(o.Console.Count <= JintScriptEngine.MaxConsoleLines + 1, $"{o.Console.Count} lines");
         Assert.Contains(o.Console, c => c.Text.Contains("more lines were not kept"));
