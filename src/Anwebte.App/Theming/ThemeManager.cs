@@ -99,15 +99,18 @@ public sealed class ThemeManager : IDisposable
 
     void LoadUserThemes()
     {
-        if (_userDir is null) return;
+        if (_userDir is null || !Directory.Exists(_userDir)) return;
         var themes = new List<ThemeFile>();
         var problems = new List<string>();
-        foreach (var file in Directory.EnumerateFiles(_userDir, "*.piml").Order(StringComparer.OrdinalIgnoreCase))
+        IEnumerable<string> files;
+        try { files = Directory.EnumerateFiles(_userDir, "*.piml").Order(StringComparer.OrdinalIgnoreCase).ToList(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+        foreach (var file in files)
         {
             var id = Path.GetFileNameWithoutExtension(file);
             if (ThemeFile.Builtins().Any(b => b.Id == id)) id = "user-" + id;
             try { themes.Add(ThemeFile.Parse(id, File.ReadAllText(file))); }
-            catch (Exception e) when (e is ThemeException or IOException) { problems.Add($"{Path.GetFileName(file)}: {e.Message}"); }
+            catch (Exception e) when (e is ThemeException or IOException or UnauthorizedAccessException) { problems.Add($"{Path.GetFileName(file)}: {e.Message}"); }
         }
         _user = themes;
         Problems = problems;

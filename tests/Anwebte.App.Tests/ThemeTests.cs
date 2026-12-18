@@ -113,7 +113,7 @@ public class ThemeTests
     public void UserThemeFile_LiveReloads()
     {
         using var dir = new TempDir();
-        var m = new ThemeManager();
+        using var m = new ThemeManager();
         var fired = new ManualResetEventSlim();
         m.Changed += () => fired.Set();
         m.Watch(dir.Path, a => a());
