@@ -99,6 +99,18 @@ public class EngineTests
     }
 
     [Fact]
+    public async Task Script_TopLevelAwait_ErrorsKeepTheirLine()
+    {
+        var o = await Run("console.log('a');\nawait Promise.resolve();\nnull.x;\n");
+        Assert.False(o.Ok);
+        Assert.Equal(3, o.ErrorLine);
+        Assert.Contains("TypeError", o.Error);
+        var ok = await Run("const v = await new Promise(r => setTimeout(() => r(7), 5));\nconsole.log(v);\nif (v) return;\nconsole.log('not reached');");
+        Assert.True(ok.Ok, ok.Error);
+        Assert.Equal(["7"], ok.Console.Select(c => c.Text));
+    }
+
+    [Fact]
     public async Task Script_ErrorInTimerCallback_IsReported()
     {
         var o = await Run("setTimeout(() => { throw new Error('late'); }, 5);");

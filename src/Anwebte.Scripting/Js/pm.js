@@ -205,27 +205,33 @@
 
   // ---- pm.response -------------------------------------------------------------------------------
 
-  var respData = JSON.parse(h.response());
-  var response = null;
-  if (respData) {
-    var rheaders = new PropertyList(respData.headers, true);
+  // A response object with Postman's shape, for pm.response and pm.sendRequest results.
+  function makeResponse(data) {
+    var rheaders = new PropertyList(data.headers, true);
     var jsonCache;
-    response = {
+    var r = {
       __isPmResponse: true,
-      code: respData.code,
-      status: respData.reason,
+      code: data.code,
+      status: data.reason,
       headers: rheaders,
-      responseTime: respData.time,
-      responseSize: respData.size,
-      text: function () { return respData.body; },
-      json: function () { if (jsonCache === undefined) jsonCache = JSON.parse(respData.body); return jsonCache; },
-      reason: function () { return respData.reason; },
-      size: function () { return { body: respData.size, header: 0, total: respData.size }; },
+      responseTime: data.time,
+      responseSize: data.size,
+      text: function () { return data.body; },
+      json: function () { if (jsonCache === undefined) jsonCache = JSON.parse(data.body); return jsonCache; },
+      reason: function () { return data.reason; },
+      size: function () { return { body: data.size, header: 0, total: data.size }; },
       contentInfo: function () { var ct = rheaders.get('content-type') || ''; return { contentType: ct, mimeType: ct.split(';')[0].trim() }; },
-      toJSON: function () { return { code: respData.code, status: respData.reason, header: rheaders.all(), body: respData.body, responseTime: respData.time }; }
+      toJSON: function () { return { code: data.code, status: data.reason, header: rheaders.all(), body: data.body, responseTime: data.time }; }
     };
-    Object.defineProperty(response, 'cookies', { get: function () { return new PropertyList(respData.cookies || [], false); } });
+    Object.defineProperty(r, 'cookies', { get: function () { return new PropertyList(data.cookies || [], false); } });
+    Object.defineProperty(r, 'to', { get: function () { return chai.expect(r).to; } });
+    Object.defineProperty(r, 'not', { get: function () { return chai.expect(r).not; } });
+    return r;
   }
+
+  var respData = JSON.parse(h.response());
+  var response = respData ? makeResponse(respData) : null;
+  var rheaders = response ? response.headers : null;
 
   // ---- tests -------------------------------------------------------------------------------------
 
@@ -373,16 +379,61 @@
     execution: execution,
     visualizer: { set: function (template, data, options) { h.visualize(String(template), str(data)); }, clear: function () { h.visualize('', ''); } }
   };
+  // pm.sendRequest(urlOrRequest[, callback]): calls back (err, res) and returns a promise of res.
+  pm.sendRequest = function (req, cb) {
+    var spec = typeof req === 'string' ? { url: req, method: 'GET' } : req || {};
+    var hdr = spec.header || spec.headers || [];
+    if (!Array.isArray(hdr)) hdr = Object.keys(hdr).map(function (k) { return { key: k, value: str(hdr[k]) }; });
+    var bodyIn = spec.body || {};
+    var norm = {
+      url: typeof spec.url === 'string' ? spec.url : spec.url ? String(spec.url) : '',
+      method: spec.method || 'GET',
+      header: hdr.map(function (x) { return typeof x === 'string' ? PropertyList.prototype._norm(x) : { key: String(x.key), value: str(x.value), disabled: !!x.disabled }; }),
+      body: bodyIn.mode ? { mode: bodyIn.mode, raw: bodyIn.raw === undefined ? undefined : str(bodyIn.raw), urlencoded: bodyIn.urlencoded, formdata: bodyIn.formdata } : undefined
+    };
+    return new Promise(function (resolve, reject) {
+      h.send(JSON.stringify(norm), function (err, json) {
+        var e = err ? new Error(String(err)) : null;
+        var res = e ? undefined : makeResponse(JSON.parse(json));
+        if (typeof cb === 'function') { try { cb(e, res); } finally { resolve(res); } }
+        else if (e) reject(e);
+        else resolve(res);
+      });
+    });
+  };
+
+  function cookieList() { return new PropertyList(JSON.parse(h.cookies()), false); }
+  function jarCall(op, url, name, value, cb) {
+    var r = JSON.parse(h.jar(op, String(url), name === undefined ? '' : String(name), value === undefined ? '' : value));
+    var err = r.error ? new Error(r.error) : null;
+    if (typeof cb === 'function') cb(err, err ? undefined : r.value === null ? undefined : r.value);
+    else if (err) throw err;
+    return r.value;
+  }
+  pm.cookies = {
+    get: function (n) { return cookieList().get(n); },
+    has: function (n) { return cookieList().has(n); },
+    toObject: function () { return cookieList().toObject(); },
+    all: function () { return cookieList().all(); },
+    jar: function () {
+      return {
+        set: function (url, name, value, cb) {
+          if (typeof name === 'object') { cb = value; value = name.value; name = name.name; }
+          jarCall('set', url, name, str(value), cb);
+        },
+        get: function (url, name, cb) { return jarCall('get', url, name, undefined, cb); },
+        getAll: function (url, cb) { return jarCall('getAll', url, undefined, undefined, cb); },
+        unset: function (url, name, cb) { jarCall('unset', url, name, undefined, cb); },
+        clear: function (url, cb) { jarCall('clear', url, undefined, undefined, cb); }
+      };
+    }
+  };
   pm.iterationData.set = function () { console.warn('pm.iterationData is read-only.'); };
   pm.iterationData.unset = pm.iterationData.set;
   pm.variables.set = function (key, value) { h.setVar('local', String(key), str(value), callerLine()); };
   pm.variables.unset = function (key) { h.setVar('local', String(key), null, callerLine()); };
   Object.defineProperty(pm, 'request', { get: function () { return request; } });
   Object.defineProperty(pm, 'response', { get: function () { return response; } });
-  if (response) {
-    Object.defineProperty(response, 'to', { get: function () { return chai.expect(response).to; } });
-    Object.defineProperty(response, 'not', { get: function () { return chai.expect(response).not; } });
-  }
   g.pm = pm;
   g.chai = chai;
 

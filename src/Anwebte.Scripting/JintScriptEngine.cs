@@ -55,19 +55,28 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 """, "anwebte:timers");
 
             var libraries = new Libraries();
-            var bridge = new PmBridge(engine, run, context, libraries);
+            var bridge = new PmBridge(engine, run, context, libraries, loop, limit.Token);
             bridge.Install();
             engine.Execute(PmJs.Value);
             new ShimHost(engine, context).Install();
             engine.SetValue("__lib", new Func<string, JsValue>(name => libraries.Require(engine, name)));
             engine.Execute(ShimsJs.Value);
 
+            (string Message, int? Line)? asyncError = null;
             try
             {
-                engine.Execute(run.Source, run.Name);
+                if (Prepare(run) is { } prepared) engine.Execute(prepared);
+                else
+                {
+                    // Top-level await or return (allowed in Postman): run the script as the body of an async function,
+                    // on the same line so line numbers stay right; an error then arrives as a rejection.
+                    engine.SetValue("__scriptError", new Action<JsValue>(e => asyncError ??= FromStack(e, run)));
+                    engine.Execute("(async () => {" + run.Source + "\n})().then(undefined, __scriptError);", run.Name);
+                }
                 await loop.RunAsync(limit.Token).ConfigureAwait(false);
+                if (asyncError is { } ae) throw new AsyncScriptException(ae.Message, ae.Line);
             }
-            catch (Jint.Runtime.JavaScriptException)
+            catch (Exception ex) when (ex is Jint.Runtime.JavaScriptException or AsyncScriptException)
             {
                 // A script error still keeps the tests and request changes made before it (as Postman does).
                 Finish(engine, bridge);
@@ -84,6 +93,46 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
         }
 
         IReadOnlyList<ConsoleEntry> Snapshot() { lock (console) return console.ToList(); }
+    }
+
+    sealed class AsyncScriptException(string message, int? line) : Exception(message) { public int? Line { get; } = line; }
+
+    /// <summary>The script, parsed; null when it only parses as a function body (top-level await or return).</summary>
+    static Prepared<Acornima.Ast.Script>? Prepare(ScriptRun run)
+    {
+        try { return Engine.PrepareScript(run.Source, run.Name); }
+        catch (Exception e) when (ParseError(e) is { } pe && (pe.Description.Contains("await", StringComparison.OrdinalIgnoreCase)
+                                                             || pe.Description.Contains("return", StringComparison.OrdinalIgnoreCase)))
+        {
+            try { Engine.PrepareScript("(async () => {" + run.Source + "\n})()", run.Name); return null; }
+            catch (Exception) { throw pe; }
+        }
+    }
+
+    /// <summary>PrepareScript wraps parse errors; this finds the parser's own exception.</summary>
+    static Acornima.ParseErrorException? ParseError(Exception? e)
+    {
+        for (; e is not null; e = e.InnerException)
+            if (e is Acornima.ParseErrorException pe) return pe;
+        return null;
+    }
+
+    /// <summary>A rejected error's message and the line of the script it came from (from its stack).</summary>
+    static (string Message, int? Line) FromStack(JsValue error, ScriptRun run)
+    {
+        string text, stack = "";
+        if (error is Jint.Native.Object.ObjectInstance o)
+        {
+            var name = o.Get("name");
+            var message = o.Get("message");
+            text = message.IsUndefined() ? o.ToString() : $"{(name.IsString() ? name.AsString() : "Error")}: {message}";
+            var s = o.Get("stack");
+            if (s.IsString()) stack = s.AsString();
+        }
+        else text = error.ToString();
+        var m = System.Text.RegularExpressions.Regex.Match(stack, System.Text.RegularExpressions.Regex.Escape(run.Name) + @":(\d+):\d+");
+        int? line = m.Success ? int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+        return ($"{run.Name}{(line is { } l ? $", line {l}" : "")}: {text}", line);
     }
 
     static void Finish(Engine engine, PmBridge bridge)
@@ -115,9 +164,11 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 return ($"{run.Name}: stopped because its calls nested too deep (over {limits.MaxRecursion}).", null);
             case MemoryLimitExceededException:
                 return ($"{run.Name}: stopped because it used too much memory (over {limits.MemoryBytes / (1024 * 1024)} MB).", null);
+            case AsyncScriptException a:
+                return (a.Message, a.Line);
             case JavaScriptException js:
                 return ($"{run.Name}, line {js.Location.Start.Line}: {js.Error}", js.Location.Start.Line > 0 ? js.Location.Start.Line : null);
-            case Acornima.ParseErrorException pe:
+            case var pex when ParseError(pex) is { } pe:
                 return ($"{run.Name}, line {pe.LineNumber}: syntax error: {pe.Description}", pe.LineNumber);
             default:
                 return ($"{run.Name}: {e.Message}", null);

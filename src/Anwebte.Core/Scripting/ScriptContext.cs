@@ -38,6 +38,9 @@ public sealed class ScriptContext
     /// <summary>Sends a request for pm.sendRequest through the app's engine (network profile, cookies). Null: not available.</summary>
     public Func<RequestSpec, CancellationToken, Task<ResponseResult>>? SendRequest { get; set; }
 
+    /// <summary>The workspace cookie jar for pm.cookies (null: no cookies).</summary>
+    public State.CookieJar? Cookies { get; set; }
+
     /// <summary>pm.visualizer.set: a Handlebars template and its data as JSON (rendered from phase 4).</summary>
     public string? VisualizerTemplate { get; set; }
     public string? VisualizerData { get; set; }
