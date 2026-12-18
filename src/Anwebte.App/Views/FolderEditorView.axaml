@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:views="using:Anwebte.App.Views"
+             x:Class="Anwebte.App.Views.FolderEditorView"
+             x:DataType="vm:FolderEditorViewModel">
+  <Grid RowDefinitions="64,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="18,0,14,0">
+      <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <TextBlock Text="{Binding Title}" FontFamily="{StaticResource Numeric}" FontSize="17"/>
+        <TextBlock Text="collection settings" IsVisible="{Binding IsCollection}" Classes="faint" VerticalAlignment="Center" Margin="0,3,0,0"/>
+        <TextBlock Text="folder settings" IsVisible="{Binding !IsCollection}" Classes="faint" VerticalAlignment="Center" Margin="0,3,0,0"/>
+      </StackPanel>
+      <Button Grid.Column="1" Classes="signal" Content="Save" Click="SaveClick" IsEnabled="{Binding IsDirty}" VerticalAlignment="Center"/>
+    </Grid>
+    <TabControl Grid.Row="1" Classes="strip" Margin="18,0,0,0" SelectedIndex="{Binding Section}">
+      <TabItem Header="Auth">
+        <views:AuthEditorView DataContext="{Binding Auth}" Margin="-18,0,0,0"/>
+      </TabItem>
+      <TabItem Header="Variables">
+        <Grid RowDefinitions="30,*" Margin="-18,0,0,0">
+          <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
+            <Grid ColumnDefinitions="36,*,1.6*,40,36" Margin="0,0,6,0">
+              <TextBlock Grid.Column="1" Classes="columnHeader" Text="Variable" Margin="4,2,0,0"/>
+              <TextBlock Grid.Column="2" Classes="columnHeader" Text="Value (secret values stay in the vault)" Margin="4,2,0,0"/>
+            </Grid>
+          </Border>
+          <ScrollViewer Grid.Row="1">
+            <ItemsControl ItemsSource="{Binding Variables.Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="vm:VariableRowViewModel">
+                  <Border Height="36" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+                    <Grid ColumnDefinitions="36,*,1.6*,40,36" Margin="0,0,6,0">
+                      <CheckBox IsChecked="{Binding Enabled}" IsVisible="{Binding !IsPlaceholder}" HorizontalAlignment="Center" Margin="8,0,0,0"/>
+                      <TextBox Grid.Column="1" Classes="cell" Text="{Binding Key}" Watermark="Add variable" VerticalAlignment="Center"/>
+                      <TextBox Grid.Column="2" Classes="cell" Text="{Binding Initial}" PasswordChar="{Binding MaskChar}" Watermark="Value" VerticalAlignment="Center"/>
+                      <ToggleButton Grid.Column="3" Classes="icon" Width="32" Height="28" IsChecked="{Binding Secret}" IsVisible="{Binding !IsPlaceholder}"
+                                    ToolTip.Tip="Secret: the value stays in this computer's vault">
+                        <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13"/>
+                      </ToggleButton>
+                      <Button Grid.Column="4" Classes="icon" Width="28" IsVisible="{Binding !IsPlaceholder}" Click="RemoveVariable" ToolTip.Tip="Remove">
+                        <TextBlock Classes="icon" Text="&#xE711;" FontSize="11"/>
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Scripts">
+        <Grid ColumnDefinitions="*,1,*" Margin="-18,0,0,0">
+          <Grid RowDefinitions="26,*">
+            <TextBlock Classes="columnHeader" Text="Pre-request (runs before every request inside)" Margin="14,0,0,0"/>
+            <c:CodeEditor Grid.Row="1" Text="{Binding PreScript}" Language="javascript"/>
+          </Grid>
+          <Border Grid.Column="1" Background="{DynamicResource Rule}"/>
+          <Grid Grid.Column="2" RowDefinitions="26,*">
+            <TextBlock Classes="columnHeader" Text="Post-response" Margin="10,0,0,0"/>
+            <c:CodeEditor Grid.Row="1" Text="{Binding TestScript}" Language="javascript"/>
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Description">
+        <c:CodeEditor Text="{Binding Description}" Language="text" WordWrap="True" ShowLineNumbers="False" Margin="-18,0,0,0"/>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

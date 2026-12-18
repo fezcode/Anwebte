@@ -61,6 +61,31 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     /// <summary>Raised on the UI thread after the model has been reloaded from disk.</summary>
     public event Action<IReadOnlyList<WorkspaceChange>>? ExternalChange;
 
+    /// <summary>Raised on the UI thread with a message the user should see (a file could not be written, ...).</summary>
+    public event Action<string>? Error;
+
+    public void ReportError(string message) => _dispatch(() => Error?.Invoke(message));
+
+    /// <summary>Runs a file operation; a failure is reported instead of thrown. Returns whether it succeeded.</summary>
+    public bool Try(Action action, string what)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or Piml.PimlException or ArgumentException)
+        {
+            ReportError($"{what}: {e.Message}");
+            return false;
+        }
+    }
+
+    public void SaveCookies()
+    {
+        try { Cookies.Save(CookiesFile); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
     /// <summary>Raised on the UI thread after each send, for counters and the history list.</summary>
     public event Action<HistoryEntry>? Sent;
 
@@ -90,7 +115,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
             prepared = RequestPreparer.Prepare(new RequestContext(editing, auth, owner, scopes, Vault, Workspace.Root));
             result = await Engine.SendAsync(prepared, editing.Settings, ct).ConfigureAwait(false);
         }
-        catch (Exception e) when (e is RequestPreparationException or IOException or UnauthorizedAccessException or FormatException)
+        catch (Exception e) when (e is not OperationCanceledException)
         {
             result = new ResponseResult
             {
@@ -110,7 +135,10 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
             History.Add(entry);
             Cookies.Save(CookiesFile);
         }
-        catch (IOException) { }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ReportError($"Could not record history: {e.Message}");
+        }
         _dispatch(() => Sent?.Invoke(entry));
         return result;
     }

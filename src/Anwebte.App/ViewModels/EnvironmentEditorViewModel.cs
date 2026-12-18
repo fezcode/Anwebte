@@ -30,7 +30,8 @@ public sealed partial class VariableRowViewModel : ObservableObject
 public sealed partial class EnvironmentEditorViewModel : ObservableObject
 {
     readonly WorkspaceSession _session;
-    readonly EnvironmentDef? _env;
+    readonly string? _slug;
+    EnvironmentDef? _env;
     string _savedFingerprint = "";
     bool _loading;
 
@@ -38,11 +39,20 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
     {
         _session = session;
         _env = env;
+        _slug = env?.Slug;
         _name = env?.Name ?? "Globals";
         Load();
     }
 
-    public EnvironmentDef? Environment => _env;
+    /// <summary>The environment as the workspace holds it now (the model is replaced whenever the workspace reloads).</summary>
+    public EnvironmentDef? Environment => Live();
+
+    EnvironmentDef? Live()
+    {
+        if (_slug is null) return null;
+        _env = _session.Workspace.Environments.FirstOrDefault(e => e.Slug == _slug) ?? _env;
+        return _env;
+    }
     public bool IsGlobals => _env is null;
     public string Title => _env is null ? "Globals" : Name;
     public ObservableCollection<VariableRowViewModel> Rows { get; } = new();
@@ -50,11 +60,11 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
     [ObservableProperty] string _name;
     [ObservableProperty] bool _isDirty;
 
-    public bool IsActive => _env is not null && _session.ActiveEnvironment?.Slug == _env.Slug;
+    public bool IsActive => _slug is not null && _session.ActiveEnvironment?.Slug == _slug;
 
-    string StateId => _env is null ? VariableScopes.GlobalsStateId : VariableScopes.EnvStateId(_env.Slug);
-    string VaultKey(string key) => _env is null ? SecretKeys.Global(key) : SecretKeys.Env(_env.Slug, key);
-    List<VariableDef> Source => _env?.Variables ?? _session.Workspace.Globals;
+    string StateId => _slug is null ? VariableScopes.GlobalsStateId : VariableScopes.EnvStateId(_slug);
+    string VaultKey(string key) => _slug is null ? SecretKeys.Global(key) : SecretKeys.Env(_slug, key);
+    List<VariableDef> Source => Live()?.Variables ?? (_slug is null ? _session.Workspace.Globals : []);
 
     partial void OnNameChanged(string value)
     {
@@ -76,7 +86,9 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
                 Initial = v.Secret ? _session.Vault.Get(VaultKey(v.Key)) ?? "" : v.Value,
                 Secret = v.Secret,
                 Enabled = v.Enabled,
-                Current = current is not null && current.TryGetValue(v.Key, out var c) ? c : "",
+                Current = v.Secret
+                    ? _session.Vault.Get(SecretKeys.Current(StateId, v.Key)) ?? ""
+                    : current is not null && current.TryGetValue(v.Key, out var c) ? c : "",
             };
             row.PropertyChanged += RowChanged;
             Rows.Add(row);
@@ -114,6 +126,13 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
     void WriteCurrent(VariableRowViewModel row)
     {
         if (row.Key.Length == 0) return;
+        if (row.Secret)
+        {
+            // A secret's current value is as secret as its initial value: vault only.
+            _session.Vault.Set(SecretKeys.Current(StateId, row.Key), row.Current.Length == 0 ? null : row.Current);
+            _session.Try(_session.Vault.Save, "Could not save the vault");
+            return;
+        }
         if (!_session.State.Current.TryGetValue(StateId, out var current))
             _session.State.Current[StateId] = current = new Dictionary<string, string>(StringComparer.Ordinal);
         if (row.Current.Length == 0) current.Remove(row.Key);
@@ -125,6 +144,8 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
     public void ResetCurrentToInitial()
     {
         _session.State.Current.Remove(StateId);
+        _session.Vault.RemovePrefix(SecretKeys.Current(StateId, ""));
+        _session.Try(_session.Vault.Save, "Could not save the vault");
         _session.SaveState();
         _loading = true;
         foreach (var r in Rows) r.Current = "";
@@ -149,24 +170,35 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
         if (!_loading) IsDirty = Fingerprint() != _savedFingerprint;
     }
 
-    public void Save()
+    public bool Save()
     {
         var defs = ToDefs();
-        if (_env is null)
+        var ok = _session.Try(() =>
         {
-            _session.Workspace.Globals.Clear();
-            _session.Workspace.Globals.AddRange(defs);
-            _session.Store.SaveGlobals();
-        }
-        else
-        {
-            _env.Name = Name.Trim().Length > 0 ? Name.Trim() : _env.Name;
-            _env.Variables = defs;
-            _session.Store.SaveEnvironment(_env);
-        }
+            if (_slug is null)
+            {
+                _session.Workspace.Globals.Clear();
+                _session.Workspace.Globals.AddRange(defs);
+                _session.Store.SaveGlobals();
+                return;
+            }
+            var env = Live();
+            if (env is null || !_session.Workspace.Environments.Contains(env))
+            {
+                // Deleted on disk meanwhile: write it back.
+                env = new EnvironmentDef { Slug = _slug, Name = Name };
+                _session.Workspace.Environments.Add(env);
+                _env = env;
+            }
+            env.Name = Name.Trim().Length > 0 ? Name.Trim() : env.Name;
+            env.Variables = defs;
+            _session.Store.SaveEnvironment(env);
+        }, $"Could not save {Title}");
+        if (!ok) return false;
         // Saved secrets read back as "" from the file; keep showing them from the vault.
         Load();
         Saved?.Invoke();
+        return true;
     }
 
     public event Action? Deleted;
@@ -174,9 +206,8 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
 
     public void Delete()
     {
-        if (_env is null) return;
-        if (_session.ActiveEnvironment?.Slug == _env.Slug) _session.ActiveEnvironment = null;
-        _session.Store.DeleteEnvironment(_env);
-        Deleted?.Invoke();
+        if (Live() is not { } env) return;
+        if (_session.ActiveEnvironment?.Slug == env.Slug) _session.ActiveEnvironment = null;
+        if (_session.Try(() => _session.Store.DeleteEnvironment(env), $"Could not delete {env.Name}")) Deleted?.Invoke();
     }
 }

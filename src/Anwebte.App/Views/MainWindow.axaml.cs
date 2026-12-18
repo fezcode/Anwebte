@@ -12,6 +12,9 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        AskUnsaved = unsaved => Dialogs.ChooseAsync(this, "Unsaved changes",
+            $"These have unsaved changes:\n\n{string.Join("\n", unsaved.Take(12))}{(unsaved.Count > 12 ? "\n…" : "")}\n\nSave them before closing?",
+            "Save all", "Discard", "Cancel");
         NewRequestMenu.Click += (_, _) => Vm?.SidebarVm.NewRequest();
         NewFolderMenu.Click += (_, _) => Vm?.SidebarVm.NewFolder();
         NewCollectionMenu.Click += (_, _) => Vm?.SidebarVm.NewCollection();
@@ -51,6 +54,28 @@ public partial class MainWindow : Window
         else if (ctrl && e.Key == Key.K) { e.Handled = true; SearchBox.Focus(); }
         else if (ctrl && e.Key == Key.OemComma) { e.Handled = true; OpenSettings(); }
         else if (e.Key == Key.Escape && SettingsLayer.IsVisible) { e.Handled = true; SettingsLayer.IsVisible = false; }
+    }
+
+    bool _closeConfirmed;
+
+    /// <summary>Asks what to do with unsaved items: 0 save all, 1 discard, 2 stay. Replaceable for tests.</summary>
+    public Func<IReadOnlyList<string>, Task<int>> AskUnsaved { get; set; }
+
+    /// <summary>Asks before closing with unsaved tabs or pages: save all, discard, or stay.</summary>
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (_closeConfirmed || Vm is null) return;
+        var unsaved = Vm.UnsavedItems();
+        if (unsaved.Count == 0) return;
+        e.Cancel = true;
+        var choice = await AskUnsaved(unsaved);
+        if (choice == 0 && !Vm.SaveAll()) return;
+        if (choice is 0 or 1)
+        {
+            _closeConfirmed = true;
+            Close();
+        }
     }
 
     protected override void OnClosed(EventArgs e)

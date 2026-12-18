@@ -122,7 +122,7 @@ public sealed partial class SidebarViewModel : ObservableObject
             var label = day == today ? "Today"
                 : day == today.AddDays(-1) ? "Yesterday"
                 : day.ToString(day.Year == today.Year ? "MMM d" : "MMM d, yyyy", CultureInfo.CurrentCulture);
-            History.Add(new HistoryDayViewModel(day, label, _session.History.Day(day).Count));
+            History.Add(new HistoryDayViewModel(day, label, _session.History.CountFor(day)));
         }
         SentToday = History.FirstOrDefault(h => h.Day == today)?.Count ?? 0;
     }
@@ -162,29 +162,30 @@ public sealed partial class SidebarViewModel : ObservableObject
         return _session.Workspace.Collections.FirstOrDefault() ?? Store.CreateCollection("My collection");
     }
 
-    public RequestItem NewRequest()
+    public RequestItem? NewRequest()
     {
-        var folder = TargetFolder();
-        var r = Store.CreateRequest(folder, "New request");
+        RequestItem? r = null;
+        if (!_session.Try(() => r = Store.CreateRequest(TargetFolder(), "New request"), "Could not create the request") || r is null) return null;
         Rebuild();
         Reveal(r.RelativePath);
         OpenRequest?.Invoke(r);
         return r;
     }
 
-    public FolderItem NewFolder()
+    public FolderItem? NewFolder()
     {
-        var folder = TargetFolder();
-        var f = Store.CreateFolder(folder, "New folder");
+        FolderItem? f = null;
+        if (!_session.Try(() => f = Store.CreateFolder(TargetFolder(), "New folder"), "Could not create the folder") || f is null) return null;
         Rebuild();
         var node = Reveal(f.RelativePath);
         if (node is not null) StartRename(node);
         return f;
     }
 
-    public CollectionItem NewCollection()
+    public CollectionItem? NewCollection()
     {
-        var c = Store.CreateCollection("New collection");
+        CollectionItem? c = null;
+        if (!_session.Try(() => c = Store.CreateCollection("New collection"), "Could not create the collection") || c is null) return null;
         Rebuild();
         var node = Reveal(c.RelativePath);
         if (node is not null) StartRename(node);
@@ -216,8 +217,9 @@ public sealed partial class SidebarViewModel : ObservableObject
     public void Rename(TreeNodeViewModel node, string newName)
     {
         var oldPath = node.RelativePath;
-        Store.Rename(node.Item, newName);
+        var ok = _session.Try(() => Store.Rename(node.Item, newName), $"Could not rename \"{node.Name}\"");
         Rebuild();
+        if (!ok) return;
         Renamed?.Invoke(oldPath, node.Item.RelativePath);
         Reveal(node.Item.RelativePath);
     }
@@ -228,16 +230,17 @@ public sealed partial class SidebarViewModel : ObservableObject
     public void Duplicate(TreeNodeViewModel node)
     {
         if (node.Item is not RequestItem r) return;
-        var copy = Store.Duplicate(r);
+        RequestItem? copy = null;
+        _session.Try(() => copy = Store.Duplicate(r), $"Could not duplicate \"{node.Name}\"");
         Rebuild();
-        Reveal(copy.RelativePath);
+        if (copy is not null) Reveal(copy.RelativePath);
     }
 
     public void Delete(TreeNodeViewModel node)
     {
-        Store.Delete(node.Item);
+        var ok = _session.Try(() => Store.Delete(node.Item), $"Could not delete \"{node.Name}\"");
         Rebuild();
-        Deleted?.Invoke(node.Item);
+        if (ok) Deleted?.Invoke(node.Item);
     }
 
     public void MoveNode(TreeNodeViewModel node, TreeNodeViewModel newParent, int index)
@@ -245,8 +248,9 @@ public sealed partial class SidebarViewModel : ObservableObject
         if (newParent.Item is not FolderItem folder || node.Item is CollectionItem) return;
         if (node.Item is FolderItem f && (folder == f || folder.Ancestors().Contains(f))) return;
         var oldPath = node.RelativePath;
-        Store.Move(node.Item, folder, index);
+        var ok = _session.Try(() => Store.Move(node.Item, folder, index), $"Could not move \"{node.Name}\"");
         Rebuild();
+        if (!ok) return;
         Renamed?.Invoke(oldPath, node.Item.RelativePath);
         Reveal(node.Item.RelativePath);
     }

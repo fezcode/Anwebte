@@ -46,7 +46,7 @@
     </Style>
   </UserControl.Styles>
 
-  <Grid RowDefinitions="Auto,*">
+  <Grid RowDefinitions="Auto,Auto,*">
     <Border Height="34" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
             IsVisible="{Binding Tabs.Count}">
       <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
@@ -74,14 +74,25 @@
       </ScrollViewer>
     </Border>
 
-    <ContentControl Grid.Row="1" Content="{Binding Editor}" Name="EditorContent">
+    <Border Grid.Row="1" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
+            BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <TextBlock Classes="icon" Text="&#xE783;" FontSize="14" Foreground="{DynamicResource StatusServerError}" Margin="0,0,10,0"/>
+        <TextBlock Grid.Column="1" Text="{Binding ErrorText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+      </Grid>
+    </Border>
+
+    <ContentControl Grid.Row="2" Content="{Binding Editor}" Name="EditorContent">
       <ContentControl.DataTemplates>
         <DataTemplate DataType="vm:RequestTabViewModel"><views:RequestTabView/></DataTemplate>
         <DataTemplate DataType="vm:EnvironmentEditorViewModel"><views:EnvironmentEditorView/></DataTemplate>
+        <DataTemplate DataType="vm:FolderEditorViewModel"><views:FolderEditorView/></DataTemplate>
+        <DataTemplate DataType="vm:HistoryDayPageViewModel"><views:HistoryDayView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
 
-    <StackPanel Grid.Row="1" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
+    <StackPanel Grid.Row="2" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
                 HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,40">
       <c:Mark Width="40" Height="40" HorizontalAlignment="Center" Margin="0,0,0,6"/>
       <TextBlock Text="No request open" FontFamily="{StaticResource Numeric}" FontSize="17" HorizontalAlignment="Center" Margin="0,2,0,0"/>

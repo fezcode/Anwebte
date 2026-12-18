@@ -31,6 +31,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         };
         SidebarVm.OpenEnvironment += env => OpenEnvironment(env);
         SidebarVm.OpenGlobals += () => OpenEnvironment(null);
+        SidebarVm.OpenFolder += folder =>
+        {
+            ActiveTab = null;
+            Editor = new FolderEditorViewModel(Session, folder);
+        };
+        SidebarVm.OpenHistoryDay += day =>
+        {
+            ActiveTab = null;
+            Editor = new HistoryDayPageViewModel(Session, day, item =>
+            {
+                SidebarVm.Rebuild();
+                return Open(item);
+            });
+        };
+        session.Error += message => ErrorText = message;
         SidebarVm.NewEnvironmentRequested += () => NewEnvironment();
         SidebarVm.PropertyChanged += (_, e) =>
         {
@@ -66,6 +81,34 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;
     [ObservableProperty] RequestTabViewModel? _activeTab;
+    [ObservableProperty] string? _errorText;
+
+    public void DismissError() => ErrorText = null;
+
+    /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>
+    public IReadOnlyList<string> UnsavedItems()
+    {
+        var items = Tabs.Where(t => t.IsDirty).Select(t => t.Title).ToList();
+        switch (Editor)
+        {
+            case EnvironmentEditorViewModel { IsDirty: true } env: items.Add(env.Title); break;
+            case FolderEditorViewModel { IsDirty: true } folder: items.Add(folder.Title); break;
+        }
+        return items;
+    }
+
+    /// <summary>Saves every dirty tab and the open page; true when all of them saved.</summary>
+    public bool SaveAll()
+    {
+        var ok = true;
+        foreach (var t in Tabs.Where(t => t.IsDirty).ToList()) ok &= t.Save();
+        switch (Editor)
+        {
+            case EnvironmentEditorViewModel { IsDirty: true } env: ok &= env.Save(); break;
+            case FolderEditorViewModel { IsDirty: true } folder: ok &= folder.Save(); break;
+        }
+        return ok;
+    }
 
     public ObservableCollection<RequestTabViewModel> Tabs { get; } = new();
 

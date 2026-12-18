@@ -48,6 +48,19 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public AuthEditorViewModel Auth { get; }
 
     public static IReadOnlyList<string> Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+    /// <summary>The standard methods plus this request's own when it is a custom one (PURGE, PROPFIND, ...).</summary>
+    public IReadOnlyList<string> MethodOptions => Methods.Contains(Method) ? Methods : [.. Methods, Method];
+
+    /// <summary>The method box's selection; a null from the box (an item it does not list) is ignored.</summary>
+    public string? MethodChoice
+    {
+        get => Method;
+        set
+        {
+            if (!string.IsNullOrWhiteSpace(value)) Method = value;
+        }
+    }
     public static IReadOnlyList<string> HttpVersions { get; } = ["1.1", "2", "3"];
 
     [ObservableProperty] string _method = "GET";
@@ -66,6 +79,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     [ObservableProperty] bool _hasConflict;
     [ObservableProperty] bool _isDraft;
     [ObservableProperty] bool _showCurlNotice;
+    [ObservableProperty] string _curlNotice = "";
     [ObservableProperty] ResponseViewModel? _response;
     [ObservableProperty] int _selectedSection;
 
@@ -77,7 +91,12 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public int HeaderCount => Headers.EnabledCount;
     public int ParamCount => Params.EnabledCount;
 
-    partial void OnMethodChanged(string value) => Touch();
+    partial void OnMethodChanged(string value)
+    {
+        OnPropertyChanged(nameof(MethodOptions));
+        OnPropertyChanged(nameof(MethodChoice));
+        Touch();
+    }
     partial void OnPreScriptChanged(string value) => Touch();
     partial void OnTestScriptChanged(string value) => Touch();
     partial void OnFollowRedirectsChanged(bool value) => Touch();
@@ -90,19 +109,41 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnUrlChanged(string? oldValue, string newValue)
     {
         if (_loading || _syncing) return;
-        if (CurlParser.LooksLikeCurl(newValue) && CurlParser.Parse(newValue) is { } pasted)
+        if (CurlParser.LooksLikeCurl(newValue) && CurlParser.ParseWithReport(newValue) is { } report)
         {
             _beforeCurl = ToSpec();
             _beforeCurl.Url = oldValue ?? "";
+            var pasted = report.Spec;
             pasted.Name = Item.Name;
             LoadSpec(pasted, keepSaved: true);
+            CurlNotice = DescribeCurlImport(report);
             ShowCurlNotice = true;
             Touch();
+            return;
+        }
+        if (newValue.Contains('\n') || newValue.Contains('\r'))
+        {
+            Url = newValue.Replace("\r", "").Replace("\n", "");
             return;
         }
         SyncParamsFromUrl();
         SyncPathVariables();
         Touch();
+    }
+
+    string DescribeCurlImport(CurlParseResult report)
+    {
+        var parts = new List<string> { "Imported from the pasted cURL command." };
+        if (report.MovedCredentials > 0) parts.Add("Its credentials moved to Auth; the values stay in this computer's vault, not in the file.");
+        if (report.Cookies.Count > 0 && Uri.TryCreate(report.Spec.Url, UriKind.Absolute, out var uri))
+        {
+            _session.Cookies.Store(uri, report.Cookies.Select(c => c + "; Path=/"));
+            _session.SaveCookies();
+            parts.Add(report.Cookies.Count == 1 ? "1 cookie went to the cookie jar." : $"{report.Cookies.Count} cookies went to the cookie jar.");
+        }
+        if (report.DroppedHeaders.Count > 0)
+            parts.Add($"Left out {string.Join(", ", report.DroppedHeaders)} (credentials); add them through an environment variable.");
+        return string.Join(" ", parts);
     }
 
     public void UndoCurlPaste()
@@ -202,7 +243,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         Name = Item.Name,
         Description = _loaded.Description,
-        Method = Method.Trim().ToUpperInvariant(),
+        Method = (Method ?? "GET").Trim().ToUpperInvariant(),
         Url = Url,
         Params = Params.ToRows(),
         PathVariables = PathVariables.ToRows(),
@@ -221,26 +262,16 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },
     };
 
-    public void Save()
+    /// <summary>Saves to disk; a failure is reported through the session and the tab stays dirty.</summary>
+    public bool Save()
     {
         var spec = ToSpec();
-        if (IsDraft || _session.Workspace.Find(RelativePath) is not RequestItem)
-        {
-            var parentPath = RelativePath.Contains('/') ? RelativePath[..RelativePath.LastIndexOf('/')] : "";
-            var parent = _session.Workspace.Find(parentPath) as FolderItem
-                         ?? _session.Workspace.Collections.FirstOrDefault()
-                         ?? _session.Store.CreateCollection("My collection");
-            _item = _session.Store.CreateRequest(parent, spec.Name, spec);
-            RelativePath = _item.RelativePath;
-            IsDraft = false;
-        }
-        else
-        {
-            var item = Item;
-            item.Spec = spec;
-            _session.Store.Save(item);
-            _item = item;
-        }
+        RequestItem? saved = null;
+        var ok = _session.Try(() => saved = SaveCore(spec), $"Could not save \"{spec.Name}\"");
+        if (!ok || saved is null) return false;
+        _item = saved;
+        RelativePath = saved.RelativePath;
+        IsDraft = false;
         _loaded = spec.Clone();
         _savedFingerprint = Fingerprint(spec);
         ShowCurlNotice = false;
@@ -248,6 +279,25 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         HasConflict = false;
         IsDirty = false;
         OnPropertyChanged(nameof(Title));
+        return true;
+    }
+
+    RequestItem SaveCore(RequestSpec spec)
+    {
+        if (IsDraft || _session.Workspace.Find(RelativePath) is not RequestItem)
+        {
+            var parentPath = RelativePath.Contains('/') ? RelativePath[..RelativePath.LastIndexOf('/')] : "";
+            var parent = _session.Workspace.Find(parentPath) as FolderItem
+                         ?? _session.Workspace.Collections.FirstOrDefault()
+                         ?? _session.Store.CreateCollection("My collection");
+            return _session.Store.CreateRequest(parent, spec.Name, spec);
+        }
+        var item = Item;
+        var previous = item.Spec;
+        item.Spec = spec;
+        try { _session.Store.Save(item); }
+        catch { item.Spec = previous; throw; }
+        return item;
     }
 
     [RelayCommand]
@@ -258,7 +308,12 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         _cts = new CancellationTokenSource();
         try
         {
-            var result = await _session.SendAsync(Item, ToSpec(), _cts.Token);
+            ResponseResult result;
+            try { result = await _session.SendAsync(Item, ToSpec(), _cts.Token); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                result = new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = Method, ResolvedUrl = Url };
+            }
             Response?.Dispose();
             var response = new ResponseViewModel(result);
             Response = response;

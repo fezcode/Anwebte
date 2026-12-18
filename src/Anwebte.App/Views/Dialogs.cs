@@ -21,6 +21,22 @@ public static class Dialogs
         return result;
     }
 
+    /// <summary>Three-way choice; returns the index of the button pressed (the last one on Escape or close).</summary>
+    public static async Task<int> ChooseAsync(Window owner, string title, string message, string primary, string secondary, string cancel)
+    {
+        var result = 2;
+        var dialog = Shell(title, 460);
+        var a = new Button { Content = primary, Classes = { "signal" }, IsDefault = true };
+        var b = new Button { Content = secondary, Classes = { "text" } };
+        var c = new Button { Content = cancel, Classes = { "text" }, IsCancel = true };
+        a.Click += (_, _) => { result = 0; dialog.Close(); };
+        b.Click += (_, _) => { result = 1; dialog.Close(); };
+        c.Click += (_, _) => { result = 2; dialog.Close(); };
+        dialog.Content = Body(title, new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Classes = { "muted" } }, c, b, a);
+        await dialog.ShowDialog(owner);
+        return result;
+    }
+
     public static async Task<string?> PromptAsync(Window owner, string title, string label, string initial, string confirmText)
     {
         string? result = null;

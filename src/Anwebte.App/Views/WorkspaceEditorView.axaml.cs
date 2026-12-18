@@ -33,4 +33,6 @@ public partial class WorkspaceEditorView : UserControl
     }
 
     void NewRequestClick(object? sender, RoutedEventArgs e) => Vm?.SidebarVm.NewRequest();
+
+    void DismissErrorClick(object? sender, RoutedEventArgs e) => Vm?.DismissError();
 }

@@ -27,6 +27,14 @@ public partial class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // Last line of defence: an unexpected error is shown in the window it happened in, never a crash
+            // that throws away unsaved tabs.
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                e.Handled = true;
+                var window = desktop.Windows.OfType<Views.MainWindow>().FirstOrDefault(w => w.IsActive) ?? desktop.Windows.OfType<Views.MainWindow>().FirstOrDefault();
+                if (window?.DataContext is MainWindowViewModel vm) vm.ErrorText = $"Something went wrong: {e.Exception.Message}";
+            };
             var paths = AppPaths.FromEnvironment();
             var settings = AppSettings.Load(paths);
             AppSettings.Current = settings;
