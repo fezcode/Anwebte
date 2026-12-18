@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Version 0.9.0" src="https://img.shields.io/badge/version-0.9.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-F2C230?labelColor=23271F&style=flat-square">
   <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
