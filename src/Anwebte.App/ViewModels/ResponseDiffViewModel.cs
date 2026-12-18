@@ -41,10 +41,11 @@ public sealed partial class ResponseDiffViewModel : ObservableObject
 
     /// <summary>Builds the sources for a response: previous response in the tab, the request's examples, its recent history.</summary>
     public static ResponseDiffViewModel For(ResponseViewModel response, (string Text, string Language)? previous,
-        IReadOnlyList<ExampleSpec> examples, IEnumerable<HistoryEntry> history)
+        IReadOnlyList<ExampleSpec> examples, IEnumerable<HistoryEntry> history, Core.Run.Snapshot? snapshot = null)
     {
         var sources = new List<DiffSource>();
         if (previous is { } p) sources.Add(new DiffSource("Previous response", p.Text, p.Language));
+        if (snapshot is not null) sources.Add(new DiffSource("Snapshot", snapshot.Body, snapshot.Language));
         foreach (var e in examples) sources.Add(new DiffSource("Example: " + e.Name, e.Body, e.Language));
         foreach (var h in history.Where(h => h.BodyHead is not null).Take(10))
             sources.Add(new DiffSource($"History: {h.At.LocalDateTime:MMM d HH:mm:ss} · {(h.Status?.ToString() ?? "error")}", h.BodyHead!, response.Language));

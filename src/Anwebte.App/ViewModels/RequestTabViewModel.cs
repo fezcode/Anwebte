@@ -36,6 +36,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
         LoadSpec(item.Spec);
         _ = ReloadExamplesAsync();
+        LoadSnapshotState();
     }
 
     public string RelativePath { get; set; }
@@ -289,6 +290,51 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public ChecksEditorViewModel Checks { get; } = new();
+
+    // ---- snapshot ----
+
+    [ObservableProperty] bool _hasSnapshot;
+    [ObservableProperty] string _snapshotIgnore = "";
+    [ObservableProperty] string _snapshotInfo = "";
+
+    /// <summary>A live, readable response of a saved request can be approved as the snapshot later sends must match.</summary>
+    public bool CanApproveSnapshot => CanSaveExample;
+
+    void LoadSnapshotState()
+    {
+        if (IsDraft) { HasSnapshot = false; return; }
+        var snap = _session.Store.LoadSnapshot(Item);
+        HasSnapshot = snap is not null;
+        SnapshotIgnore = snap is null ? "" : string.Join(", ", snap.Ignore);
+        SnapshotInfo = snap is null ? "" : $"Approved {snap.Approved.LocalDateTime:MMM d, HH:mm} · status {snap.Status} · {snap.Language}";
+    }
+
+    static IEnumerable<string> IgnoreList(string text) => text.Split([',', '\n', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    public async Task ApproveSnapshotAsync()
+    {
+        if (!CanApproveSnapshot || Response is not { } response) return;
+        var item = Item;
+        var snap = Core.Run.SnapshotFiles.From(response.Result, IgnoreList(SnapshotIgnore));
+        if (response.RawText is { } text) snap.Body = text;
+        try { await Task.Run(() => _session.Store.SaveSnapshot(item, snap)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _session.ReportError("Could not save the snapshot: " + e.Message); return; }
+        LoadSnapshotState();
+    }
+
+    public void SaveSnapshotIgnore()
+    {
+        if (_session.Store.LoadSnapshot(Item) is not { } snap) return;
+        snap.Ignore = IgnoreList(SnapshotIgnore).ToList();
+        _session.Try(() => _session.Store.SaveSnapshot(Item, snap), "Could not save the snapshot");
+        LoadSnapshotState();
+    }
+
+    public void RemoveSnapshot()
+    {
+        _session.Try(() => _session.Store.DeleteSnapshot(Item), "Could not remove the snapshot");
+        LoadSnapshotState();
+    }
     public int ChecksCount => Checks.Count;
 
     /// <summary>For the {{variable}} hover: value and scope now, and after a send where it came from, who set it and where it was used.</summary>
@@ -412,6 +458,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     partial void OnResponseChanged(ResponseViewModel? value)
     {
         OnPropertyChanged(nameof(CanSaveExample));
+        OnPropertyChanged(nameof(CanApproveSnapshot));
         if (value is not null) value.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ResponseViewModel.IsLarge)) OnPropertyChanged(nameof(CanSaveExample)); };
     }
 
@@ -477,19 +524,21 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         IReadOnlyList<ExampleSpec> examples = [];
         IEnumerable<Core.State.HistoryEntry> history = [];
+        Core.Run.Snapshot? snapshot = null;
         try
         {
             examples = _session.Store.Examples(Item);
+            snapshot = _session.Store.LoadSnapshot(Item);
             // Earlier sends of this same request (method and URL without query), newest first; never the one just made.
             var key = UrlKey(response.Result.ResolvedUrl);
             history = _session.History.Days().OrderByDescending(d => d).Take(7)
                 .SelectMany(d => _session.History.Day(d).Reverse())
                 .Where(h => h.At < started && h.Method == response.Result.Method && UrlKey(h.Url) == key);
-            return ResponseDiffViewModel.For(response, previous, examples, history.Take(10).ToList());
+            return ResponseDiffViewModel.For(response, previous, examples, history.Take(10).ToList(), snapshot);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
         {
-            return ResponseDiffViewModel.For(response, previous, examples, []);
+            return ResponseDiffViewModel.For(response, previous, examples, [], snapshot);
         }
     }
 

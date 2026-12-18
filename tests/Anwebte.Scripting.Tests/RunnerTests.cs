@@ -162,3 +162,39 @@ public sealed class RunnerTests : IAsyncLifetime, IDisposable
         Assert.Equal(["A"], result.Steps.Select(Sent));
     }
 }
+
+public sealed class SnapshotRunTests : IAsyncLifetime, IDisposable
+{
+    readonly TempDir _dir = new();
+    EchoServer _server = null!;
+
+    public async Task InitializeAsync() => _server = await EchoServer.StartAsync();
+    public async Task DisposeAsync() => await _server.DisposeAsync();
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task Snapshot_RunsInPipelineAndRunner()
+    {
+        var ws = WorkspaceStore.Create(_dir.File("ws"), "W");
+        var vault = SecretVault.Load(_dir.File("v.bin"), new FakeProtector());
+        var store = new WorkspaceStore(ws, vault);
+        var jar = new CookieJar();
+        var c = store.CreateCollection("C");
+        var r = store.CreateRequest(c, "Echo", new RequestSpec { Url = _server.Url + "/echo?v=1" });
+        var pipeline = new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, _dir.File("tmp")), vault, jar, ws.Root, store.LoadSnapshot);
+
+        var first = await pipeline.RunAsync(r, r.Spec, new SendOptions(new VariableScopes()), CancellationToken.None);
+        Assert.Empty(first.Tests);
+        store.SaveSnapshot(r, SnapshotFiles.From(first.Response, ["$.headers"]));
+
+        var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault);
+        var same = await runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None);
+        Assert.True(same.Steps.Single().Tests.Single().Passed, same.Steps.Single().Tests.Single().Error);
+
+        r.Spec.Url = _server.Url + "/echo?v=2";
+        var changed = await runner.RunAsync(new RunOptions([r.RelativePath]), null, CancellationToken.None);
+        var t = changed.Steps.Single().Tests.Single();
+        Assert.False(t.Passed);
+        Assert.Contains("$.query", t.Error);
+    }
+}

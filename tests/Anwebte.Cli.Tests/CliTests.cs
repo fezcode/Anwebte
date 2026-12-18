@@ -142,3 +142,32 @@ public sealed class CliTests : IAsyncLifetime, IDisposable
         Assert.Matches(@"^\d+\.\d+\.\d+", voutput.Trim());
     }
 }
+
+public sealed class CliSnapshotTests : IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-snap", Guid.NewGuid().ToString("N"));
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public async Task Snapshot_RunsInCli()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var app = b.Build();
+        app.Map("/v", () => Results.Json(new { version = 2 }));
+        await app.StartAsync();
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "W");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new PassThrough()));
+        var r = store.CreateRequest(store.CreateCollection("API"), "Version", new RequestSpec { Url = app.Urls.First() + "/v" });
+        store.SaveSnapshot(r, new Anwebte.Core.Run.Snapshot { Status = 200, ContentType = "application/json", Language = "json", Body = """{"version":1}""" });
+        var o = new StringWriter();
+        var code = await Program.Run(["run", root, "--collection", "API"], o, new StringWriter(), new Dictionary<string, string>());
+        Assert.Equal(1, code);
+        Assert.Contains("FAIL  response matches snapshot", o.ToString());
+        Assert.Contains("$.version: was 1, now 2", o.ToString());
+    }
+
+    sealed class PassThrough : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+}

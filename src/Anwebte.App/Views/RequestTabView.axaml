@@ -101,6 +101,15 @@
               <Separator/>
               <Button Classes="text" Content="Save response as example…" IsEnabled="{Binding CanSaveExample}" Click="SaveExampleClick"
                       HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+              <Separator/>
+              <TextBlock Classes="groupLabel" Text="Snapshot"/>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" Text="{Binding SnapshotInfo}" IsVisible="{Binding HasSnapshot}"/>
+              <TextBlock Classes="muted" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding !HasSnapshot}"
+                         Text="Approve a response and every later send, run and CLI run checks it still matches (ignored paths aside)."/>
+              <Button Classes="text" Content="Approve response as snapshot" IsEnabled="{Binding CanApproveSnapshot}" Click="ApproveSnapshotClick"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
+              <Button Classes="text" Content="Remove snapshot" IsVisible="{Binding HasSnapshot}" Click="RemoveSnapshotClick"
+                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"/>
             </StackPanel>
           </Flyout>
         </Button.Flyout>
@@ -245,6 +254,15 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
+            <StackPanel Spacing="4" Margin="0,14,0,0" IsVisible="{Binding #Root.((vm:RequestTabViewModel)DataContext).HasSnapshot}">
+              <TextBlock Classes="groupLabel" Text="Snapshot"/>
+              <TextBlock Classes="faint" FontSize="12" Text="{Binding #Root.((vm:RequestTabViewModel)DataContext).SnapshotInfo}"/>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBox Classes="cell" FontFamily="{StaticResource Mono}" Watermark="Paths to ignore, e.g. $.id, $..updatedAt"
+                         Text="{Binding #Root.((vm:RequestTabViewModel)DataContext).SnapshotIgnore}"/>
+                <Button Grid.Column="1" Classes="text" Content="Save" Click="SaveSnapshotIgnoreClick"/>
+              </Grid>
+            </StackPanel>
           </StackPanel>
         </ScrollViewer>
       </TabItem>

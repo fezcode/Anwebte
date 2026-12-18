@@ -121,4 +121,18 @@ public partial class RequestTabView : UserControl
     {
         if ((sender as Control)?.DataContext is { } row) (DataContext as RequestTabViewModel)?.Checks.Remove(row);
     }
+
+    async void ApproveSnapshotClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ExamplesButton.Flyout?.Hide();
+        if (DataContext is RequestTabViewModel tab) await tab.ApproveSnapshotAsync();
+    }
+
+    void RemoveSnapshotClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ExamplesButton.Flyout?.Hide();
+        (DataContext as RequestTabViewModel)?.RemoveSnapshot();
+    }
+
+    void SaveSnapshotIgnoreClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.SaveSnapshotIgnore();
 }

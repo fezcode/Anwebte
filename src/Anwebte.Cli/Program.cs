@@ -214,7 +214,8 @@ public static class Program
         foreach (var m in missing.Distinct()) Say($"  note: no value for the secret variable \"{m}\" (set ANWEBTE_SECRET_{Normalize(m)} or use --secrets)");
 
         var jar = new CookieJar();
-        var pipeline = new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, Path.Combine(temp, "bodies")), vault, jar, root);
+        var store = new WorkspaceStore(ws, vault);
+        var pipeline = new SendPipeline(new JintScriptEngine(), new HttpEngine(jar, Path.Combine(temp, "bodies")), vault, jar, root, store.LoadSnapshot);
         var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault);
         var iterations = o.Iterations ?? (data is { Count: > 0 } ? data.Count : 1);
         var cli = o.Reporters.Contains("cli");

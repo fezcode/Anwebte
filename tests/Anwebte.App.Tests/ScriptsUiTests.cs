@@ -178,3 +178,36 @@ public class ScriptsUiTests : IDisposable
         w.Close();
     }
 }
+
+public class SnapshotUiTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task Snapshot_ApproveFromTab_ThenChecked()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var s = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = s.Store.CreateRequest(s.Store.CreateCollection("C"), "R", new RequestSpec { Url = server.Url + "/echo?v=1" });
+        var tab = new RequestTabViewModel(s, r);
+        Assert.False(tab.CanApproveSnapshot);
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.True(tab.CanApproveSnapshot);
+        await tab.ApproveSnapshotAsync();
+        Assert.True(tab.HasSnapshot);
+        tab.SnapshotIgnore = "$.query";
+        tab.SaveSnapshotIgnore();
+        Assert.Equal(["$.query"], s.Store.LoadSnapshot(r)!.Ignore);
+        tab.Url = server.Url + "/echo?v=2";
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.Contains(tab.Response!.Tests, t => t.Name == "response matches snapshot" && t.Passed);
+        Assert.Contains(tab.Response.Diff!.Sources, x => x.Label == "Snapshot");
+        tab.RemoveSnapshot();
+        Assert.False(tab.HasSnapshot);
+        Assert.Null(s.Store.LoadSnapshot(r));
+    }
+}
