@@ -335,3 +335,61 @@ public sealed class CliGrpcTests : IAsyncLifetime, IDisposable
         Assert.Contains("2 messages received", o.ToString());
     }
 }
+
+public sealed class CliContractTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    WebApplication _app = null!;
+
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.Map("/users/{id}", (string id) => Results.Json(new { id, name = 42 }));
+        await _app.StartAsync();
+    }
+
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Contract_Runner_And_Cli()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var api = Path.Combine(root, "api.yaml");
+        File.WriteAllText(api, $$"""
+            openapi: 3.0.0
+            info: { title: Users, version: '1' }
+            servers: [{ url: '{{_app.Urls.First()}}' }]
+            paths:
+              /users/{id}:
+                get:
+                  operationId: getUser
+                  parameters: [{ name: id, in: path, required: true, schema: { type: string, example: '7' } }]
+                  responses:
+                    '200':
+                      description: a user
+                      content:
+                        application/json:
+                          schema:
+                            type: object
+                            required: [id, name]
+                            properties: { id: { type: string }, name: { type: string } }
+            """);
+        Anwebte.Core.Interop.Importers.ImportFile(api, store);
+
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(["run", root, "--collection", "Users"], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult();
+        // name is 42, not a string: the contract test fails the run.
+        Assert.True(code == 1, o.ToString() + e);
+        Assert.Contains("Contract: 200 from GET /users/{id}", o.ToString());
+        Assert.Contains("name", o.ToString());
+    }
+}

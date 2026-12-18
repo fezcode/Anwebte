@@ -62,6 +62,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     Protocols.Grpc.GrpcResolver? _grpc;
     /// <summary>gRPC methods by .proto files or reflection, cached for the session.</summary>
     public Protocols.Grpc.GrpcResolver Grpc => _grpc ??= new Protocols.Grpc.GrpcResolver(Workspace.Root);
+    Core.Run.ContractCheck? _contracts;
+    /// <summary>Contract checks for collections linked to an OpenAPI file (documents cached by file time).</summary>
+    public Core.Run.ContractCheck Contracts => _contracts ??= new Core.Run.ContractCheck(Workspace.Root);
     public Core.Run.IGrpcSender GrpcSender => new Protocols.Grpc.GrpcSender(Engine, Vault, Workspace.Root, Grpc);
     string CookiesFile => Path.Combine(StateDir, "cookies.piml");
 
@@ -160,7 +163,7 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
     public async Task<Core.Run.SendOutcome> SendAsync(RequestItem item, RequestSpec editing, CancellationToken ct)
     {
         var env = ActiveEnvironment;
-        var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root, Store.LoadSnapshot, GrpcSender);
+        var pipeline = new Core.Run.SendPipeline(Scripts, Engine, Vault, Cookies, Workspace.Root, Store.LoadSnapshot, GrpcSender, Contracts);
         var scopes = ScopesFor(item);
         // Scripts are synchronous JavaScript: run the whole pipeline on the thread pool so the window never waits on them.
         var outcome = await Task.Run(() => pipeline.RunAsync(item, editing, new Core.Run.SendOptions(scopes, env), ct), ct).ConfigureAwait(false);

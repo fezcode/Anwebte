@@ -21,6 +21,7 @@ public static class FolderFileCodec
         RequestFileCodec.PutText(root, "description", folder.Description, b + ".description.md", sidecars);
         if (RequestFileCodec.WriteAuth(folder.Auth) is { } auth) root.Add("auth", auth);
         if (folder.Variables.Count > 0) root.Add("variables", VariablesCodec.Write(folder.Variables));
+        if (folder is CollectionItem { OpenApi.Length: > 0 } linked) root.Add("openapi", new PimlString(linked.OpenApi));
         var scripts = RequestFileCodec.WriteScripts(folder.Scripts, b, sidecars);
         if (scripts.Count > 0) root.Add("scripts", scripts);
         if (folder.Children.Count > 0)
@@ -40,6 +41,7 @@ public static class FolderFileCodec
         folder.Description = RequestFileCodec.ReadText(root, "description", readSidecar);
         if (Obj(root, "auth") is { } auth) folder.Auth = RequestFileCodec.ReadAuth(auth);
         folder.Variables = VariablesCodec.Read(root);
+        if (folder is CollectionItem collection) collection.OpenApi = Str(root, "openapi") ?? "";
         if (Obj(root, "scripts") is { } scripts)
         {
             folder.Scripts.Pre = RequestFileCodec.ReadText(scripts, "pre", readSidecar);

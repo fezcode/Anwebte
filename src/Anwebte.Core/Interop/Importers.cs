@@ -21,7 +21,7 @@ public static class Importers
         if (OpenApi.OpenApiDocument.LooksLikeOpenApi(text))
         {
             if (new FileInfo(path).Length > OpenApi.OpenApiDocument.MaxBytes) throw new ImportException("The document is larger than 5 MB.");
-            return OpenApi.OpenApiImporter.Import(OpenApi.OpenApiDocument.Load(path), store);
+            return OpenApi.OpenApiImporter.Import(OpenApi.OpenApiDocument.Load(path), store, path);
         }
         if (!LooksLikeWsdl(text)) return Import(text, store);
         var dir = Path.GetDirectoryName(Path.GetFullPath(path))!;

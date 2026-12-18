@@ -235,6 +235,42 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         throw first!;
     }
 
+    /// <summary>The node's collection as the store has it now (the file watcher may have reloaded the workspace since the tree was built).</summary>
+    CollectionItem? Current(TreeNodeViewModel node) => node.Item is CollectionItem c
+        ? Session.Store.Workspace.Collections.FirstOrDefault(x => x.Slug == c.Slug) ?? c : null;
+
+    /// <summary>Re-reads the collection's OpenAPI file and updates its requests, keeping the user's edits.</summary>
+    public async Task SyncOpenApiAsync(TreeNodeViewModel node)
+    {
+        if (Current(node) is not { } c || Core.Interop.OpenApi.OpenApiSync.SourcePath(Session.Store, c) is not { } path) return;
+        try
+        {
+            var report = await Task.Run(() => Core.Interop.OpenApi.OpenApiSync.Sync(c, Session.Store, Core.Interop.OpenApi.OpenApiDocument.Load(path)));
+            SidebarVm.Rebuild();
+            InfoText = report.Summary();
+        }
+        catch (Exception e) when (e is Core.Interop.ImportException or IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "Could not sync with OpenAPI: " + e.Message;
+        }
+    }
+
+    /// <summary>Writes the collection as an OpenAPI 3.1 file (no auth values).</summary>
+    public async Task ExportOpenApiAsync(TreeNodeViewModel node, string path)
+    {
+        if (Current(node) is not { } c) return;
+        try
+        {
+            var text = await Task.Run(() => Core.Interop.OpenApi.OpenApiExporter.Export(c, Session.Store));
+            await File.WriteAllTextAsync(path, text);
+            InfoText = $"Exported {c.Name} as OpenAPI 3.1.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ErrorText = "Could not export: " + e.Message;
+        }
+    }
+
     /// <summary>Names of open tabs and the open page that have unsaved changes.</summary>
     public IReadOnlyList<string> UnsavedItems()
     {

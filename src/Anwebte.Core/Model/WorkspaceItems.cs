@@ -46,4 +46,6 @@ public class FolderItem : WorkspaceItem
 public sealed class CollectionItem : FolderItem
 {
     public override string RelativePath => "collections/" + Slug;
+    /// <summary>The OpenAPI file this collection was generated from (workspace-relative, or absolute): sync and contract checks.</summary>
+    public string OpenApi { get; set; } = "";
 }

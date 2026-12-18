@@ -23,7 +23,7 @@ public sealed record SendOutcome(
 /// caller to persist (see <see cref="VariablePersistence"/>).
 /// </summary>
 public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, SecretVault vault, CookieJar cookies, string workspaceRoot,
-    Func<RequestItem, Snapshot?>? snapshots = null, IGrpcSender? grpc = null)
+    Func<RequestItem, Snapshot?>? snapshots = null, IGrpcSender? grpc = null, ContractCheck? contracts = null)
 {
     public async Task<SendOutcome> RunAsync(RequestItem item, RequestSpec editing, SendOptions options, CancellationToken ct)
     {
@@ -112,6 +112,23 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
             var (changes, captureConsole) = CaptureRunner.Run(captures, response, scopes, body);
             ctx.Changes.AddRange(changes);
             console.AddRange(captureConsole);
+        }
+
+        // Contract: a request generated from a linked OpenAPI file is checked against its documented response.
+        if (contracts is not null && !response.IsError && contracts.For(item, response) is { } contract)
+        {
+            if (contract.Failure is not null || contract.Schema is null)
+                ctx.Tests.Add(new TestResult(contract.Name, contract.Failure is null, contract.Failure, "contract"));
+            else
+            {
+                var source = $"pm.test(\"__contract\", () => pm.response.to.have.jsonSchema(JSON.parse({System.Text.Json.JsonSerializer.Serialize(contract.Schema)})));";
+                var before = ctx.Tests.Count;
+                var o = await scripts.RunAsync(new ScriptRun("contract", source), ctx, ct).ConfigureAwait(false);
+                var produced = ctx.Tests.Skip(before).ToList();
+                ctx.Tests.RemoveRange(before, produced.Count);
+                var t = produced.FirstOrDefault(p => p.Name == "__contract");
+                ctx.Tests.Add(new TestResult(contract.Name, t?.Passed ?? false, t is null ? (o.Error ?? "the contract could not be checked") : t.Error, "contract"));
+            }
         }
 
         // An approved snapshot is one more check, after everything else.

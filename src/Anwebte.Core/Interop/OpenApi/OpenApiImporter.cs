@@ -14,33 +14,21 @@ public static class OpenApiImporter
     static readonly string[] Methods = ["get", "put", "post", "delete", "options", "head", "patch", "trace"];
     static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
-    public static ImportReport Import(OpenApiDocument doc, WorkspaceStore store)
+    /// <summary>One operation as the document describes it.</summary>
+    public sealed record GeneratedOperation(string? Tag, string Name, RequestSpec Spec, IReadOnlyList<ExampleSpec> Examples);
+
+    public sealed record GeneratedApi(string Name, string Description, string BaseUrl, AuthSpec? Auth,
+        IReadOnlyDictionary<string, string> TagDescriptions, IReadOnlyList<GeneratedOperation> Operations, IReadOnlyList<string> Notes);
+
+    public static GeneratedApi Generate(OpenApiDocument doc)
     {
         var root = doc.Root;
         if (!doc.IsOpenApi3 && !doc.IsSwagger2) throw new ImportException("This is not an OpenAPI 3 or Swagger 2.0 document.");
-        var report = new ImportReport();
         var info = root["info"] as JsonObject;
-        var collection = store.CreateCollection(Str(info?["title"]) ?? "API");
-        report.Collections++;
-        collection.Description = Str(info?["description"]) ?? "";
-        collection.Variables.Add(new VariableDef("baseUrl", BaseUrl(doc)));
         var globalSecurity = root["security"] as JsonArray;
-        if (AuthFor(doc, globalSecurity) is { } globalAuth) collection.Auth = globalAuth;
-        store.SaveFolder(collection);
-
-        var tagDescriptions = (root["tags"] as JsonArray)?.OfType<JsonObject>()
-            .Where(t => Str(t["name"]) is not null).ToDictionary(t => Str(t["name"])!, t => Str(t["description"]) ?? "") ?? [];
-        var folders = new Dictionary<string, FolderItem>();
-        FolderItem FolderFor(string? tag)
-        {
-            if (tag is null) return collection;
-            if (folders.TryGetValue(tag, out var f)) return f;
-            f = store.CreateFolder(collection, tag);
-            report.Folders++;
-            if (tagDescriptions.TryGetValue(tag, out var d) && d.Length > 0) { f.Description = d; store.SaveFolder(f); }
-            return folders[tag] = f;
-        }
-
+        var tags = (root["tags"] as JsonArray)?.OfType<JsonObject>()
+            .Where(t => Str(t["name"]) is not null).GroupBy(t => Str(t["name"])!).ToDictionary(g => g.Key, g => Str(g.First()["description"]) ?? "") ?? [];
+        var operations = new List<GeneratedOperation>();
         foreach (var (path, pathNode) in root["paths"] as JsonObject ?? [])
         {
             if (Deref(doc, pathNode) is not JsonObject pathItem) continue;
@@ -50,13 +38,35 @@ public static class OpenApiImporter
                 if (pathItem[method] is not JsonObject op) continue;
                 var tag = (op["tags"] as JsonArray)?.Select(Str).FirstOrDefault(t => t is not null);
                 var name = Str(op["summary"]) ?? Str(op["operationId"]) ?? $"{method.ToUpperInvariant()} {path}";
-                var spec = Request(doc, method, path, op, shared, globalSecurity);
-                var item = store.CreateRequest(FolderFor(tag), name, spec);
-                report.Requests++;
-                foreach (var example in Examples(doc, op)) { store.SaveExample(item, example); report.Examples++; }
+                operations.Add(new GeneratedOperation(tag, name, Request(doc, method, path, op, shared, globalSecurity), Examples(doc, op).ToList()));
             }
         }
-        report.Warnings.AddRange(doc.Notes);
+        return new GeneratedApi(Str(info?["title"]) ?? "API", Str(info?["description"]) ?? "", BaseUrl(doc), AuthFor(doc, globalSecurity), tags, operations, doc.Notes.ToList());
+    }
+
+    /// <param name="source">Where the document was read from, kept as the collection's link (workspace-relative when inside it).</param>
+    public static ImportReport Import(OpenApiDocument doc, WorkspaceStore store, string? source = null)
+    {
+        var api = Generate(doc);
+        var report = new ImportReport();
+        var collection = store.CreateCollection(api.Name);
+        report.Collections++;
+        collection.Description = api.Description;
+        collection.Variables.Add(new VariableDef("baseUrl", api.BaseUrl));
+        if (api.Auth is { } auth) collection.Auth = auth;
+        if (source is not null) collection.OpenApi = OpenApiSync.LinkFor(store, source);
+        store.SaveFolder(collection);
+        var prints = new Dictionary<string, OpenApiSync.Fingerprint>();
+        foreach (var op in api.Operations)
+        {
+            var folder = OpenApiSync.FolderFor(store, collection, op.Tag, api.TagDescriptions, report);
+            var item = store.CreateRequest(folder, op.Name, op.Spec);
+            report.Requests++;
+            foreach (var example in op.Examples) { store.SaveExample(item, example); report.Examples++; }
+            prints[op.Spec.Operation] = OpenApiSync.Fingerprint.Of(op.Spec);
+        }
+        OpenApiSync.WriteFingerprints(store, collection, prints);
+        report.Warnings.AddRange(api.Notes);
         return report;
     }
 

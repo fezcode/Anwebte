@@ -131,6 +131,21 @@ public partial class SidebarView : UserControl
         if (file?.TryGetLocalPath() is { } path) main.ExportCollection(n, path, includeSecrets: choice == 1);
     }
 
+    async void MenuExportOpenApi(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is not { } n || TopLevel.GetTopLevel(this) is not Window owner || owner.DataContext is not MainWindowViewModel main) return;
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Export as OpenAPI 3.1", SuggestedFileName = n.Name + ".openapi.json", DefaultExtension = "json",
+        });
+        if (file?.TryGetLocalPath() is { } path) await main.ExportOpenApiAsync(n, path);
+    }
+
+    async void MenuSyncOpenApi(object? sender, RoutedEventArgs e)
+    {
+        if (MenuNode(sender) is { } n && TopLevel.GetTopLevel(this) is Window { DataContext: MainWindowViewModel main }) await main.SyncOpenApiAsync(n);
+    }
+
     async void MenuCopyCurl(object? sender, RoutedEventArgs e)
     {
         if (MenuNode(sender) is not { Item: Anwebte.Core.Model.RequestItem r } || TopLevel.GetTopLevel(this) is not Window owner
