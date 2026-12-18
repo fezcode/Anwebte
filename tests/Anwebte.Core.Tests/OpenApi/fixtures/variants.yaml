@@ -1,0 +1,64 @@
+openapi: 3.1.0
+info: { title: Variants, version: '1' }
+servers:
+  - url: http://localhost:{port}/{base}
+    variables:
+      port: { default: '8080' }
+      base: { default: v2 }
+paths:
+  /tree:
+    post:
+      operationId: postTree
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Node' }
+      responses:
+        '200':
+          description: ok
+          content:
+            application/json:
+              schema: { $ref: './refs/shared.yaml#/Shape' }
+  /upload:
+    post:
+      operationId: upload
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+                note: { type: string }
+      responses:
+        default: { description: anything }
+  /choice:
+    get:
+      operationId: choice
+      responses:
+        '200':
+          description: one of
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - { type: object, properties: { cat: { type: boolean } } }
+                  - { type: object, properties: { dog: { type: boolean } } }
+  /remote:
+    get:
+      operationId: remote
+      responses:
+        '200':
+          description: remote ref
+          content:
+            application/json:
+              schema: { $ref: 'https://example.com/schemas/x.json' }
+components:
+  schemas:
+    Node:
+      type: object
+      properties:
+        name: { type: [string, 'null'] }
+        children:
+          type: array
+          items: { $ref: '#/components/schemas/Node' }

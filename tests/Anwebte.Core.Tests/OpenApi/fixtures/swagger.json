@@ -1,0 +1,36 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "Legacy", "version": "2" },
+  "host": "legacy.example",
+  "basePath": "/api",
+  "schemes": ["https"],
+  "securityDefinitions": { "key": { "type": "apiKey", "name": "X-Api-Key", "in": "header" } },
+  "security": [{ "key": [] }],
+  "paths": {
+    "/users/{id}": {
+      "put": {
+        "operationId": "updateUser",
+        "consumes": ["application/json"],
+        "parameters": [
+          { "name": "id", "in": "path", "required": true, "type": "string" },
+          { "name": "body", "in": "body", "schema": { "$ref": "#/definitions/User" } }
+        ],
+        "responses": { "200": { "description": "ok", "schema": { "$ref": "#/definitions/User" } } }
+      }
+    },
+    "/login": {
+      "post": {
+        "operationId": "login",
+        "consumes": ["application/x-www-form-urlencoded"],
+        "parameters": [
+          { "name": "user", "in": "formData", "type": "string" },
+          { "name": "pass", "in": "formData", "type": "string" }
+        ],
+        "responses": { "200": { "description": "ok" } }
+      }
+    }
+  },
+  "definitions": {
+    "User": { "type": "object", "properties": { "id": { "type": "string", "format": "uuid" }, "email": { "type": "string", "format": "email" }, "roles": { "type": "array", "items": { "type": "string", "enum": ["admin", "user"] } } } }
+  }
+}

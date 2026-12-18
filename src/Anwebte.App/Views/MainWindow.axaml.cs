@@ -50,14 +50,21 @@ public partial class MainWindow : Window
 
     async void ImportClick(object? sender, RoutedEventArgs e) => await ImportAsync();
 
+    async void ImportBrunoClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is null) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Import a Bruno collection (the folder with bruno.json)" });
+        await Vm.ImportFilesAsync(folders.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
+    }
+
     async Task ImportAsync()
     {
         if (Vm is null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import a Postman collection, environment, globals, data dump, a WSDL or .proto files",
+            Title = "Import Postman, OpenAPI or Swagger, HAR, Insomnia, WSDL or .proto files",
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Postman exports, WSDL and .proto") { Patterns = ["*.json", "*.wsdl", "*.xml", "*.proto"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType("Supported files") { Patterns = ["*.json", "*.yaml", "*.yml", "*.har", "*.wsdl", "*.xml", "*.proto"] }, FilePickerFileTypes.All],
         });
         await Vm.ImportFilesAsync(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
     }

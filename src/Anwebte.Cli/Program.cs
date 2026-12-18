@@ -40,8 +40,10 @@ public static class Program
         ANWEBTE command line
 
           anwebte-cli run <workspace> --collection <name> [options]
+          anwebte-cli docs <workspace> --collection <name> --out <file.html>
 
-        Runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
+        run: runs a collection of a workspace folder: its scripts, tests, assertions and captures, as the app does.
+        docs: writes the collection's API documentation as one self-contained HTML file (no secret values).
 
         Options
           --collection <name>        Collection name or folder name (required)
@@ -73,6 +75,7 @@ public static class Program
         {
             if (args.Length == 0 || args[0] is "--help" or "-h" or "help") { output.WriteLine(Help); return args.Length == 0 ? 2 : 0; }
             if (args[0] is "--version" or "-v") { output.WriteLine(Version); return 0; }
+            if (args[0] == "docs") return Docs(args[1..], output);
             if (args[0] != "run") throw new UsageException($"Unknown command \"{args[0]}\". Run anwebte-cli --help.");
             var o = Options.Parse(args[1..]);
             return await RunCollection(o, output, env, temp, ct);
@@ -148,6 +151,38 @@ public static class Program
 
     static string Normalize(string name) => new(name.ToUpperInvariant().Select(c => char.IsAsciiLetterOrDigit(c) ? c : '_').ToArray());
 
+    static int Docs(string[] a, TextWriter output)
+    {
+        string? workspace = null, collectionName = null, outFile = null;
+        for (var i = 0; i < a.Length; i++)
+        {
+            string Value() => i + 1 < a.Length ? a[++i] : throw new UsageException($"{a[i]} needs a value.");
+            switch (a[i])
+            {
+                case "--collection": collectionName = Value(); break;
+                case "--out": outFile = Value(); break;
+                default:
+                    if (a[i].StartsWith('-') || workspace is not null) throw new UsageException($"Unknown option \"{a[i]}\".");
+                    workspace = a[i];
+                    break;
+            }
+        }
+        if (workspace is null || collectionName is null || outFile is null) throw new UsageException("docs needs <workspace>, --collection and --out.");
+        var root = Path.GetFullPath(workspace);
+        if (!File.Exists(Path.Combine(root, "anwebte.piml"))) throw new UsageException($"\"{workspace}\" is not an ANWEBTE workspace (no anwebte.piml there).");
+        var ws = WorkspaceStore.Open(root);
+        var collection = ws.Collections.FirstOrDefault(c => string.Equals(c.Name, collectionName, StringComparison.OrdinalIgnoreCase) || c.Slug == collectionName)
+            ?? throw new UsageException($"There is no collection \"{collectionName}\". Collections: {string.Join(", ", ws.Collections.Select(c => c.Name))}.");
+        // The docs never read secrets: an empty, throwaway vault.
+        var vault = SecretVault.Load(Path.Combine(Path.GetTempPath(), "anwebte-cli-docs-" + Guid.NewGuid().ToString("N") + ".bin"), new IdentityProtector());
+        var html = Anwebte.Core.Docs.DocsGenerator.Generate(collection, new WorkspaceStore(ws, vault));
+        var full = Path.GetFullPath(outFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+        File.WriteAllText(full, html);
+        output.WriteLine($"Wrote the documentation of {collection.Name} to {full}");
+        return 0;
+    }
+
     static async Task<int> RunCollection(Options o, TextWriter output, IReadOnlyDictionary<string, string> env, string temp, CancellationToken ct)
     {
         var root = Path.GetFullPath(o.Workspace);
@@ -214,7 +249,7 @@ public static class Program
         var engine = new HttpEngine(jar, Path.Combine(temp, "bodies"));
         var scripts = new JintScriptEngine();
         var grpc = new Anwebte.Protocols.Grpc.GrpcResolver(root);
-        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot, new Anwebte.Protocols.Grpc.GrpcSender(engine, vault, root, grpc));
+        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot, new Anwebte.Protocols.Grpc.GrpcSender(engine, vault, root, grpc), new ContractCheck(root));
         // A value a script gives a secret-declared variable during the run is a secret too.
         var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault,
             onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); },

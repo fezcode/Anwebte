@@ -25,6 +25,8 @@ public sealed partial class TreeNodeViewModel : ObservableObject
     public bool IsRequest => Item is RequestItem;
     public bool IsFolder => Item is FolderItem;
     public bool IsCollection => Item is CollectionItem;
+    /// <summary>A collection generated from an OpenAPI file: it can be synced with it.</summary>
+    public bool IsOpenApiLinked => Item is CollectionItem { OpenApi.Length: > 0 };
     public int Count => Item is FolderItem f ? f.Descendants().OfType<RequestItem>().Count() : 0;
     public bool ShowCount => Item is FolderItem;
     public string RelativePath => Item.RelativePath;

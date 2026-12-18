@@ -25,6 +25,17 @@ public static class HarParser
                 root = list[0];
             }
             if (root.TryGetProperty("request", out var req) && req.ValueKind == JsonValueKind.Object) root = req;
+            return ParseRequest(root) is { } spec ? (spec, entries) : null;
+        }
+        catch (JsonException) { return null; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    /// <summary>One HAR request object as a request (null when it has no method or absolute URL).</summary>
+    public static RequestSpec? ParseRequest(JsonElement root)
+    {
+        try
+        {
             if (Str(root, "method") is not { Length: > 0 } method || Str(root, "url") is not { Length: > 0 } url) return null;
             if (!Uri.TryCreate(url, UriKind.Absolute, out _)) return null;
 
@@ -62,9 +73,8 @@ public static class HarParser
                 }
             }
             spec.Name = CurlParser.NameFor(spec.Method, url);
-            return (spec, entries);
+            return spec;
         }
-        catch (JsonException) { return null; }
         catch (InvalidOperationException) { return null; }
     }
 

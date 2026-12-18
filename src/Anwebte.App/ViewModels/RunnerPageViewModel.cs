@@ -141,7 +141,7 @@ public sealed partial class RunnerPageViewModel : ObservableObject
         var mask = _mask = SecretMask.FromVault(_session.Vault);
         var secretKeys = _session.Workspace.Globals.Concat(_session.Workspace.Environments.SelectMany(e => e.Variables))
             .Concat(_session.Workspace.AllItems().OfType<FolderItem>().SelectMany(f => f.Variables)).Where(v => v.Secret).Select(v => v.Key).ToHashSet();
-        var pipeline = new SendPipeline(_session.Scripts, _session.Engine, _session.Vault, _session.Cookies, _session.Workspace.Root, _session.Store.LoadSnapshot, _session.GrpcSender);
+        var pipeline = new SendPipeline(_session.Scripts, _session.Engine, _session.Vault, _session.Cookies, _session.Workspace.Root, _session.Store.LoadSnapshot, _session.GrpcSender, _session.Contracts);
         // The run reads a copy of local state (the UI keeps changing the original) and writes its changes back on the UI thread.
         var runner = new CollectionRunner(pipeline, _session.Workspace, _session.State.Clone(), _session.Vault,
             a => _session.Post(() => { a(); _session.SaveState(); _session.Vault.Save(); }),

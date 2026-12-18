@@ -1,0 +1,29 @@
+{
+  "_type": "export",
+  "__export_format": 4,
+  "__export_source": "insomnia.desktop.app:v2023.5.8",
+  "resources": [
+    { "_id": "wrk_1", "_type": "workspace", "name": "Shop API", "description": "The shop" },
+    { "_id": "fld_1", "_type": "request_group", "parentId": "wrk_1", "name": "Orders", "description": "Order things" },
+    {
+      "_id": "req_1", "_type": "request", "parentId": "fld_1", "name": "List orders", "method": "GET",
+      "url": "{{ _.baseUrl }}/orders", "description": "All orders",
+      "parameters": [ { "name": "status", "value": "open" }, { "name": "old", "value": "1", "disabled": true } ],
+      "headers": [ { "name": "Accept", "value": "application/json" } ],
+      "authentication": { "type": "bearer", "token": "ins0mnia-t0ken" }, "body": {}
+    },
+    {
+      "_id": "req_2", "_type": "request", "parentId": "wrk_1", "name": "Create order", "method": "POST",
+      "url": "{{ baseUrl }}/orders", "headers": [],
+      "body": { "mimeType": "application/json", "text": "{\"item\": \"{{ _.item }}\"}" },
+      "authentication": { "type": "basic", "username": "ada", "password": "b4sic-pw" }
+    },
+    {
+      "_id": "req_3", "_type": "request", "parentId": "wrk_1", "name": "Login", "method": "POST", "url": "{{ _.baseUrl }}/login",
+      "body": { "mimeType": "application/x-www-form-urlencoded", "params": [ { "name": "user", "value": "ada" } ] }, "authentication": {}
+    },
+    { "_id": "env_base", "_type": "environment", "parentId": "wrk_1", "name": "Base Environment", "data": { "baseUrl": "https://shop.example" } },
+    { "_id": "env_prod", "_type": "environment", "parentId": "env_base", "name": "Production", "data": { "baseUrl": "https://shop.example", "api_token": "pr0d-t0ken", "item": "book" } },
+    { "_id": "jar_1", "_type": "cookie_jar", "parentId": "wrk_1", "name": "Default Jar", "cookies": [ { "key": "sid", "value": "jar-c00kie" } ] }
+  ]
+}
