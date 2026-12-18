@@ -139,11 +139,19 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
 
     /// <summary>The HTML a test script made with pm.visualizer.set, shown in the Visualize view.</summary>
     [ObservableProperty] string? _visualization;
-    public bool CanVisualize => Visualization is { Length: > 0 };
+    public const int MaxVisualizationChars = 10_000_000;
+    public bool CanVisualize => Visualization is { Length: > 0 and <= MaxVisualizationChars };
 
-    /// <summary>A note when the template asks for files from the network, which the visualizer never loads.</summary>
-    public string? VisualizationNote => Visualization is { } v && System.Text.RegularExpressions.Regex.IsMatch(v, @"(src|href)\s*=\s*[""']?\s*(https?:)?//", System.Text.RegularExpressions.RegexOptions.IgnoreCase)
-        ? "This visualization asks for files from the network, which ANWEBTE never loads: make the template self-contained (inline scripts and styles)." : null;
+    /// <summary>A note when the template is too large, or asks for the network (which the visualizer never reaches).</summary>
+    public string? VisualizationNote => Visualization switch
+    {
+        { Length: > MaxVisualizationChars } => "This visualization is too large to show (over 10 million characters).",
+        { } v when System.Text.RegularExpressions.Regex.IsMatch(v,
+            @"(src|href|srcset)\s*=\s*[""']?\s*(https?:)?//|\b(new\s+WebSocket|fetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|RTCPeerConnection)|url\(\s*[""']?\s*(https?:)?//|@import",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            => "This visualization tries to reach the network, which ANWEBTE never allows: make the template self-contained (inline scripts and styles).",
+        _ => null,
+    };
 
     partial void OnVisualizationChanged(string? value)
     {

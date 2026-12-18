@@ -35,6 +35,7 @@ public sealed partial class CapturePageViewModel : ObservableObject, IDisposable
         _session = session;
         SaveTarget = Collections.FirstOrDefault();
         if (session.Capture is { IsRunning: true } running) Attach(running);
+        else Rebuild();
         RefreshRoot();
     }
 
@@ -48,10 +49,22 @@ public sealed partial class CapturePageViewModel : ObservableObject, IDisposable
         RootInstalled = File.Exists(Path.Combine(RootDir, "capture-root.bin")) && OperatingSystem.IsWindows() && Root.IsInstalled();
     }
 
+    bool Shown(CapturedExchange e) => Filter.Length == 0 || e.Url.Contains(Filter, StringComparison.OrdinalIgnoreCase);
+
+    // The list always shows what the filter lets through, and Save / Add to history act only on that.
+    partial void OnFilterChanged(string value) => Rebuild();
+
+    void Rebuild()
+    {
+        Exchanges.Clear();
+        foreach (var e in (_session.Capture?.Log.Snapshot() ?? []).Where(Shown)) Exchanges.Add(e);
+        if (Selected is not null && !Exchanges.Contains(Selected)) Selected = null;
+    }
+
     void Attach(CaptureProxy proxy)
     {
         Exchanges.Clear();
-        foreach (var e in proxy.Log.Snapshot()) Exchanges.Add(e);
+        foreach (var e in proxy.Log.Snapshot().Where(Shown)) Exchanges.Add(e);
         proxy.Log.Added += OnCaptured;
         IsRunning = true;
         Status = $"Recording on {proxy.Url}";
@@ -60,7 +73,7 @@ public sealed partial class CapturePageViewModel : ObservableObject, IDisposable
 
     void OnCaptured(CapturedExchange e) => _session.Post(() =>
     {
-        if (Filter.Length > 0 && !e.Url.Contains(Filter, StringComparison.OrdinalIgnoreCase)) return;
+        if (!Shown(e)) return;
         Exchanges.Add(e);
         while (Exchanges.Count > CaptureLog.Capacity) Exchanges.RemoveAt(0);
     });
@@ -110,7 +123,7 @@ public sealed partial class CapturePageViewModel : ObservableObject, IDisposable
         RefreshRoot();
     }
 
-    IReadOnlyList<CapturedExchange> Chosen() => Selected is { } one ? [one] : Exchanges.ToList();
+    IReadOnlyList<CapturedExchange> Chosen() => Selected is { } one ? [one] : Exchanges.Where(Shown).ToList();
 
     /// <summary>Saves the selected exchange (or all shown) into the chosen collection, credentials moved to the vault.</summary>
     public void SaveSelected()
@@ -120,15 +133,22 @@ public sealed partial class CapturePageViewModel : ObservableObject, IDisposable
         Message = report.Summary();
     }
 
-    /// <summary>Adds the selected exchange (or all shown) to today's history, with secret values masked.</summary>
+    /// <summary>
+    /// Adds the selected exchange (or all shown) to today's history. Captured traffic is new to the vault, so credentials
+    /// are found by name: secret-named query values and body fields are replaced, and known vault values masked too.
+    /// </summary>
     public void AddSelectedToHistory()
     {
         var mask = Core.Run.SecretMask.FromVault(_session.Vault);
         var n = 0;
         foreach (var e in Chosen().Where(e => !e.Tunnel))
         {
-            var spec = new RequestSpec { Method = e.Method, Url = mask.Mask(e.Url) };
-            _session.History.Add(new HistoryEntry(e.At, e.Method, mask.Mask(e.Url), e.Status, e.Ms, e.ResponseBody.Length, e.Error, spec, mask.Mask(e.ResponseBody)));
+            var url = mask.Mask(Core.Interop.Credentials.RedactUrl(e.Url));
+            var type = e.ResponseHeaders.FirstOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value ?? "";
+            var body = type.Contains("x-www-form-urlencoded", StringComparison.OrdinalIgnoreCase) ? Core.Interop.Credentials.RedactForm(e.ResponseBody) : Core.Interop.Credentials.RedactJson(e.ResponseBody);
+            var spec = new RequestSpec { Method = e.Method, Url = url };
+            try { _session.History.Add(new HistoryEntry(e.At, e.Method, url, e.Status, e.Ms, e.ResponseBody.Length, e.Error, spec, mask.Mask(body))); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Message = "Could not add to history: " + ex.Message; return; }
             n++;
         }
         Message = $"Added {n} request{(n == 1 ? "" : "s")} to history.";

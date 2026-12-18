@@ -48,6 +48,26 @@ public static partial class Credentials
         catch (JsonException) { return text; }
     }
 
+    /// <summary>A form-encoded text (a=1&amp;b=2) with the values of secret-named keys replaced.</summary>
+    public static string RedactForm(string text, string replacement = "(secret)") =>
+        string.Join("&", text.Split('&').Select(pair =>
+        {
+            var eq = pair.IndexOf('=');
+            if (eq <= 0) return pair;
+            var key = Uri.UnescapeDataString(pair[..eq].Replace('+', ' '));
+            return IsSecretName(key) ? pair[..(eq + 1)] + Uri.EscapeDataString(replacement) : pair;
+        }));
+
+    /// <summary>A URL with the values of secret-named query parameters replaced.</summary>
+    public static string RedactUrl(string url, string replacement = "(secret)")
+    {
+        var q = url.IndexOf('?');
+        if (q < 0) return url;
+        var hash = url.IndexOf('#', q);
+        var query = hash < 0 ? url[(q + 1)..] : url[(q + 1)..hash];
+        return url[..(q + 1)] + RedactForm(query, replacement) + (hash < 0 ? "" : url[hash..]);
+    }
+
     /// <summary>
     /// Moves every literal credential out of an imported request: Bearer and Basic Authorization become its auth;
     /// other credential headers, secret-named query parameters, form rows and JSON body values become secret collection

@@ -235,16 +235,42 @@ public sealed class CaptureProxy(CaptureOptions options, HttpMessageHandler? ups
         }
         using (response)
         {
-            var bytes = await response.Content.ReadAsByteArrayAsync(stop).ConfigureAwait(false);
+            // Streamed through as it arrives (downloads and event streams are not held), its length passed on when known;
+            // only the first part is kept for the record.
             var responseHeaders = response.Headers.Concat(response.Content.Headers)
                 .SelectMany(h => h.Value.Select(v => new KeyValuePair<string, string>(h.Key, v))).Where(h => !HopByHop.Contains(h.Key)).ToList();
+            var length = response.Content.Headers.ContentLength;
             var head = new StringBuilder($"HTTP/1.1 {(int)response.StatusCode} {response.ReasonPhrase}\r\n");
             foreach (var (k, v) in responseHeaders) head.Append(k).Append(": ").Append(v).Append("\r\n");
-            head.Append($"Content-Length: {bytes.Length}\r\nConnection: close\r\n\r\n");
+            head.Append(length is { } n ? $"Content-Length: {n}\r\n" : "Transfer-Encoding: chunked\r\n").Append("Connection: close\r\n\r\n");
             await client.WriteAsync(Encoding.Latin1.GetBytes(head.ToString()), stop).ConfigureAwait(false);
-            await client.WriteAsync(bytes, stop).ConfigureAwait(false);
             await client.FlushAsync(stop).ConfigureAwait(false);
-            Log.Add(Exchange(method, uri, headers, body, (int)response.StatusCode, responseHeaders, bytes, sw, null));
+            var kept = new MemoryStream();
+            string? error = null;
+            try
+            {
+                await using var source = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
+                var buffer = new byte[64 * 1024];
+                int read;
+                while ((read = await source.ReadAsync(buffer, stop).ConfigureAwait(false)) > 0)
+                {
+                    if (kept.Length < options.MaxRecordedBody + 1) kept.Write(buffer, 0, (int)Math.Min(read, options.MaxRecordedBody + 1 - kept.Length));
+                    if (length is null)
+                    {
+                        await client.WriteAsync(Encoding.ASCII.GetBytes($"{read:X}\r\n"), stop).ConfigureAwait(false);
+                        await client.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
+                        await client.WriteAsync("\r\n"u8.ToArray(), stop).ConfigureAwait(false);
+                    }
+                    else await client.WriteAsync(buffer.AsMemory(0, read), stop).ConfigureAwait(false);
+                    await client.FlushAsync(stop).ConfigureAwait(false);
+                }
+                if (length is null) await client.WriteAsync("0\r\n\r\n"u8.ToArray(), stop).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException)
+            {
+                error = "The response was cut off: " + e.Message;
+            }
+            Log.Add(Exchange(method, uri, headers, body, (int)response.StatusCode, responseHeaders, kept.ToArray(), sw, error));
         }
     }
 
