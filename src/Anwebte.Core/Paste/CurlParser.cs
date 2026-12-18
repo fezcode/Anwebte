@@ -213,11 +213,11 @@ public static partial class CurlParser
         return spec;
     }
 
-    internal static string NameFor(string method, string url) =>
+    public static string NameFor(string method, string url) =>
         $"{method} {(Uri.TryCreate(url, UriKind.Absolute, out var parsed) ? parsed.AbsolutePath : url)}";
 
     /// <summary>Puts a body into the request: JSON and XML as raw text, form-encoded as rows, anything else as plain text.</summary>
-    internal static void ApplyBody(RequestSpec spec, string contentType, string joined)
+    public static void ApplyBody(RequestSpec spec, string contentType, string joined)
     {
         var trimmed = joined.TrimStart();
         if (contentType.Contains("json", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith('{') || trimmed.StartsWith('['))

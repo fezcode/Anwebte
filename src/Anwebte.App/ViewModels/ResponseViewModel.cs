@@ -133,8 +133,32 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
 
     public bool HasTree => Tree.Count > 0;
     public bool IsTreeView => View == "tree";
-    public bool IsPreviewView => View == "preview";
-    public bool IsTextView => View is not "tree" and not "preview";
+    public bool IsPreviewView => View is "preview" or "visualize";
+    public bool IsVisualizeView => View == "visualize";
+    public bool IsTextView => View is not "tree" and not "preview" and not "visualize";
+
+    /// <summary>The HTML a test script made with pm.visualizer.set, shown in the Visualize view.</summary>
+    [ObservableProperty] string? _visualization;
+    public const int MaxVisualizationChars = 10_000_000;
+    public bool CanVisualize => Visualization is { Length: > 0 and <= MaxVisualizationChars };
+
+    /// <summary>A note when the template is too large, or asks for the network (which the visualizer never reaches).</summary>
+    public string? VisualizationNote => Visualization switch
+    {
+        { Length: > MaxVisualizationChars } => "This visualization is too large to show (over 10 million characters).",
+        { } v when System.Text.RegularExpressions.Regex.IsMatch(v,
+            @"(src|href|srcset)\s*=\s*[""']?\s*(https?:)?//|\b(new\s+WebSocket|fetch\s*\(|XMLHttpRequest|EventSource|sendBeacon|RTCPeerConnection)|url\(\s*[""']?\s*(https?:)?//|@import",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            => "This visualization tries to reach the network, which ANWEBTE never allows: make the template self-contained (inline scripts and styles).",
+        _ => null,
+    };
+
+    partial void OnVisualizationChanged(string? value)
+    {
+        OnPropertyChanged(nameof(CanVisualize));
+        OnPropertyChanged(nameof(VisualizationNote));
+        if (value is null && View == "visualize") View = "pretty";
+    }
     /// <summary>HTML bodies (that fit in memory) can be rendered, offline and with scripts off.</summary>
     public bool CanPreview => Language == "html" && !IsBinary && !IsLarge && RawText is not null && RawText.Length <= MaxPreviewChars;
     public const int MaxPreviewChars = 1_500_000;

@@ -13,7 +13,7 @@ namespace Anwebte.App.Services;
 /// network fetch answered with 403, and navigation away from the page cancelled.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class WebView2Host(string html) : NativeControlHost
+public sealed class WebView2Host(string html, bool allowScripts = false) : NativeControlHost
 {
     static Task<CoreWebView2Environment>? _environment;
 
@@ -48,15 +48,21 @@ public sealed class WebView2Host(string html) : NativeControlHost
             var controller = await env.CreateCoreWebView2ControllerAsync(_hwnd);
             if (_closed) { controller.Close(); return; }
             _controller = controller;
-            Harden(controller.CoreWebView2, env, () =>
+            var visualizer = allowScripts ? VisualizerPage.Build(html) : null;
+            Harden(controller.CoreWebView2, env, allowScripts, () =>
             {
                 if (!_allowNavigation) return false;
                 _allowNavigation = false;
                 return true;
-            });
+            }, visualizer);
             Resize();
             _allowNavigation = true;
-            controller.CoreWebView2.NavigateToString(html);
+            if (visualizer is not null)
+            {
+                await controller.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(VisualizerPage.DisableScript);
+                controller.CoreWebView2.Navigate(VisualizerPage.Address);
+            }
+            else controller.CoreWebView2.NavigateToString(html);
         }
         catch (Exception e) when (e is WebView2RuntimeNotFoundException or COMException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
@@ -67,19 +73,28 @@ public sealed class WebView2Host(string html) : NativeControlHost
     }
 
     /// <summary>Scripts, host objects, dev tools and autofill off; every non-data fetch answered 403; navigation only when <paramref name="allowNavigation"/> says so; no new windows.</summary>
-    public static void Harden(CoreWebView2 web, CoreWebView2Environment env, Func<bool> allowNavigation)
+    public static void Harden(CoreWebView2 web, CoreWebView2Environment env, bool allowScripts, Func<bool> allowNavigation, VisualizerPage? page = null)
     {
         var s = web.Settings;
-        s.IsScriptEnabled = false;
+        // Scripts only for the visualizer's own inline code; every fetch below is still refused.
+        s.IsScriptEnabled = allowScripts;
         s.IsWebMessageEnabled = false;
         s.AreHostObjectsAllowed = false;
         s.AreDevToolsEnabled = false;
         s.IsStatusBarEnabled = false;
         s.IsPasswordAutosaveEnabled = false;
         s.IsGeneralAutofillEnabled = false;
-        web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        // Every source (the document, iframes, workers): the old two-argument filter misses iframes.
+        web.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All, CoreWebView2WebResourceRequestSourceKinds.All);
         web.WebResourceRequested += (_, e) =>
         {
+            if (page is not null && e.Request.Uri == VisualizerPage.Address)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(page.Html);
+                e.Response = env.CreateWebResourceResponse(new MemoryStream(bytes), 200, "OK",
+                    $"Content-Type: text/html; charset=utf-8\nContent-Security-Policy: {page.ContentSecurityPolicy}\nCache-Control: no-store");
+                return;
+            }
             if (!e.Request.Uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase))
                 e.Response = env.CreateWebResourceResponse(null, 403, "Blocked by ANWEBTE preview", "");
         };

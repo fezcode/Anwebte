@@ -26,20 +26,21 @@ public partial class ResponsePaneView : UserControl
 
     void VmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(ResponseViewModel.View) or nameof(ResponseViewModel.RawText)) UpdatePreview();
+        if (e.PropertyName is nameof(ResponseViewModel.View) or nameof(ResponseViewModel.RawText) or nameof(ResponseViewModel.Visualization)) UpdatePreview();
     }
 
     /// <summary>The native preview exists only while the Preview view is showing; leaving it tears the browser down.</summary>
     void UpdatePreview()
     {
-        if (Vm is not { IsPreviewView: true, CanPreview: true } vm)
+        var visualize = Vm is { IsVisualizeView: true, CanVisualize: true };
+        if (Vm is not { } vm || !(visualize || vm is { IsPreviewView: true, CanPreview: true }))
         {
             PreviewHost.Content = null;
             return;
         }
         var preview = Services.HtmlPreview.Current;
         PreviewHost.Content = preview.IsAvailable
-            ? preview.Create(vm.RawText!)
+            ? visualize ? preview.Create(vm.Visualization!, allowScripts: true) : preview.Create(vm.RawText!)
             : new TextBlock
             {
                 Text = "The preview needs the Microsoft Edge WebView2 runtime, which is not installed on this computer.",
