@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             x:Class="Anwebte.App.Views.EnvironmentCompareView"
+             x:DataType="vm:EnvironmentCompareViewModel">
+  <Grid RowDefinitions="64,Auto,30,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="18,0,14,0">
+      <TextBlock Text="Compare environments" FontFamily="{StaticResource Numeric}" FontSize="17" VerticalAlignment="Center"/>
+      <CheckBox Grid.Column="1" Content="Only differences" IsChecked="{Binding OnlyDifferences}" VerticalAlignment="Center"/>
+    </Grid>
+    <StackPanel Grid.Row="1" Margin="18,0,14,10" Spacing="6">
+      <ItemsControl ItemsSource="{Binding Choices}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CompareEnvironmentChoice">
+            <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Margin="0,0,16,0"/>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <TextBlock Classes="muted" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    </StackPanel>
+    <Border Grid.Row="2" Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,1">
+      <Grid ColumnDefinitions="220,*,90" Margin="18,0,14,0">
+        <TextBlock Classes="columnHeader" Text="Key"/>
+        <ItemsControl Grid.Column="1" ItemsSource="{Binding Columns}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String"><TextBlock Classes="columnHeader" Text="{Binding}"/></DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="3">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:CompareRow">
+            <Border Height="32" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+              <Grid ColumnDefinitions="220,*,90" Margin="18,0,14,0">
+                <TextBlock Text="{Binding Key}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <ItemsControl Grid.Column="1" ItemsSource="{Binding Values}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" FontFamily="{StaticResource Mono}" FontSize="12" VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis" Margin="0,0,10,0" ToolTip.Tip="{Binding}"/>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Grid.Column="2" Text="{Binding StatusText}" FontSize="12" VerticalAlignment="Center" HorizontalAlignment="Right"
+                           Foreground="{Binding BrushKey, Converter={x:Static c:ResourceBrushConverter.Instance}}"/>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

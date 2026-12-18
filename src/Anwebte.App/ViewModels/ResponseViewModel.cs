@@ -89,6 +89,8 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     [ObservableProperty] string _filter = "";
     [ObservableProperty] string _filterStatus = "";
     [ObservableProperty] string? _filteredText;
+    /// <summary>The Diff tab; set by the request tab once the body is loaded.</summary>
+    [ObservableProperty] ResponseDiffViewModel? _diff;
 
     public bool HasTree => Tree.Count > 0;
     public bool IsTreeView => View == "tree";

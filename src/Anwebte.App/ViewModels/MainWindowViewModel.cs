@@ -36,6 +36,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ActiveTab = null;
             Editor = new CookieManagerViewModel(Session);
         };
+        SidebarVm.OpenCompareEnvironments += () =>
+        {
+            ActiveTab = null;
+            Editor = new EnvironmentCompareViewModel(Session);
+        };
         SidebarVm.OpenFolder += folder =>
         {
             ActiveTab = null;

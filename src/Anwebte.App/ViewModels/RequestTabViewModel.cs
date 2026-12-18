@@ -314,15 +314,18 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         try
         {
             ResponseResult result;
+            var started = DateTimeOffset.Now;
             try { result = await _session.SendAsync(Item, ToSpec(), _cts.Token); }
             catch (Exception e) when (e is not OperationCanceledException)
             {
                 result = new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = Method, ResolvedUrl = Url };
             }
+            (string, string)? previous = Response is { IsError: false, IsBinary: false, RawText: { } prevText } prev ? (prevText, prev.Language) : null;
             Response?.Dispose();
             var response = new ResponseViewModel(result);
             Response = response;
             await response.LoadAsync();
+            response.Diff = await Task.Run(() => BuildDiff(response, previous, started));
         }
         finally
         {
@@ -333,6 +336,32 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public void Cancel() => _cts?.Cancel();
+
+    ResponseDiffViewModel BuildDiff(ResponseViewModel response, (string, string)? previous, DateTimeOffset started)
+    {
+        IReadOnlyList<ExampleSpec> examples = [];
+        IEnumerable<Core.State.HistoryEntry> history = [];
+        try
+        {
+            examples = _session.Store.Examples(Item);
+            // Earlier sends of this same request (method and URL without query), newest first; never the one just made.
+            var key = UrlKey(response.Result.ResolvedUrl);
+            history = _session.History.Days().OrderByDescending(d => d).Take(7)
+                .SelectMany(d => _session.History.Day(d).Reverse())
+                .Where(h => h.At < started && h.Method == response.Result.Method && UrlKey(h.Url) == key);
+            return ResponseDiffViewModel.For(response, previous, examples, history.Take(10).ToList());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException)
+        {
+            return ResponseDiffViewModel.For(response, previous, examples, []);
+        }
+    }
+
+    static string UrlKey(string url)
+    {
+        var q = url.IndexOfAny(['?', '#']);
+        return q < 0 ? url : url[..q];
+    }
 
     /// <summary>The request as it would be sent now (active environment, auth applied), rendered for code.</summary>
     public Core.CodeGen.RenderedRequest Render(bool resolveVariables = true)

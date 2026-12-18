@@ -1,3 +1,5 @@
+using Avalonia.Controls;
+using Avalonia.VisualTree;
 using Avalonia.Headless;
 using Anwebte.App.Theming;
 using Anwebte.App.ViewModels;
@@ -342,5 +344,111 @@ public class CodePanelTests : IDisposable
         Assert.Contains("url = \"{{base}}/x\"", tab.CodeText);
         tab.Url = "{{base}}/y";
         Assert.Contains("{{base}}/y", tab.CodeText);
+    }
+}
+
+public class DiffAndCompareTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [Fact]
+    public async Task ResponseDiff_AgainstPreviousResponseAndExample()
+    {
+        await using var server = await LocalServer.StartAsync();
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = server.Url + "/echo?v=1" });
+        session.Store.SaveExample(r, new ExampleSpec { Name = "Golden", Status = 200, Body = "{\"method\":\"POST\"}", Language = "json" });
+        var tab = new RequestTabViewModel(session, r);
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.DoesNotContain(tab.Response!.Diff!.Sources, s => s.Label == "Previous response");
+        tab.Url = server.Url + "/echo?v=2";
+        await tab.SendCommand.ExecuteAsync(null);
+        var diff = tab.Response!.Diff!;
+        diff.SelectedSource = diff.Sources.First(s => s.Label == "Previous response");
+        Assert.Contains(diff.Entries, e => e.Path == "$.query" && e.Kind == Core.Query.DiffKind.Changed);
+        diff.IgnorePaths = "$.query";
+        Assert.Equal("No differences", diff.Summary);
+        diff.SelectedSource = diff.Sources.First(s => s.Label == "Example: Golden");
+        Assert.Contains(diff.Entries, e => e.Path == "$.method");
+    }
+
+    [Fact]
+    public void EnvironmentCompare_MissingAndDifferentKeys()
+    {
+        var root = _dir.File("ws2");
+        WorkspaceStore.Create(root, "W");
+        using var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home2")), new FakeProtector(), a => a());
+        var a = session.Store.CreateEnvironment("Dev");
+        a.Variables.AddRange([new VariableDef("base", "http://dev"), new VariableDef("same", "1"), new VariableDef("only_dev", "x"), new VariableDef("tok", "s1", Secret: true)]);
+        session.Store.SaveEnvironment(a);
+        var b = session.Store.CreateEnvironment("Prod");
+        b.Variables.AddRange([new VariableDef("base", "http://prod"), new VariableDef("same", "1"), new VariableDef("tok", "s2", Secret: true)]);
+        session.Store.SaveEnvironment(b);
+        session.Vault.Set(Core.State.SecretKeys.Env(a.Slug, "tok"), "s1");
+        session.Vault.Set(Core.State.SecretKeys.Env(b.Slug, "tok"), "s2");
+        var vm = new EnvironmentCompareViewModel(session);
+        Assert.Equal(["Dev", "Prod"], vm.Columns);
+        var rows = vm.Rows.ToDictionary(r => r.Key);
+        Assert.Equal(CompareStatus.Different, rows["base"].Status);
+        Assert.Equal(CompareStatus.Same, rows["same"].Status);
+        Assert.Equal(CompareStatus.Missing, rows["only_dev"].Status);
+        Assert.Equal(["x", "—"], rows["only_dev"].Values);
+        Assert.Equal(["••••", "••••"], rows["tok"].Values);
+        Assert.Equal(CompareStatus.Different, rows["tok"].Status);
+        vm.OnlyDifferences = true;
+        Assert.DoesNotContain(vm.Rows, r => r.Key == "same");
+    }
+}
+
+public class DiffAndCompareRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public async Task DiffTabAndEnvironmentCompare_Render()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "W");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector());
+        var c = session.Store.CreateCollection("Users API");
+        var r = session.Store.CreateRequest(c, "Get user", new RequestSpec { Url = "https://api.example.com/users/42" });
+        var dev = session.Store.CreateEnvironment("Dev");
+        dev.Variables.AddRange([new VariableDef("base", "https://dev.example.com"), new VariableDef("debug", "true")]);
+        session.Store.SaveEnvironment(dev);
+        var prod = session.Store.CreateEnvironment("Prod");
+        prod.Variables.Add(new VariableDef("base", "https://api.example.com"));
+        session.Store.SaveEnvironment(prod);
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        var tab = vm.Open(r);
+        var result = new Anwebte.Core.Http.ResponseResult
+        {
+            Status = 200, Reason = "OK", Method = "GET", ResolvedUrl = r.Spec.Url,
+            Body = Anwebte.Core.Http.ResponseBody.FromText("{\"id\":42,\"name\":\"Ada\",\"role\":\"admin\"}", "application/json"),
+        };
+        tab.Response = new ResponseViewModel(result);
+        await tab.Response.LoadAsync();
+        tab.Response.Diff = ResponseDiffViewModel.For(tab.Response, ("{\"id\":42,\"name\":\"Ada Byron\",\"team\":\"core\"}", "json"), [], []);
+        var w = new Views.MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        w.GetVisualDescendants().OfType<TabControl>().First(t => t.Name == "Sections").SelectedIndex = 5;
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "response-diff-olive-dark.png"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "$.team");
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "1 changed, 1 added, 1 removed");
+
+        vm.SidebarVm.ActivateCompareEnvironments();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "env-compare-olive-dark.png"));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "missing");
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text == "different");
+        w.Close();
     }
 }

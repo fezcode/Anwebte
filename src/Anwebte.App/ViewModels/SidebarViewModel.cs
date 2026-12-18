@@ -149,6 +149,10 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     public void ActivateCookies() => OpenCookies?.Invoke();
 
+    public event Action? OpenCompareEnvironments;
+
+    public void ActivateCompareEnvironments() => OpenCompareEnvironments?.Invoke();
+
     public void RequestNewEnvironment() => NewEnvironmentRequested?.Invoke();
 
     public void ActivateHistory(HistoryDayViewModel day) => OpenHistoryDay?.Invoke(day.Day);

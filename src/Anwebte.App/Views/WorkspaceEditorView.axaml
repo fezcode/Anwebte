@@ -98,6 +98,7 @@
         <DataTemplate DataType="vm:FolderEditorViewModel"><views:FolderEditorView/></DataTemplate>
         <DataTemplate DataType="vm:HistoryDayPageViewModel"><views:HistoryDayView/></DataTemplate>
         <DataTemplate DataType="vm:CookieManagerViewModel"><views:CookieManagerView/></DataTemplate>
+        <DataTemplate DataType="vm:EnvironmentCompareViewModel"><views:EnvironmentCompareView/></DataTemplate>
       </ContentControl.DataTemplates>
     </ContentControl>
 
