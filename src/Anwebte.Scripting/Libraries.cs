@@ -12,6 +12,12 @@ internal sealed class Libraries
     static readonly Dictionary<string, string> Files = new(StringComparer.Ordinal)
     {
         ["chai"] = "lib.chai.js",
+        ["lodash"] = "lib.lodash.js",
+        ["moment"] = "lib.moment.js",
+        ["crypto-js"] = "lib.crypto-js.js",
+        ["ajv"] = "lib.ajv.js",
+        ["tv4"] = "lib.tv4.js",
+        ["uuid"] = "lib.uuid.js",
     };
 
     static readonly Dictionary<string, Lazy<Prepared<Acornima.Ast.Script>>> Prepared = Files.ToDictionary(

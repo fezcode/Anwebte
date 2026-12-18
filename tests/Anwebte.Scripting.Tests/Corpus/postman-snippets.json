@@ -1,0 +1,439 @@
+[
+  {
+    "name": "status code is 200",
+    "script": "pm.test(\"Status code is 200\", function () {\n  pm.response.to.have.status(200);\n});",
+    "event": "test",
+    "tests": {
+      "Status code is 200": true
+    }
+  },
+  {
+    "name": "status code name",
+    "script": "pm.test(\"Status code name has string\", function () {\n  pm.response.to.have.status(\"OK\");\n});",
+    "event": "test",
+    "tests": {
+      "Status code name has string": true
+    }
+  },
+  {
+    "name": "successful post (oneOf)",
+    "script": "pm.test(\"Successful POST request\", function () {\n  pm.expect(pm.response.code).to.be.oneOf([200, 201, 202]);\n});",
+    "event": "test",
+    "tests": {
+      "Successful POST request": true
+    }
+  },
+  {
+    "name": "body matches string",
+    "script": "pm.test(\"Body matches string\", function () {\n  pm.expect(pm.response.text()).to.include(\"Ada\");\n});",
+    "event": "test",
+    "tests": {
+      "Body matches string": true
+    }
+  },
+  {
+    "name": "content-type present",
+    "script": "pm.test(\"Content-Type is present\", function () {\n  pm.response.to.have.header(\"Content-Type\");\n});",
+    "event": "test",
+    "tests": {
+      "Content-Type is present": true
+    }
+  },
+  {
+    "name": "content-type value",
+    "script": "pm.test(\"Content-Type is JSON\", function () {\n  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"application/json\");\n});",
+    "event": "test",
+    "tests": {
+      "Content-Type is JSON": true
+    }
+  },
+  {
+    "name": "response time",
+    "script": "pm.test(\"Response time is less than 200ms\", function () {\n  pm.expect(pm.response.responseTime).to.be.below(200);\n});",
+    "event": "test",
+    "tests": {
+      "Response time is less than 200ms": true
+    }
+  },
+  {
+    "name": "json value check",
+    "script": "pm.test(\"Your test name\", function () {\n  var jsonData = pm.response.json();\n  pm.expect(jsonData.value).to.eql(100);\n});",
+    "event": "test",
+    "tests": {
+      "Your test name": true
+    }
+  },
+  {
+    "name": "response ok and json",
+    "script": "pm.test(\"ok\", () => pm.response.to.be.ok);\npm.test(\"json\", () => pm.response.to.be.json);\npm.test(\"not error\", () => pm.response.to.not.be.error);",
+    "event": "test",
+    "tests": {
+      "ok": true,
+      "json": true,
+      "not error": true
+    }
+  },
+  {
+    "name": "jsonBody path",
+    "script": "pm.test(\"has id\", () => pm.response.to.have.jsonBody(\"id\"));\npm.test(\"name is Ada\", () => pm.response.to.have.jsonBody(\"name\", \"Ada\"));\npm.test(\"nested\", () => pm.response.to.have.jsonBody(\"items[1].name\", \"two\"));",
+    "event": "test",
+    "tests": {
+      "has id": true,
+      "name is Ada": true,
+      "nested": true
+    }
+  },
+  {
+    "name": "within range",
+    "script": "pm.test(\"2xx\", () => pm.expect(pm.response.code).to.be.within(200, 299));",
+    "event": "test",
+    "tests": {
+      "2xx": true
+    }
+  },
+  {
+    "name": "response size",
+    "script": "pm.test(\"has body\", () => pm.expect(pm.response.responseSize).to.be.above(0));",
+    "event": "test",
+    "tests": {
+      "has body": true
+    }
+  },
+  {
+    "name": "property and type",
+    "script": "const j = pm.response.json();\npm.test(\"types\", () => {\n  pm.expect(j).to.have.property(\"name\");\n  pm.expect(j.name).to.be.a(\"string\");\n  pm.expect(j.id).to.be.a(\"number\");\n  pm.expect(j.profile.active).to.be.true;\n});",
+    "event": "test",
+    "tests": {
+      "types": true
+    }
+  },
+  {
+    "name": "array assertions",
+    "script": "const j = pm.response.json();\npm.test(\"items\", () => {\n  pm.expect(j.items).to.be.an(\"array\").that.is.not.empty;\n  pm.expect(j.items).to.have.lengthOf(2);\n  pm.expect(j.items.map(i => i.id)).to.include(2);\n});",
+    "event": "test",
+    "tests": {
+      "items": true
+    }
+  },
+  {
+    "name": "deep include",
+    "script": "pm.test(\"profile\", () => pm.expect(pm.response.json().profile).to.deep.include({ role: \"admin\" }));",
+    "event": "test",
+    "tests": {
+      "profile": true
+    }
+  },
+  {
+    "name": "keys",
+    "script": "pm.test(\"keys\", () => pm.expect(pm.response.json().profile).to.have.all.keys(\"role\", \"active\"));",
+    "event": "test",
+    "tests": {
+      "keys": true
+    }
+  },
+  {
+    "name": "match regex",
+    "script": "pm.test(\"date format\", () => pm.expect(pm.response.json().created).to.match(/^\\d{4}-\\d{2}-\\d{2}T/));",
+    "event": "test",
+    "tests": {
+      "date format": true
+    }
+  },
+  {
+    "name": "failing assertion",
+    "script": "pm.test(\"wrong value\", () => pm.expect(pm.response.json().value).to.equal(99));",
+    "event": "test",
+    "tests": {
+      "wrong value": false
+    }
+  },
+  {
+    "name": "failing status",
+    "script": "pm.test(\"Status code is 201\", () => pm.response.to.have.status(201));",
+    "event": "test",
+    "tests": {
+      "Status code is 201": false
+    }
+  },
+  {
+    "name": "loop over items",
+    "script": "const j = pm.response.json();\nj.items.forEach(function (item) {\n  pm.test(\"item \" + item.id + \" has name\", function () {\n    pm.expect(item.name).to.be.a(\"string\").and.not.empty;\n  });\n});",
+    "event": "test",
+    "tests": {
+      "item 1 has name": true,
+      "item 2 has name": true
+    }
+  },
+  {
+    "name": "schema tv4",
+    "script": "var schema = {\"type\":\"object\",\"required\":[\"id\",\"name\",\"items\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"id\"]}}}};\npm.test(\"Schema is valid\", function () {\n  pm.expect(tv4.validate(pm.response.json(), schema)).to.be.true;\n});",
+    "event": "test",
+    "tests": {
+      "Schema is valid": true
+    }
+  },
+  {
+    "name": "schema ajv",
+    "script": "const Ajv = require(\"ajv\");\nconst ajv = new Ajv({ logger: console });\nconst schema = {\"type\":\"object\",\"required\":[\"id\",\"name\",\"items\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"id\"]}}}};\npm.test(\"Schema is valid\", function () {\n  pm.expect(ajv.validate(schema, pm.response.json())).to.be.true;\n});",
+    "event": "test",
+    "tests": {
+      "Schema is valid": true
+    }
+  },
+  {
+    "name": "jsonSchema assertion",
+    "script": "const schema = {\"type\":\"object\",\"required\":[\"id\",\"name\",\"items\"],\"properties\":{\"id\":{\"type\":\"integer\"},\"name\":{\"type\":\"string\"},\"items\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"id\"]}}}};\npm.test(\"Schema is valid\", () => pm.response.to.have.jsonSchema(schema));",
+    "event": "test",
+    "tests": {
+      "Schema is valid": true
+    }
+  },
+  {
+    "name": "jsonSchema failing",
+    "script": "pm.test(\"Schema\", () => pm.response.to.have.jsonSchema({ type: \"object\", required: [\"missing\"] }));",
+    "event": "test",
+    "tests": {
+      "Schema": false
+    }
+  },
+  {
+    "name": "set token from response",
+    "script": "var jsonData = pm.response.json();\npm.environment.set(\"token\", jsonData.token);\nconsole.log(pm.environment.get(\"token\").split(\".\").length);",
+    "event": "test",
+    "console": [
+      "3"
+    ],
+    "vars": {
+      "environment.token": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEiLCJyb2xlIjoiYWRtaW4ifQ.sig"
+    }
+  },
+  {
+    "name": "collection variable",
+    "script": "pm.collectionVariables.set(\"userId\", pm.response.json().id);\nconsole.log(pm.collectionVariables.get(\"userId\"));",
+    "event": "test",
+    "console": [
+      "42"
+    ],
+    "vars": {
+      "collection.userId": "42"
+    }
+  },
+  {
+    "name": "globals roundtrip",
+    "script": "pm.globals.set(\"g1\", \"x\");\npm.test(\"global\", () => pm.expect(pm.globals.get(\"g1\")).to.equal(\"x\"));",
+    "event": "test",
+    "tests": {
+      "global": true
+    }
+  },
+  {
+    "name": "local variable",
+    "script": "pm.variables.set(\"tmp\", \"1\");\nconsole.log(pm.variables.get(\"tmp\"), pm.environment.has(\"tmp\"));",
+    "event": "test",
+    "console": [
+      "1 false"
+    ]
+  },
+  {
+    "name": "iteration data absent",
+    "script": "console.log(pm.iterationData.get(\"missing\"));",
+    "event": "test",
+    "console": [
+      "undefined"
+    ]
+  },
+  {
+    "name": "dynamic variable",
+    "script": "pm.test(\"random int\", () => pm.expect(pm.variables.replaceIn(\"{{$randomInt}}\")).to.match(/^\\d+$/));",
+    "event": "test",
+    "tests": {
+      "random int": true
+    }
+  },
+  {
+    "name": "uuid in collection variable",
+    "script": "pm.collectionVariables.set(\"rid\", require(\"uuid\").v4());\npm.test(\"uuid\", () => pm.expect(pm.collectionVariables.get(\"rid\")).to.have.lengthOf(36));",
+    "event": "test",
+    "tests": {
+      "uuid": true
+    }
+  },
+  {
+    "name": "legacy status",
+    "script": "tests[\"Status code is 200\"] = responseCode.code === 200;",
+    "event": "test",
+    "tests": {
+      "Status code is 200": true
+    }
+  },
+  {
+    "name": "legacy body has",
+    "script": "tests[\"Body contains string\"] = responseBody.has(\"Ada\");",
+    "event": "test",
+    "tests": {
+      "Body contains string": true
+    }
+  },
+  {
+    "name": "legacy json",
+    "script": "var data = JSON.parse(responseBody);\ntests[\"Your test name\"] = data.value === 100;",
+    "event": "test",
+    "tests": {
+      "Your test name": true
+    }
+  },
+  {
+    "name": "legacy header",
+    "script": "tests[\"Content-Type is present\"] = postman.getResponseHeader(\"Content-Type\");",
+    "event": "test",
+    "tests": {
+      "Content-Type is present": true
+    }
+  },
+  {
+    "name": "legacy time",
+    "script": "tests[\"Response time is less than 200ms\"] = responseTime < 200;",
+    "event": "test",
+    "tests": {
+      "Response time is less than 200ms": true
+    }
+  },
+  {
+    "name": "legacy env var",
+    "script": "postman.setEnvironmentVariable(\"userId\", JSON.parse(responseBody).id);\ntests[\"set\"] = postman.getEnvironmentVariable(\"userId\") === \"42\";",
+    "event": "test",
+    "tests": {
+      "set": true
+    }
+  },
+  {
+    "name": "lodash global",
+    "script": "pm.test(\"lodash\", () => {\n  const item = _.find(pm.response.json().items, { id: 2 });\n  pm.expect(item.name).to.equal(\"two\");\n  pm.expect(_.map(pm.response.json().items, \"id\")).to.eql([1, 2]);\n});",
+    "event": "test",
+    "tests": {
+      "lodash": true
+    }
+  },
+  {
+    "name": "moment",
+    "script": "const moment = require(\"moment\");\npm.test(\"created is valid\", () => {\n  pm.expect(moment(pm.response.json().created).isValid()).to.be.true;\n  pm.expect(moment.utc(pm.response.json().created).format(\"YYYY\")).to.equal(\"2026\");\n});",
+    "event": "test",
+    "tests": {
+      "created is valid": true
+    }
+  },
+  {
+    "name": "jwt payload via Buffer",
+    "script": "const token = pm.response.json().token;\nconst payload = JSON.parse(Buffer.from(token.split(\".\")[1], \"base64\").toString());\npm.test(\"role\", () => pm.expect(payload.role).to.equal(\"admin\"));",
+    "event": "test",
+    "tests": {
+      "role": true
+    }
+  },
+  {
+    "name": "jwt payload via atob",
+    "script": "const payload = JSON.parse(atob(pm.response.json().token.split(\".\")[1]));\nconsole.log(payload.sub);",
+    "event": "test",
+    "console": [
+      "ada"
+    ]
+  },
+  {
+    "name": "xml2Json",
+    "script": "var j = xml2Json(responseBody);\npm.test(\"xml name\", () => pm.expect(j.user.name).to.equal(\"Ada\"));\npm.test(\"xml attr\", () => pm.expect(j.user.$.id).to.equal(\"42\"));",
+    "event": "test",
+    "tests": {
+      "xml name": true,
+      "xml attr": true
+    },
+    "response": {
+      "contentType": "application/xml",
+      "body": "<user id=\"42\"><name>Ada</name><role>admin</role></user>"
+    }
+  },
+  {
+    "name": "cheerio title",
+    "script": "const $ = cheerio.load(pm.response.text());\npm.test(\"title\", () => pm.expect($(\"title\").text()).to.equal(\"Welcome\"));\npm.test(\"links\", () => pm.expect($(\"a\").length).to.equal(2));",
+    "event": "test",
+    "tests": {
+      "title": true,
+      "links": true
+    },
+    "response": {
+      "contentType": "text/html",
+      "body": "<html><head><title>Welcome</title></head><body><a href=\"/a\">A</a><a href=\"/b\">B</a></body></html>"
+    }
+  },
+  {
+    "name": "csv-parse",
+    "script": "const { parse } = require(\"csv-parse/sync\");\nconst rows = parse(pm.response.text(), { columns: true, skip_empty_lines: true });\npm.test(\"csv\", () => pm.expect(rows[1].name).to.equal(\"Grace\"));",
+    "event": "test",
+    "tests": {
+      "csv": true
+    },
+    "response": {
+      "contentType": "text/csv",
+      "body": "id,name\n1,Ada\n2,Grace\n"
+    }
+  },
+  {
+    "name": "404 not found",
+    "script": "pm.test(\"not found\", () => pm.response.to.be.notFound);\npm.test(\"client error\", () => pm.response.to.be.clientError);",
+    "event": "test",
+    "tests": {
+      "not found": true,
+      "client error": true
+    },
+    "response": {
+      "status": 404,
+      "reason": "Not Found",
+      "contentType": "application/json",
+      "body": "{\"error\":\"nope\"}"
+    }
+  },
+  {
+    "name": "async test with promise",
+    "script": "pm.test(\"async\", async () => {\n  const v = await new Promise(r => setTimeout(() => r(5), 10));\n  pm.expect(v).to.equal(5);\n});",
+    "event": "test",
+    "tests": {
+      "async": true
+    }
+  },
+  {
+    "name": "pre-request hmac signature",
+    "script": "const ts = \"1700000000\";\nconst sig = CryptoJS.HmacSHA256(pm.request.method + ts, \"secret\").toString(CryptoJS.enc.Hex);\npm.request.headers.upsert({ key: \"X-Timestamp\", value: ts });\npm.request.headers.upsert({ key: \"X-Signature\", value: sig });",
+    "event": "prerequest",
+    "request": {
+      "headers": {
+        "X-Timestamp": "1700000000",
+        "X-Signature": "99417222aff97f1bf19f131af75c2f10029d33d5f31d14fb29e69e28b07413f5"
+      }
+    }
+  },
+  {
+    "name": "pre-request basic header",
+    "script": "pm.request.headers.add({ key: \"Authorization\", value: \"Basic \" + btoa(\"user:pass\") });",
+    "event": "prerequest",
+    "request": {
+      "headers": {
+        "Authorization": "Basic dXNlcjpwYXNz"
+      }
+    }
+  },
+  {
+    "name": "pre-request timestamp variable",
+    "script": "pm.environment.set(\"ts\", String(Math.floor(Date.now() / 1000)));\nconsole.log(/^\\d{10}$/.test(pm.environment.get(\"ts\")));",
+    "event": "prerequest",
+    "console": [
+      "true"
+    ]
+  },
+  {
+    "name": "setNextRequest",
+    "script": "postman.setNextRequest(\"Login\");\nconsole.log(\"chained\");",
+    "event": "test",
+    "console": [
+      "chained"
+    ]
+  }
+]

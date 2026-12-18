@@ -42,6 +42,9 @@ public sealed class ScriptContext
     public string? VisualizerTemplate { get; set; }
     public string? VisualizerData { get; set; }
 
+    /// <summary>The workspace's packages folder for pm.require (null: none).</summary>
+    public string? PackagesDir { get; set; }
+
     /// <summary>Most characters of a response body a script sees (pm.response.text()).</summary>
     public int MaxBodyChars { get; set; } = 50_000_000;
 }

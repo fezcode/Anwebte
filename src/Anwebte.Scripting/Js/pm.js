@@ -335,6 +335,15 @@
       if (arguments.length < 2) this.assert(found, "expected response body json to have path '" + path + "'", "expected response body json to not have path '" + path + "'");
       else this.assert(found && chai.util.eql(cur, value), "expected response body json at '" + path + "' to contain #{exp} but got #{act}", "expected response body json at '" + path + "' to not contain #{exp}", value, cur);
     });
+    A.addMethod('jsonSchema', function (schema, options) {
+      var Ajv = g.require('ajv');
+      var ajv = new Ajv(Object.assign({ allErrors: true, strict: false, logger: false }, options || {}));
+      var data;
+      try { data = this._obj.json(); } catch (e) { this.assert(false, 'expected response body to be a valid json', ''); return; }
+      var valid = ajv.validate(schema, data);
+      var why = valid ? '' : ajv.errorsText(ajv.errors);
+      this.assert(valid, 'expected data to satisfy schema but found following errors: \n' + why, 'expected data to not satisfy schema', schema, data);
+    });
     A.addMethod('responseTime', function (ms) {
       var t = this._obj.responseTime;
       this.assert(t === ms, 'expected response time to be #{exp} but got #{act}', 'expected response time to not be #{exp}', ms, t);
@@ -394,6 +403,8 @@
     getResponseCookie: function (k) { return response ? response.cookies.one(k) : undefined; }
   };
   g.tests = {};
+  // Legacy sandbox sugar: responseBody.has("text").
+  if (!String.prototype.has) Object.defineProperty(String.prototype, 'has', { value: function (x) { return this.indexOf(x) >= 0; }, configurable: true, writable: true });
   g.environment = pm.environment.toObject();
   g.globals = pm.globals.toObject();
   g.data = pm.iterationData.toObject();

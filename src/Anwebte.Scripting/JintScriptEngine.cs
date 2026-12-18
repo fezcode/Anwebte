@@ -16,6 +16,7 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
 
     static readonly Lazy<Prepared<Acornima.Ast.Script>> ConsoleJs = new(() => Engine.PrepareScript(Resource("console.js"), "anwebte:console"));
     static readonly Lazy<Prepared<Acornima.Ast.Script>> PmJs = new(() => Engine.PrepareScript(Resource("pm.js"), "anwebte:pm"));
+    static readonly Lazy<Prepared<Acornima.Ast.Script>> ShimsJs = new(() => Engine.PrepareScript(Resource("shims.js"), "anwebte:shims"));
 
     internal static string Resource(string name)
     {
@@ -53,9 +54,13 @@ public sealed class JintScriptEngine(ScriptLimits limits) : IScriptEngine
                 var clearTimeout = __clearTimer, clearInterval = __clearTimer, clearImmediate = __clearTimer;
                 """, "anwebte:timers");
 
-            var bridge = new PmBridge(engine, run, context, new Libraries());
+            var libraries = new Libraries();
+            var bridge = new PmBridge(engine, run, context, libraries);
             bridge.Install();
             engine.Execute(PmJs.Value);
+            new ShimHost(engine, context).Install();
+            engine.SetValue("__lib", new Func<string, JsValue>(name => libraries.Require(engine, name)));
+            engine.Execute(ShimsJs.Value);
 
             try
             {
