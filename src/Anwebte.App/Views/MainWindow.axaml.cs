@@ -1,3 +1,4 @@
+using Avalonia.Platform.Storage;
 using Anwebte.App.ViewModels;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -24,6 +25,19 @@ public partial class MainWindow : Window
     }
 
     MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    /// <summary>Set by the window manager; opens and creates other workspaces.</summary>
+    public WindowManager? WorkspaceManager { get; set; }
+
+    async void OpenWorkspaceClick(object? sender, RoutedEventArgs e)
+    {
+        var folders = await StorageProvider.OpenFolderPickerAsync(new Avalonia.Platform.Storage.FolderPickerOpenOptions { Title = "Open an ANWEBTE workspace" });
+        if (folders.FirstOrDefault()?.TryGetLocalPath() is { } path && WorkspaceManager?.OpenWorkspace(path) is null)
+            await Dialogs.ConfirmAsync(this, "Not a workspace", $"{path} has no anwebte.piml. Use New workspace to make one there.", "OK", destructive: false);
+    }
+
+    async void NewWorkspaceClick(object? sender, RoutedEventArgs e) =>
+        await NewWorkspaceFlow.RunAsync(this, (folder, name) => WorkspaceManager?.CreateWorkspace(folder, name) is not null);
 
     protected override async void OnKeyDown(KeyEventArgs e)
     {

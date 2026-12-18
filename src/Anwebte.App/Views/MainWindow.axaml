@@ -47,6 +47,9 @@
               <MenuItem Header="Collection" Name="NewCollectionMenu"/>
               <Separator/>
               <MenuItem Header="Environment" Name="NewEnvironmentMenu"/>
+              <Separator/>
+              <MenuItem Header="New workspace…" Click="NewWorkspaceClick"/>
+              <MenuItem Header="Open workspace…" Click="OpenWorkspaceClick"/>
             </MenuFlyout>
           </Button.Flyout>
         </Button>

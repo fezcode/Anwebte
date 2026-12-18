@@ -1,0 +1,57 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Anwebte.App.ViewModels"
+        xmlns:c="using:Anwebte.App.Controls"
+        x:Class="Anwebte.App.Views.StartWindow"
+        x:DataType="vm:StartViewModel"
+        Title="ANWEBTE"
+        Icon="/Assets/icon.ico"
+        Width="720" Height="480" CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaChromeHints="NoChrome" ExtendClientAreaTitleBarHeightHint="40"
+        TransparencyLevelHint="Mica, AcrylicBlur, None" Background="Transparent"
+        TransparencyBackgroundFallback="{DynamicResource WindowFallback}"
+        FontFamily="{StaticResource Text}" FontSize="13" Foreground="{DynamicResource PageInk}">
+  <Grid RowDefinitions="40,*" ColumnDefinitions="260,*">
+    <Border Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
+            PointerPressed="TitlePressed"/>
+    <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+      <c:Mark Width="18" Height="18"/>
+      <TextBlock Text="ANWEBTE" FontFamily="{StaticResource Numeric}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+    </StackPanel>
+    <Button Grid.Column="1" Classes="caption close" HorizontalAlignment="Right" Click="CloseClick"><TextBlock Classes="icon" Text="&#xE8BB;" FontSize="10"/></Button>
+
+    <Border Grid.Row="1" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
+      <StackPanel Margin="20,26,20,20" Spacing="10">
+        <c:Mark Width="44" Height="44" HorizontalAlignment="Left"/>
+        <TextBlock Text="Another web testing tool" FontFamily="{StaticResource Numeric}" FontSize="17" Margin="0,6,0,0"/>
+        <TextBlock Text="Collections are .piml files in a folder you choose. No account, nothing in the cloud." TextWrapping="Wrap" Classes="muted"/>
+        <Button Classes="signal" Content="New workspace…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,16,0,0" Click="NewClick"/>
+        <Button Classes="text" Content="Open folder…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Click="OpenClick"/>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource StatusServerError}" Margin="0,8,0,0"/>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*" Background="{DynamicResource ListFill}">
+      <TextBlock Classes="groupLabel" Text="Recent workspaces" Margin="18,18,0,6"/>
+      <ListBox Grid.Row="1" Classes="rows" ItemsSource="{Binding Recent}" Name="RecentList" DoubleTapped="RecentOpen" KeyDown="RecentKey">
+        <ListBox.ItemTemplate>
+          <DataTemplate DataType="vm:RecentWorkspace">
+            <Grid ColumnDefinitions="*,Auto,Auto" Margin="18,0,8,0">
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="{Binding Name}"/>
+                <TextBlock Text="{Binding Path}" FontSize="11" Classes="faint" TextTrimming="CharacterEllipsis"/>
+              </StackPanel>
+              <TextBlock Grid.Column="1" Text="{Binding WhenText}" Classes="numeric faint" FontSize="12" VerticalAlignment="Center" Margin="8,0"/>
+              <Button Grid.Column="2" Classes="icon" Width="28" Click="ForgetClick" ToolTip.Tip="Remove from the list">
+                <TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/>
+              </Button>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Grid.Row="1" Text="Workspaces you open show up here." Classes="faint" IsVisible="{Binding !HasRecent}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+    </Grid>
+  </Grid>
+</Window>

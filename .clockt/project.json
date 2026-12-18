@@ -1,0 +1,19 @@
+{
+  "name": "Anwebte",
+  "tabs": [
+    {
+      "name": "Main",
+      "layout": {
+        "command": "claude --dangerously-skip-permissions --resume 05267e2b-626d-45e2-9038-df2b445d7b68"
+      }
+    }
+  ],
+  "monitor": {
+    "strip": true,
+    "column": false,
+    "overview": false,
+    "machine": true
+  },
+  "todos": "todos.md",
+  "instructions": "AGENTS.md"
+}

@@ -30,6 +30,8 @@ public sealed class HttpEngine : IDisposable
     /// <summary>Used when a request has no timeout of its own. 0 means none.</summary>
     public int DefaultTimeoutMs { get; set; } = 30000;
 
+    public void SetDefaultTimeout(int ms) => DefaultTimeoutMs = Math.Max(0, ms);
+
     public async Task<ResponseResult> SendAsync(PreparedRequest prepared, RequestSettings settings, CancellationToken ct)
     {
         var msg = prepared.Message;
