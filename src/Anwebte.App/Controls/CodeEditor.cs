@@ -29,8 +29,13 @@ public class CodeEditor : UserControl
     public static readonly StyledProperty<Func<string, string?>?> VariableInfoProperty =
         AvaloniaProperty.Register<CodeEditor, Func<string, string?>?>(nameof(VariableInfo));
 
+    /// <summary>Suggestions at a cursor (GraphQL fields, arguments, types); shown while typing and on Ctrl+Space.</summary>
+    public static readonly StyledProperty<Func<string, int, IReadOnlyList<Anwebte.Core.GraphQL.CompletionItem>>?> CompletionProviderProperty =
+        AvaloniaProperty.Register<CodeEditor, Func<string, int, IReadOnlyList<Anwebte.Core.GraphQL.CompletionItem>>?>(nameof(CompletionProvider));
+
     readonly TextEditor _editor;
     string? _tipName;
+    AvaloniaEdit.CodeCompletion.CompletionWindow? _completion;
     readonly JsonColorizer _json = new();
     bool _pushing;
 
@@ -76,6 +81,15 @@ public class CodeEditor : UserControl
             SetCurrentValue(TextProperty, _editor.Document.Text);
             _pushing = false;
         };
+        _editor.TextArea.TextEntered += (_, e) =>
+        {
+            if (CompletionProvider is null || e.Text is not { Length: 1 } t) return;
+            if (char.IsLetter(t[0]) || t[0] is '{' or '(' or ' ' or ':' or '_') ShowCompletion(automatic: true);
+        };
+        _editor.TextArea.KeyDown += (_, e) =>
+        {
+            if (CompletionProvider is not null && e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control)) { e.Handled = true; ShowCompletion(automatic: false); }
+        };
         _editor.TextArea.TextView.PointerMoved += (_, e) => UpdateVariableTip(e.GetPosition(_editor));
         _editor.TextArea.TextView.PointerExited += (_, _) => HideVariableTip();
         Content = _editor;
@@ -94,6 +108,39 @@ public class CodeEditor : UserControl
     public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
     public Func<VariableScopes?>? Scopes { get => GetValue(ScopesProperty); set => SetValue(ScopesProperty, value); }
     public Func<string, string?>? VariableInfo { get => GetValue(VariableInfoProperty); set => SetValue(VariableInfoProperty, value); }
+    public Func<string, int, IReadOnlyList<Anwebte.Core.GraphQL.CompletionItem>>? CompletionProvider
+    {
+        get => GetValue(CompletionProviderProperty);
+        set => SetValue(CompletionProviderProperty, value);
+    }
+
+    void ShowCompletion(bool automatic)
+    {
+        if (CompletionProvider is not { } provider || _completion is not null) return;
+        var items = provider(_editor.Document.Text, _editor.CaretOffset);
+        if (items.Count == 0) return;
+        // A letter typed mid-word only reopens the list for the first letter of a word.
+        var caret = _editor.CaretOffset;
+        var start = caret;
+        while (start > 0 && (char.IsLetterOrDigit(_editor.Document.GetCharAt(start - 1)) || _editor.Document.GetCharAt(start - 1) == '_')) start--;
+        if (automatic && caret - start > 1) return;
+        var window = new AvaloniaEdit.CodeCompletion.CompletionWindow(_editor.TextArea) { StartOffset = start, EndOffset = caret };
+        foreach (var i in items) window.CompletionList.CompletionData.Add(new CompletionEntry(i));
+        window.Closed += (_, _) => _completion = null;
+        _completion = window;
+        window.Show();
+    }
+
+    sealed class CompletionEntry(Anwebte.Core.GraphQL.CompletionItem item) : AvaloniaEdit.CodeCompletion.ICompletionData
+    {
+        public Avalonia.Media.IImage? Image => null;
+        public string Text => item.Label;
+        public object Content => item.Label;
+        public object Description => item.Detail;
+        public double Priority => item.Kind == "field" ? 1 : 0;
+        public void Complete(AvaloniaEdit.Editing.TextArea textArea, AvaloniaEdit.Document.ISegment completionSegment, EventArgs insertionRequestEventArgs) =>
+            textArea.Document.Replace(completionSegment, item.Label);
+    }
 
     /// <summary>The {{name}} at a character offset, or null.</summary>
     public static string? VariableAt(string text, int offset)

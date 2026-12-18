@@ -242,6 +242,12 @@ public sealed class HttpEngine : IDisposable
 
     static bool IsRedirect(HttpStatusCode code) => (int)code is 301 or 302 or 303 or 307 or 308;
 
+    /// <summary>The handler a request to <paramref name="target"/> would use (proxy, CA trust, client certificate, TLS checks): for WebSocket upgrades.</summary>
+    public HttpMessageInvoker InvokerFor(RequestSettings settings, Uri target) => Invoker(settings, target);
+
+    /// <summary>The jar's Cookie header for <paramref name="target"/>, or null.</summary>
+    public string? CookieHeaderFor(Uri target) => _cookies.HeaderFor(target);
+
     void ApplyCookies(HttpRequestMessage msg, RequestSettings settings, string? userCookie)
     {
         msg.Headers.Remove("Cookie");

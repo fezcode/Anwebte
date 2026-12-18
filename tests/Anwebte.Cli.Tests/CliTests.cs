@@ -239,3 +239,60 @@ public sealed class CliReviewFixTests : IAsyncLifetime, IDisposable
         Assert.Contains("later is ••••", o.ToString());
     }
 }
+
+public sealed class CliStreamTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    WebApplication _app = null!;
+
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.UseWebSockets();
+        _app.Map("/ws", async (HttpContext c) =>
+        {
+            using var s = await c.WebSockets.AcceptWebSocketAsync();
+            var buf = new byte[4096];
+            while (true)
+            {
+                var r = await s.ReceiveAsync(buf, CancellationToken.None);
+                if (r.MessageType == System.Net.WebSockets.WebSocketMessageType.Close) { await s.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None); return; }
+                await s.SendAsync(buf.AsMemory(0, r.Count), System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None);
+            }
+        });
+        await _app.StartAsync();
+    }
+
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    [Fact]
+    public void Cli_RunsWebSocketStep()
+    {
+        var root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var c = store.CreateCollection("Live");
+        var spec = new RequestSpec { Kind = RequestKinds.WebSocket, Url = _app.Urls.First().Replace("http://", "ws://") + "/ws" };
+        spec.Socket.Messages.Add(new SavedMessage("ping", "ping-1"));
+        spec.Socket.StopAfterMessages = 1;
+        spec.Scripts.Test = "pm.test('echoed', () => pm.expect(pm.message.data).to.equal('ping-1'));";
+        store.CreateRequest(c, "Echo socket", spec);
+        var outDir = Path.Combine(_dir, "out");
+
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(["run", root, "--collection", "Live", "--reporters", "cli,junit", "--out", outDir], o, e, new Dictionary<string, string>()).GetAwaiter().GetResult();
+
+        Assert.True(code == 0, o.ToString() + e);
+        Assert.Contains("Echo socket", o.ToString());
+        Assert.Contains("1 message received", o.ToString());
+        Assert.Contains("1 of 1 tests passed", o.ToString());
+        Assert.Contains("echoed", File.ReadAllText(Directory.GetFiles(outDir, "*.xml").Single()));
+    }
+}

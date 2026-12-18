@@ -41,6 +41,15 @@ internal sealed class PmBridge(Engine engine, ScriptRun run, ScriptContext ctx, 
         Fn("visualize", new Action<string, string>((t, d) => { ctx.VisualizerTemplate = t.Length == 0 ? null : t; ctx.VisualizerData = d; }));
         Fn("require", new Func<string, JsValue>(name => libraries.Require(engine, name)));
         Fn("send", new Action<string, JsValue>(Send));
+        Fn("message", new Func<string>(() => ctx.Message is { } m
+            ? JsonSerializer.Serialize(new { data = m.Data, type = m.Type, direction = m.Direction, @event = m.Event }, Json) : "null"));
+        Fn("socketSend", new Action<string, JsValue>((data, callback) =>
+        {
+            if (ctx.SocketSend is not { } send) { loop.Track(Task.CompletedTask, () => engine.Invoke(callback, "pm.socket is only available in streaming requests.")); return; }
+            var task = send(data);
+            loop.Track(task, () => engine.Invoke(callback, task.Exception is { } e ? (e.InnerException ?? e).Message : JsValue.Null));
+        }));
+        Fn("socketClose", new Action(() => ctx.SocketClose?.Invoke()));
         Fn("cookies", new Func<string>(CookiesJson));
         Fn("jar", new Func<string, string, string, JsValue, string>(Jar));
         engine.SetValue("__h", h);

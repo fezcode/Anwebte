@@ -51,11 +51,12 @@ public partial class RequestTabView : UserControl
         if (beside)
         {
             Split.ColumnDefinitions.AddRange([new ColumnDefinition(GridLength.Star), new ColumnDefinition(5, GridUnitType.Pixel), new ColumnDefinition(GridLength.Star)]);
-            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty }) Grid.SetRow(c, 0);
+            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty, SocketHost }) Grid.SetRow(c, 0);
             Grid.SetColumn(SectionTabs, 0);
             Grid.SetColumn(Splitter, 1);
             Grid.SetColumn(ResponseHost, 2);
             Grid.SetColumn(ResponseEmpty, 2);
+            Grid.SetColumn(SocketHost, 2);
             Splitter.ResizeDirection = GridResizeDirection.Columns;
             Splitter.Width = 1;
             Splitter.Height = double.NaN;
@@ -65,11 +66,12 @@ public partial class RequestTabView : UserControl
         else
         {
             Split.RowDefinitions.AddRange([new RowDefinition(GridLength.Star), new RowDefinition(5, GridUnitType.Pixel), new RowDefinition(GridLength.Star)]);
-            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty }) Grid.SetColumn(c, 0);
+            foreach (var c in new Control[] { SectionTabs, Splitter, ResponseHost, ResponseEmpty, SocketHost }) Grid.SetColumn(c, 0);
             Grid.SetRow(SectionTabs, 0);
             Grid.SetRow(Splitter, 1);
             Grid.SetRow(ResponseHost, 2);
             Grid.SetRow(ResponseEmpty, 2);
+            Grid.SetRow(SocketHost, 2);
             Splitter.ResizeDirection = GridResizeDirection.Rows;
             Splitter.Height = 1;
             Splitter.Width = double.NaN;
@@ -137,4 +139,25 @@ public partial class RequestTabView : UserControl
     void SaveSnapshotIgnoreClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.SaveSnapshotIgnore();
 
     void BenchmarkClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.RequestBenchmark();
+
+    async void ConnectClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is RequestTabViewModel tab) await tab.Socket.ConnectAsync(); }
+    async void DisconnectClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is RequestTabViewModel tab) await tab.Socket.DisconnectAsync(); }
+    async void SendMessageClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) { if (DataContext is RequestTabViewModel tab) await tab.Socket.SendAsync(); }
+
+    void UseSavedClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is RequestTabViewModel tab && (sender as Control)?.DataContext is Anwebte.Core.Model.SavedMessage m) tab.Socket.UseSaved(m);
+    }
+
+    void RemoveSavedClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is RequestTabViewModel tab && (sender as Control)?.DataContext is Anwebte.Core.Model.SavedMessage m) tab.Socket.RemoveSaved(m);
+    }
+
+    async void SaveMessageClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not RequestTabViewModel tab || TopLevel.GetTopLevel(this) is not Window owner) return;
+        var name = await Dialogs.PromptAsync(owner, "Save message", "Name", "Message", "Save");
+        if (name is not null) tab.Socket.SaveComposer(name);
+    }
 }

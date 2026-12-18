@@ -21,7 +21,7 @@ public sealed partial class TreeNodeViewModel : ObservableObject
     public TreeNodeViewModel? Parent { get; }
     public ObservableCollection<TreeNodeViewModel> Children { get; } = new();
     public string Name => Item.Name;
-    public string? Method => (Item as RequestItem)?.Spec.Method;
+    public string? Method => Item is RequestItem r ? RequestKinds.Tag(r.Spec.Kind, r.Spec.Method) : null;
     public bool IsRequest => Item is RequestItem;
     public bool IsFolder => Item is FolderItem;
     public bool IsCollection => Item is CollectionItem;

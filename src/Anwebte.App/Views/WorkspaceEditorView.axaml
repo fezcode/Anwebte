@@ -65,8 +65,8 @@
                     <MenuItem Header="Close" Click="CloseTabClick"/>
                   </ContextMenu>
                 </Grid.ContextMenu>
-                <TextBlock Text="{Binding Method}" FontFamily="{StaticResource Numeric}" FontSize="10" FontWeight="SemiBold" Margin="0,2,8,0"
-                           VerticalAlignment="Center" Foreground="{Binding Method, Converter={x:Static c:MethodBrushConverter.Instance}}"/>
+                <TextBlock Text="{Binding TabTag}" FontFamily="{StaticResource Numeric}" FontSize="10" FontWeight="SemiBold" Margin="0,2,8,0"
+                           VerticalAlignment="Center" Foreground="{Binding TabTag, Converter={x:Static c:MethodBrushConverter.Instance}}"/>
                 <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
                 <Panel Grid.Column="2" Width="24" Margin="4,0,0,0">
                   <Ellipse Width="7" Height="7" Fill="{DynamicResource MutedInk}" IsVisible="{Binding IsDirty}"/>

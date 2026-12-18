@@ -17,6 +17,7 @@
   <ItemGroup>
     <None Include="Interop\fixtures\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Run\fixtures\**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Soap\fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Anwebte.Core\Anwebte.Core.csproj" />

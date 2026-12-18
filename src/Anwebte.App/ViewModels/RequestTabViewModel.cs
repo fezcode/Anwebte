@@ -34,7 +34,12 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Body.Changed += Touch;
         Auth.Changed += Touch;
         Checks.Changed += () => { OnPropertyChanged(nameof(ChecksCount)); Touch(); };
+        Socket = new SocketPaneViewModel(session, this);
+        Socket.SavedMessagesChanged += Touch;
         LoadSpec(item.Spec);
+        Body.FetchSchema = FetchSchemaAsync;
+        LoadCachedSchema();
+        Body.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(BodyEditorViewModel.Mode) && Body.Schema is null) LoadCachedSchema(); };
         _ = ReloadExamplesAsync();
         LoadSnapshotState();
     }
@@ -97,6 +102,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
 
     partial void OnMethodChanged(string value)
     {
+        OnPropertyChanged(nameof(TabTag));
         OnPropertyChanged(nameof(MethodOptions));
         OnPropertyChanged(nameof(MethodChoice));
         Touch();
@@ -231,6 +237,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         PreScript = spec.Scripts.Pre;
         TestScript = spec.Scripts.Test;
         Checks.Load(spec.Assertions, spec.Captures);
+        KindChoice = KindChoices.FirstOrDefault(k => k.Value == spec.Kind) ?? KindChoices[0];
+        SoapVersion12 = spec.Soap.Version == Core.Soap.SoapVersion.Soap12;
+        SoapAction = spec.Soap.Action;
+        Socket.Load(spec.Socket);
         FollowRedirects = spec.Settings.FollowRedirects;
         VerifyTls = spec.Settings.VerifyTls;
         TimeoutMs = spec.Settings.TimeoutMs?.ToString() ?? "";
@@ -273,7 +283,56 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },
         Assertions = Checks.ToAssertions(),
         Captures = Checks.ToCaptures(),
+        Kind = KindChoice.Value,
+        Socket = SocketWithMessages(),
+        Soap = new Core.Soap.SoapSpec { Version = SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11, Action = SoapAction },
     };
+
+    SocketSpec SocketWithMessages()
+    {
+        var s = _loaded.Socket.Clone();
+        s.Messages = Socket.SavedMessages.ToList();
+        return s;
+    }
+
+    // ---- request kind ----
+
+    public sealed record KindOption(string Value, string Label);
+
+    public static IReadOnlyList<KindOption> KindChoices { get; } =
+        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP")];
+
+    [ObservableProperty] KindOption _kindChoice = KindChoices[0];
+    [ObservableProperty] bool _soapVersion12;
+    [ObservableProperty] string _soapAction = "";
+    public bool IsSoap => KindChoice.Value == RequestKinds.Soap;
+    partial void OnSoapVersion12Changed(bool value) => Touch();
+    partial void OnSoapActionChanged(string value) => Touch();
+    public bool IsStreaming => RequestKinds.IsStreaming(KindChoice.Value);
+    /// <summary>What the tab strip shows: the method, or WS/SIO/SSE.</summary>
+    public string TabTag => RequestKinds.Tag(KindChoice.Value, Method ?? "GET");
+    public bool IsHttpLike => !IsStreaming;
+    public SocketPaneViewModel Socket { get; }
+
+    partial void OnKindChoiceChanged(KindOption value)
+    {
+        OnPropertyChanged(nameof(IsSoap));
+        // A request turned into SOAP gets POST and an envelope to fill in.
+        if (!_loading && value.Value == RequestKinds.Soap)
+        {
+            Method = "POST";
+            if (Body.Mode != BodyMode.Raw || Body.Raw.Trim().Length == 0)
+            {
+                Body.Mode = BodyMode.Raw;
+                Body.Language = RawLanguage.Xml;
+                Body.Raw = Core.Soap.Envelope.Wrap("<Operation xmlns=\"urn:example\"/>", SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11);
+            }
+        }
+        OnPropertyChanged(nameof(IsStreaming));
+        OnPropertyChanged(nameof(IsHttpLike));
+        OnPropertyChanged(nameof(TabTag));
+        Touch();
+    }
 
     // ---- scripts, checks, trace ----
 
@@ -290,6 +349,42 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public ChecksEditorViewModel Checks { get; } = new();
+
+    // ---- GraphQL schema ----
+
+    /// <summary>The GraphQL endpoint: the URL with variables resolved, without its query string.</summary>
+    string SchemaKey()
+    {
+        var url = Core.Variables.VariableResolver.Resolve(Url, _session.ScopesFor(Item)).Text;
+        var q = url.IndexOfAny(['?', '#']);
+        return q < 0 ? url : url[..q];
+    }
+
+    void LoadCachedSchema()
+    {
+        if (Body.Mode != BodyMode.GraphQL || Url.Trim().Length == 0) return;
+        if (_session.GraphQLSchemas.Load(SchemaKey()) is { } cached) Body.Schema = cached;
+    }
+
+    /// <summary>Asks the endpoint for its schema (introspection) and keeps it in local state for this URL.</summary>
+    public async Task FetchSchemaAsync()
+    {
+        if (Body.IsFetchingSchema) return;
+        Body.IsFetchingSchema = true;
+        Body.SchemaStatus = "Fetching the schema…";
+        try
+        {
+            var key = SchemaKey();
+            var result = await Core.GraphQL.Introspection.FetchAsync((spec, ct) => _session.SendRawAsync(Item, spec, ct), ToSpec(), CancellationToken.None);
+            if (result.Schema is { } schema)
+            {
+                try { _session.GraphQLSchemas.Save(key, result.Json!); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+                Body.Schema = schema;
+            }
+            else Body.SchemaStatus = result.Error ?? "No schema.";
+        }
+        finally { Body.IsFetchingSchema = false; }
+    }
 
     /// <summary>Raised to open the benchmark page for this request as it is now.</summary>
     public event Action<RequestTabViewModel>? BenchmarkRequested;
@@ -406,6 +501,8 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     [RelayCommand]
     async Task SendAsync()
     {
+        // Streaming requests connect instead (Ctrl+Enter included).
+        if (IsStreaming) { if (!Socket.IsConnected) await Socket.ConnectAsync(); return; }
         if (IsSending) return;
         IsSending = true;
         _cts = new CancellationTokenSource();
@@ -574,6 +671,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         get
         {
             if (!ShowCode) return "";
+            if (IsStreaming) return "Code generation is for HTTP requests.";
             try { return CodeGenerator.Generate(Render(CodeResolveVariables)); }
             catch (ArgumentException e) { return "Cannot generate code: " + e.Message.Split(" (Parameter")[0]; }
         }
@@ -634,5 +732,6 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         _cts?.Cancel();
         Response?.Dispose();
+        Socket.Dispose();
     }
 }

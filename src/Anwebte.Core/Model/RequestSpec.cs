@@ -4,6 +4,8 @@ namespace Anwebte.Core.Model;
 public sealed class RequestSpec
 {
     public string Name { get; set; } = "";
+    /// <summary>http (the default), websocket, socketio, sse or soap: see <see cref="RequestKinds"/>.</summary>
+    public string Kind { get; set; } = RequestKinds.Http;
     public string Description { get; set; } = "";
     public string Method { get; set; } = "GET";
     public string Url { get; set; } = "";
@@ -16,12 +18,14 @@ public sealed class RequestSpec
     public ScriptSet Scripts { get; set; } = new();
     public List<Assertion> Assertions { get; set; } = new();
     public List<Capture> Captures { get; set; } = new();
+    public SocketSpec Socket { get; set; } = new();
+    public Soap.SoapSpec Soap { get; set; } = new();
 
     public RequestSpec Clone() => new()
     {
-        Name = Name, Description = Description, Method = Method, Url = Url,
+        Name = Name, Kind = Kind, Description = Description, Method = Method, Url = Url,
         Params = new(Params), PathVariables = new(PathVariables), Headers = new(Headers),
         Body = Body.Clone(), Auth = Auth.Clone(), Settings = Settings.Clone(), Scripts = Scripts.Clone(),
-        Assertions = new(Assertions), Captures = new(Captures),
+        Assertions = new(Assertions), Captures = new(Captures), Socket = Socket.Clone(), Soap = Soap.Clone(),
     };
 }

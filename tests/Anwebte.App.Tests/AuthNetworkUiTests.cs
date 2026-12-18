@@ -388,6 +388,9 @@ public class DiffAndCompareTests : IDisposable
             $"{{\"id\":{i},\"name\":\"user {i}\",\"updatedAt\":\"2026-12-{(i + seed) % 28 + 1:00}\",\"tags\":[\"a\",\"b\"]}}")) + "]";
         var diff = new ResponseDiffViewModel(Big(1), "json", [new DiffSource("Previous response", Big(2), "json")]);
         Assert.NotEqual("No differences", diff.Summary);
+        // Warm-up (JIT, first filter) so the timing measures typing, not first use; other tests may load the machine.
+        diff.IgnorePaths = "$.none";
+        await diff.Settled;
         var sw = System.Diagnostics.Stopwatch.StartNew();
         foreach (var partial in new[] { "$", "$..", "$..up", "$..updatedAt" }) diff.IgnorePaths = partial;
         Assert.True(sw.ElapsedMilliseconds < 100, $"typing took {sw.ElapsedMilliseconds} ms on the calling thread");

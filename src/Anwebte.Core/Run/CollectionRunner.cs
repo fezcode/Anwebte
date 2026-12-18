@@ -43,7 +43,7 @@ public sealed record RunResult
 /// following requests through the run; they are written to local state at the end when <see cref="RunOptions.KeepVariableValues"/>.
 /// </summary>
 public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalState state, SecretVault vault, Action<Action>? dispatch = null,
-    LocalState? persistTo = null, Action<VariableChange>? onChange = null)
+    LocalState? persistTo = null, Action<VariableChange>? onChange = null, IStreamStepRunner? streams = null)
 {
     public async Task<RunResult> RunAsync(RunOptions options, IProgress<RunStep>? progress, CancellationToken ct)
     {
@@ -76,7 +76,13 @@ public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalS
                     if (stepsLeft++ > 0 && options.DelayMs > 0) await Task.Delay(options.DelayMs, ct).ConfigureAwait(false);
                     var item = items[index];
                     var scopes = ScopesFor(item, options.Environment, changes, local);
-                    var outcome = await pipeline.RunAsync(item, item.Spec, new SendOptions(scopes, options.Environment, row, i, iterations), ct).ConfigureAwait(false);
+                    var sendOptions = new SendOptions(scopes, options.Environment, row, i, iterations);
+                    var outcome = !RequestKinds.IsStreaming(item.Spec.Kind)
+                        ? await pipeline.RunAsync(item, item.Spec, sendOptions, ct).ConfigureAwait(false)
+                        : streams is not null
+                            ? await streams.RunAsync(item, item.Spec, sendOptions, ct).ConfigureAwait(false)
+                            : new SendOutcome(new Http.ResponseResult { ErrorKind = Http.ErrorKind.Other, ErrorMessage = "Streaming requests cannot run here.", Method = RequestKinds.Tag(item.Spec.Kind, ""), ResolvedUrl = item.Spec.Url },
+                                item.Spec, [], [], [], [], false, null, false, scopes);
                     foreach (var c in outcome.Changes) { changes.Add((item, c)); onChange?.Invoke(c); }
                     local = new Dictionary<string, string>(scopes.Local, StringComparer.Ordinal);
                     var r = outcome.Response;

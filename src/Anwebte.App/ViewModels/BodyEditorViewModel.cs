@@ -51,6 +51,29 @@ public sealed partial class BodyEditorViewModel : ObservableObject
     partial void OnBinaryFileChanged(string value) => Notify();
     partial void OnGraphQLQueryChanged(string value) => Notify();
     partial void OnGraphQLVariablesChanged(string value) => Notify();
+    partial void OnGraphQLOperationChanged(string value) => Notify();
+
+    // ---- GraphQL schema (set by the request tab) ----
+
+    [ObservableProperty] string _graphQLOperation = "";
+    [ObservableProperty] Core.GraphQL.GqlSchema? _schema;
+    [ObservableProperty] string _schemaStatus = "No schema yet: Fetch schema asks the server (introspection) for completion.";
+    [ObservableProperty] bool _isFetchingSchema;
+    public IReadOnlyList<Core.GraphQL.GqlType> SchemaTypes => Schema?.UserTypes.Where(t => t.Kind is "OBJECT" or "INTERFACE").ToList() ?? [];
+
+    /// <summary>Asks the request tab to fetch the schema.</summary>
+    public Func<Task>? FetchSchema { get; set; }
+
+    partial void OnSchemaChanged(Core.GraphQL.GqlSchema? value)
+    {
+        OnPropertyChanged(nameof(SchemaTypes));
+        if (value is not null) SchemaStatus = $"Schema: {value.UserTypes.Count()} types · completion on";
+    }
+
+    public IReadOnlyList<Core.GraphQL.CompletionItem> Complete(string text, int cursor) =>
+        Schema is { } s ? Core.GraphQL.Completion.At(s, text, cursor) : [];
+
+    public Func<string, int, IReadOnlyList<Core.GraphQL.CompletionItem>> Completer => Complete;
 
     void Notify()
     {
@@ -66,6 +89,7 @@ public sealed partial class BodyEditorViewModel : ObservableObject
         BinaryFile = b.BinaryFile ?? "";
         GraphQLQuery = b.GraphQLQuery;
         GraphQLVariables = b.GraphQLVariables;
+        GraphQLOperation = b.GraphQLOperation;
         UrlEncoded.Load(b.UrlEncoded);
         FormData.LoadForm(b.FormData);
         _loading = false;
@@ -81,5 +105,6 @@ public sealed partial class BodyEditorViewModel : ObservableObject
         BinaryFile = BinaryFile.Length == 0 ? null : BinaryFile,
         GraphQLQuery = GraphQLQuery,
         GraphQLVariables = GraphQLVariables,
+        GraphQLOperation = GraphQLOperation,
     };
 }

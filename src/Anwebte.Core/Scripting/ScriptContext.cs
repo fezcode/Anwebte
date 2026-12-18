@@ -7,6 +7,9 @@ namespace Anwebte.Core.Scripting;
 /// <summary>A variable a script set (Value) or unset (Value null), with where it happened.</summary>
 public sealed record VariableChange(VariableScope Scope, string Key, string? Value, string Script, int Line);
 
+/// <summary>A WebSocket, Socket.IO or SSE message a script handles (pm.message).</summary>
+public sealed record SocketMessage(string Data, string Type, string Direction, string? Event);
+
 /// <summary>One test result: from pm.test, tests[...], an assertion row or a snapshot.</summary>
 public sealed record TestResult(string Name, bool Passed, string? Error, string Source, bool Skipped = false);
 
@@ -37,6 +40,13 @@ public sealed class ScriptContext
 
     /// <summary>Sends a request for pm.sendRequest through the app's engine (network profile, cookies). Null: not available.</summary>
     public Func<RequestSpec, CancellationToken, Task<ResponseResult>>? SendRequest { get; set; }
+
+    /// <summary>The message an "on message" script runs for (streaming requests), or null.</summary>
+    public SocketMessage? Message { get; set; }
+    /// <summary>pm.socket.send for streaming requests, or null.</summary>
+    public Func<string, Task>? SocketSend { get; set; }
+    /// <summary>pm.socket.close for streaming requests, or null.</summary>
+    public Action? SocketClose { get; set; }
 
     /// <summary>The workspace cookie jar for pm.cookies (null: no cookies).</summary>
     public State.CookieJar? Cookies { get; set; }

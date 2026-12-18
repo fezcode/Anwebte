@@ -122,6 +122,29 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
 
     public VariableScopes ScopesFor(WorkspaceItem item) => VariableScopes.Build(Workspace, item, ActiveEnvironment, State, Vault);
 
+    /// <summary>Sends a request as built (variables, auth, network settings), without scripts, history or tests: introspection and the like.</summary>
+    public Task<ResponseResult> SendRawAsync(RequestItem item, RequestSpec spec, CancellationToken ct)
+    {
+        var scopes = ScopesFor(item);
+        return Task.Run(async () =>
+        {
+            var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
+            PreparedRequest? prepared = null;
+            try
+            {
+                prepared = RequestPreparer.Prepare(new RequestContext(spec, auth, owner, scopes, Vault, Workspace.Root));
+                return await Engine.SendAsync(prepared, spec.Settings, ct).ConfigureAwait(false);
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                return new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = spec.Method, ResolvedUrl = spec.Url };
+            }
+            finally { prepared?.Message.Dispose(); }
+        }, ct);
+    }
+
+    public Core.GraphQL.SchemaCache GraphQLSchemas => new(StateDir);
+
     /// <summary>Scripts for every send; tests may swap in a fake.</summary>
     public Core.Scripting.IScriptEngine Scripts { get; set; } = new Anwebte.Scripting.JintScriptEngine();
 

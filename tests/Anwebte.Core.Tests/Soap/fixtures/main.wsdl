@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<definitions xmlns="http://schemas.xmlsoap.org/wsdl/" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:http="http://schemas.xmlsoap.org/wsdl/http/"
+  xmlns:tns="urn:shop" targetNamespace="urn:shop">
+  <import namespace="urn:shop" location="parts/abstract.wsdl"/>
+  <binding name="ShopSoap" type="tns:ShopPort">
+    <soap:binding style="rpc" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <operation name="GetPrice"><soap:operation soapAction="urn:shop#GetPrice"/></operation>
+  </binding>
+  <binding name="ShopHttp" type="tns:ShopPort">
+    <http:binding verb="GET"/>
+    <operation name="GetPrice"><http:operation location="/price"/></operation>
+  </binding>
+  <service name="Shop">
+    <port name="ShopSoap" binding="tns:ShopSoap"><soap:address location="https://shop.example/soap"/></port>
+    <port name="ShopHttp" binding="tns:ShopHttp"><http:address location="https://shop.example/http"/></port>
+  </service>
+  <service name="Admin">
+    <port name="AdminSoap" binding="tns:ShopSoap"><soap:address location="https://shop.example/admin"/></port>
+  </service>
+</definitions>

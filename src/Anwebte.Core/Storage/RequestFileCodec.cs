@@ -17,6 +17,7 @@ public static class RequestFileCodec
         var sidecars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var root = new PimlObject { { "anwebte", 1 } };
         root.Add("name", new PimlString(spec.Name));
+        if (spec.Kind != RequestKinds.Http) root.Add("kind", new PimlString(spec.Kind));
         PutText(root, "description", spec.Description, slug + ".description.md", sidecars);
         root.Add("method", new PimlString(spec.Method));
         root.Add("url", new PimlString(spec.Url));
@@ -30,6 +31,13 @@ public static class RequestFileCodec
         if (scripts.Count > 0) root.Add("scripts", scripts);
         if (spec.Assertions.Count > 0) root.Add("assertions", ChecksCodec.WriteAssertions(spec.Assertions));
         if (spec.Captures.Count > 0) root.Add("captures", ChecksCodec.WriteCaptures(spec.Captures));
+        if (WriteSocket(spec.Socket) is { } socket) root.Add("socket", socket);
+        if (spec.Kind == RequestKinds.Soap)
+        {
+            var soap = new PimlObject { { "version", new PimlString(spec.Soap.Version == Soap.SoapVersion.Soap12 ? "1.2" : "1.1") } };
+            if (spec.Soap.Action.Length > 0) soap.Add("action", new PimlString(spec.Soap.Action));
+            root.Add("soap", soap);
+        }
         return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
     }
 
@@ -54,10 +62,53 @@ public static class RequestFileCodec
             spec.Scripts.Pre = ReadText(scripts, "pre", readSidecar);
             spec.Scripts.Test = ReadText(scripts, "test", readSidecar);
         }
+        spec.Kind = Str(root, "kind") is { } kind && RequestKinds.All.Contains(kind) ? kind : RequestKinds.Http;
+        if (Obj(root, "socket") is { } socketObj) spec.Socket = ReadSocket(socketObj);
+        if (Obj(root, "soap") is { } soapObj)
+            spec.Soap = new Soap.SoapSpec { Version = Str(soapObj, "version") == "1.2" ? Soap.SoapVersion.Soap12 : Soap.SoapVersion.Soap11, Action = Str(soapObj, "action") ?? "" };
         spec.Assertions = ChecksCodec.ReadAssertions(root);
         spec.Captures = ChecksCodec.ReadCaptures(root);
         return spec;
     }
+
+    static PimlObject? WriteSocket(SocketSpec s)
+    {
+        var o = new PimlObject();
+        void List(string key, List<string> values)
+        {
+            if (values.Count == 0) return;
+            var a = new PimlArray();
+            foreach (var v in values) a.Add(new PimlString(v));
+            o.Add(key, a);
+        }
+        List("subprotocols", s.Subprotocols);
+        List("events", s.Events);
+        if (s.Messages.Count > 0)
+        {
+            var a = new PimlArray();
+            foreach (var m in s.Messages)
+            {
+                var mo = new PimlObject { { "name", new PimlString(m.Name) } };
+                if (m.Type != "text") mo.Add("type", new PimlString(m.Type));
+                if (m.Event is { Length: > 0 } ev) mo.Add("event", new PimlString(ev));
+                PutExact(mo, "data", m.Data);
+                a.Add(mo);
+            }
+            o.Add("messages", a);
+        }
+        if (s.StopAfterMessages > 0) o.Add("stop_after", s.StopAfterMessages);
+        if (s.TimeoutMs > 0) o.Add("timeout_ms", s.TimeoutMs);
+        return o.Count == 0 ? null : o;
+    }
+
+    static SocketSpec ReadSocket(PimlObject o) => new()
+    {
+        Subprotocols = Strings(o, "subprotocols").ToList(),
+        Events = Strings(o, "events").ToList(),
+        Messages = Items(o, "messages").Select(m => new SavedMessage(Str(m, "name") ?? "", Exact(m, "data") ?? "", Str(m, "type") ?? "text", Str(m, "event"))).ToList(),
+        StopAfterMessages = (int)(Long(o, "stop_after") ?? 0),
+        TimeoutMs = (int)(Long(o, "timeout_ms") ?? 0),
+    };
 
     // ---- shared with folder/collection files ----
 
@@ -157,6 +208,7 @@ public static class RequestFileCodec
             case BodyMode.GraphQL:
                 PutText(o, "query", b.GraphQLQuery, slug + ".query.graphql", sidecars);
                 PutText(o, "variables", b.GraphQLVariables, slug + ".variables.json", sidecars);
+                if (b.GraphQLOperation.Length > 0) o.Add("operation", new Piml.PimlString(b.GraphQLOperation));
                 break;
         }
         return o;
@@ -177,6 +229,7 @@ public static class RequestFileCodec
         b.BinaryFile = Str(o, "file");
         b.GraphQLQuery = ReadText(o, "query", readSidecar);
         b.GraphQLVariables = ReadText(o, "variables", readSidecar);
+        b.GraphQLOperation = Str(o, "operation") ?? "";
         return b;
     }
 

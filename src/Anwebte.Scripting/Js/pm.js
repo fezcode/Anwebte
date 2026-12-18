@@ -402,6 +402,26 @@
     });
   };
 
+  // Streaming requests: the message an on-message script runs for, and the connection.
+  var msgData = JSON.parse(h.message());
+  if (msgData) {
+    var msgJson;
+    pm.message = {
+      data: msgData.data, type: msgData.type, direction: msgData.direction, event: msgData.event,
+      text: function () { return msgData.data; },
+      json: function () { if (msgJson === undefined) msgJson = JSON.parse(msgData.data); return msgJson; },
+      toString: function () { return msgData.data; }
+    };
+    Object.defineProperty(pm.message, 'to', { get: function () { return chai.expect(pm.message.data).to; } });
+  }
+  pm.socket = {
+    send: function (data) {
+      var text = typeof data === 'string' ? data : JSON.stringify(data);
+      return new Promise(function (resolve, reject) { h.socketSend(text, function (err) { if (err) reject(new Error(String(err))); else resolve(); }); });
+    },
+    close: function () { h.socketClose(); }
+  };
+
   function cookieList() { return new PropertyList(JSON.parse(h.cookies()), false); }
   function jarCall(op, url, name, value, cb) {
     var r = JSON.parse(h.jar(op, String(url), name === undefined ? '' : String(name), value === undefined ? '' : value));

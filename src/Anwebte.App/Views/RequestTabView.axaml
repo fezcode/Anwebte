@@ -46,7 +46,14 @@
     <!-- Request line -->
     <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" Margin="14,10,14,8">
       <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="5,0,0,5">
-        <ComboBox Name="MethodBox" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
+        <StackPanel Orientation="Horizontal">
+        <ComboBox Name="KindBox" Width="104" Height="32" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource Rule}" Background="Transparent" CornerRadius="5,0,0,5"
+                  ItemsSource="{x:Static vm:RequestTabViewModel.KindChoices}" SelectedItem="{Binding KindChoice}" ToolTip.Tip="What kind of request">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:RequestTabViewModel+KindOption"><TextBlock Text="{Binding Label}" FontSize="12"/></DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <ComboBox Name="MethodBox" IsVisible="{Binding IsHttpLike}" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
                   FontWeight="SemiBold" Foreground="{Binding Method, Converter={x:Static c:MethodBrushConverter.Instance}}">
           <ComboBox.ItemTemplate>
@@ -56,15 +63,24 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
+        </StackPanel>
       </Border>
       <Border Grid.Column="1" Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,1,1" CornerRadius="0,5,5,0" Height="34">
         <c:CodeEditor Name="UrlEditor" SingleLine="True" Text="{Binding Url}" Scopes="{Binding ScopesProvider}" VariableInfo="{Binding VariableInfo}" VerticalAlignment="Center"/>
       </Border>
       <Panel Grid.Column="2" Margin="8,0,0,0">
-        <Button Classes="signal" Width="96" Height="34" Content="Send" HorizontalContentAlignment="Center" IsVisible="{Binding !IsSending}"
-                Command="{Binding SendCommand}" ToolTip.Tip="Send (Ctrl+Enter)"/>
-        <Button Classes="text" Width="96" Height="34" Content="Cancel" HorizontalContentAlignment="Center" IsVisible="{Binding IsSending}"
-                Click="CancelClick"/>
+        <Panel IsVisible="{Binding IsHttpLike}">
+          <Button Classes="signal" Width="96" Height="34" Content="Send" HorizontalContentAlignment="Center" IsVisible="{Binding !IsSending}"
+                  Command="{Binding SendCommand}" ToolTip.Tip="Send (Ctrl+Enter)"/>
+          <Button Classes="text" Width="96" Height="34" Content="Cancel" HorizontalContentAlignment="Center" IsVisible="{Binding IsSending}"
+                  Click="CancelClick"/>
+        </Panel>
+        <Panel IsVisible="{Binding IsStreaming}">
+          <Button Classes="signal" Width="96" Height="34" Content="Connect" HorizontalContentAlignment="Center" Click="ConnectClick"
+                  IsVisible="{Binding !Socket.IsConnected}" IsEnabled="{Binding !Socket.IsConnecting}"/>
+          <Button Classes="text" Width="96" Height="34" Content="Disconnect" HorizontalContentAlignment="Center" Click="DisconnectClick"
+                  IsVisible="{Binding Socket.IsConnected}"/>
+        </Panel>
       </Panel>
       <Button Grid.Column="3" Classes="text" Height="34" Content="Save" Margin="6,0,0,0" Click="SaveClick" ToolTip.Tip="Save (Ctrl+S)"
               IsEnabled="{Binding IsDirty}"/>
@@ -271,6 +287,14 @@
       </TabItem>
       <TabItem Header="Settings">
         <ScrollViewer Margin="-14,0,0,0">
+          <StackPanel>
+          <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto" Margin="18,14,18,0" HorizontalAlignment="Left" IsVisible="{Binding IsSoap}">
+            <TextBlock Classes="fieldLabel" Text="SOAP version"/>
+            <CheckBox Grid.Column="1" Content="SOAP 1.2 (unchecked: 1.1)" IsChecked="{Binding SoapVersion12}"/>
+            <TextBlock Grid.Row="2" Classes="fieldLabel" Text="SOAPAction"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Width="360" HorizontalAlignment="Left" Text="{Binding SoapAction}" Watermark="http://tempuri.org/Operation"
+                     FontFamily="{StaticResource Mono}"/>
+          </Grid>
           <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto,10,Auto,10,Auto,10,Auto,10,Auto" Margin="18,14" HorizontalAlignment="Left">
             <TextBlock Classes="fieldLabel" Text="Follow redirects"/>
             <CheckBox Grid.Column="1" IsChecked="{Binding FollowRedirects}"/>
@@ -288,22 +312,65 @@
             <TextBlock Grid.Row="10" Classes="fieldLabel" Text="Max response size (bytes)"/>
             <TextBox Grid.Row="10" Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding MaxResponseBytes}" Watermark="unlimited"/>
           </Grid>
+          </StackPanel>
         </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Messages" IsVisible="{Binding IsStreaming}">
+        <Grid ColumnDefinitions="*,1,240" Margin="-14,0,0,0">
+          <Grid RowDefinitions="30,*,40">
+            <Grid ColumnDefinitions="*,Auto,140" Margin="14,0,8,0" ColumnSpacing="8">
+              <TextBlock Classes="columnHeader" Text="Message" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="Event" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Classes="cell" Text="{Binding Socket.ComposerEvent}" Watermark="(Socket.IO only)" VerticalAlignment="Center"/>
+            </Grid>
+            <c:CodeEditor Grid.Row="1" Text="{Binding Socket.Composer}" Language="json" Scopes="{Binding ScopesProvider}"/>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="14,0" VerticalAlignment="Center">
+              <Button Classes="signal" Width="80" Height="30" HorizontalContentAlignment="Center" Content="Send" Click="SendMessageClick"
+                      IsEnabled="{Binding Socket.IsConnected}"/>
+              <Button Classes="text" Content="Save message…" Click="SaveMessageClick"/>
+            </StackPanel>
+          </Grid>
+          <Border Grid.Column="1" Background="{DynamicResource Rule}"/>
+          <Grid Grid.Column="2" RowDefinitions="30,*">
+            <TextBlock Classes="columnHeader" Text="Saved messages" Margin="10,0,0,0" VerticalAlignment="Center"/>
+            <ScrollViewer Grid.Row="1">
+              <ItemsControl ItemsSource="{Binding Socket.SavedMessages}" Margin="6,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate DataType="m:SavedMessage">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <Button Classes="text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="UseSavedClick" ToolTip.Tip="{Binding Data}">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                      </Button>
+                      <Button Grid.Column="1" Classes="icon" Click="RemoveSavedClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Grid>
+        </Grid>
       </TabItem>
     </TabControl>
 
     <GridSplitter Grid.Row="1" Name="Splitter" Classes="rule" ResizeDirection="Rows" Background="{DynamicResource Rule}" Height="1" VerticalAlignment="Center"/>
 
     <!-- Response -->
-    <ContentControl Grid.Row="2" Content="{Binding Response}" Name="ResponseHost">
+    <views:SocketPaneView Grid.Row="2" Name="SocketHost" DataContext="{Binding Socket}" IsVisible="{Binding $parent[UserControl].((vm:RequestTabViewModel)DataContext).IsStreaming}"/>
+    <ContentControl Grid.Row="2" Content="{Binding Response}" Name="ResponseHost" IsVisible="{Binding IsHttpLike}">
       <ContentControl.ContentTemplate>
         <DataTemplate x:DataType="vm:ResponseViewModel">
           <views:ResponsePaneView/>
         </DataTemplate>
       </ContentControl.ContentTemplate>
     </ContentControl>
-    <StackPanel Grid.Row="2" Name="ResponseEmpty" IsVisible="{Binding Response, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
+    <StackPanel Grid.Row="2" Name="ResponseEmpty" VerticalAlignment="Center"
                 HorizontalAlignment="Center" Spacing="6">
+      <StackPanel.IsVisible>
+        <MultiBinding Converter="{x:Static BoolConverters.And}">
+          <Binding Path="Response" Converter="{x:Static ObjectConverters.IsNull}"/>
+          <Binding Path="IsHttpLike"/>
+        </MultiBinding>
+      </StackPanel.IsVisible>
       <TextBlock Text="Send the request to see the response" FontFamily="{StaticResource Numeric}" FontSize="15" HorizontalAlignment="Center"
                  Classes="muted"/>
       <TextBlock Text="Ctrl+Enter sends · Ctrl+S saves" FontSize="12" Classes="faint" HorizontalAlignment="Center"/>

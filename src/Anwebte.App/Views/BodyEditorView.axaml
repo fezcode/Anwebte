@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:gql="using:Anwebte.Core.GraphQL"
              xmlns:c="using:Anwebte.App.Controls"
              xmlns:views="using:Anwebte.App.Views"
              xmlns:m="using:Anwebte.Core.Model"
@@ -33,15 +34,41 @@
             <Button Grid.Column="1" Classes="text" Content="Choose…" Margin="8,0,0,0" Click="PickBinary"/>
           </Grid>
         </StackPanel>
-        <Grid IsVisible="{Binding IsGraphQL}" ColumnDefinitions="2*,6,*">
-          <Grid RowDefinitions="26,*">
-            <TextBlock Classes="columnHeader" Text="Query" Margin="14,0,0,0"/>
-            <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLQuery}" Language="graphql" Scopes="{Binding #Root.Scopes}"/>
+        <Grid IsVisible="{Binding IsGraphQL}" RowDefinitions="34,*">
+          <Grid ColumnDefinitions="Auto,160,*,Auto" ColumnSpacing="8" Margin="14,0,8,0">
+            <TextBlock Classes="muted" FontSize="12" Text="Operation" VerticalAlignment="Center"/>
+            <TextBox Grid.Column="1" Classes="cell" Text="{Binding GraphQLOperation}" Watermark="(the only one)" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Classes="faint" FontSize="12" Text="{Binding SchemaStatus}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <Button Grid.Column="3" Classes="text" Content="Fetch schema" Click="FetchSchemaClick" IsEnabled="{Binding !IsFetchingSchema}"
+                    ToolTip.Tip="Ask the server for its schema (introspection) for completion; kept on this computer"/>
           </Grid>
-          <Border Grid.Column="1" Width="1" Background="{DynamicResource Rule}" HorizontalAlignment="Center"/>
-          <Grid Grid.Column="2" RowDefinitions="26,*">
-            <TextBlock Classes="columnHeader" Text="Variables (JSON)" Margin="8,0,0,0"/>
-            <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLVariables}" Language="json" Scopes="{Binding #Root.Scopes}"/>
+          <Grid Grid.Row="1" ColumnDefinitions="2*,6,*,6,220">
+            <Grid RowDefinitions="26,*">
+              <TextBlock Classes="columnHeader" Text="Query" Margin="14,0,0,0"/>
+              <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLQuery}" Language="graphql" Scopes="{Binding #Root.Scopes}" CompletionProvider="{Binding Completer}"/>
+            </Grid>
+            <Border Grid.Column="1" Width="1" Background="{DynamicResource Rule}" HorizontalAlignment="Center"/>
+            <Grid Grid.Column="2" RowDefinitions="26,*">
+              <TextBlock Classes="columnHeader" Text="Variables (JSON)" Margin="8,0,0,0"/>
+              <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLVariables}" Language="json" Scopes="{Binding #Root.Scopes}"/>
+            </Grid>
+            <Border Grid.Column="3" Width="1" Background="{DynamicResource Rule}" HorizontalAlignment="Center"/>
+            <Grid Grid.Column="4" RowDefinitions="26,*">
+              <TextBlock Classes="columnHeader" Text="Schema" Margin="8,0,0,0"/>
+              <TreeView Grid.Row="1" Classes="nav" ItemsSource="{Binding SchemaTypes}" Margin="4,0">
+                <TreeView.DataTemplates>
+                  <TreeDataTemplate DataType="gql:GqlType" ItemsSource="{Binding Fields}">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
+                  </TreeDataTemplate>
+                  <DataTemplate DataType="gql:GqlField">
+                    <StackPanel Orientation="Horizontal" Spacing="6" ToolTip.Tip="{Binding Description}">
+                      <TextBlock Text="{Binding Name}" FontFamily="{StaticResource Mono}" FontSize="12"/>
+                      <TextBlock Text="{Binding TypeText}" Classes="muted" FontFamily="{StaticResource Mono}" FontSize="11"/>
+                    </StackPanel>
+                  </DataTemplate>
+                </TreeView.DataTemplates>
+              </TreeView>
+            </Grid>
           </Grid>
         </Grid>
       </Panel>
