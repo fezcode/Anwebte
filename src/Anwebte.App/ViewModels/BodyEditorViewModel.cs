@@ -71,7 +71,10 @@ public sealed partial class BodyEditorViewModel : ObservableObject
     }
 
     public IReadOnlyList<Core.GraphQL.CompletionItem> Complete(string text, int cursor) =>
-        Schema is { } s ? Core.GraphQL.Completion.At(s, text, cursor) : [];
+        Schema is { } s ? Core.GraphQL.Completion.At(s, text, cursor) : CustomCompleter?.Invoke(text, cursor) ?? [];
+
+    /// <summary>Completion for other bodies (a gRPC message's fields); set by the request tab.</summary>
+    public Func<string, int, IReadOnlyList<Core.GraphQL.CompletionItem>>? CustomCompleter { get; set; }
 
     public Func<string, int, IReadOnlyList<Core.GraphQL.CompletionItem>> Completer => Complete;
 

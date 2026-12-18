@@ -4,6 +4,14 @@
     <RootNamespace>Anwebte.Protocols</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.37.0" />
+    <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
+    <PackageReference Include="Grpc.Reflection" Version="2.85.0" />
+    <PackageReference Include="protobuf-net.Reflection" Version="3.4.52" Aliases="pbnet" />
+    <PackageReference Include="protobuf-net" Version="3.4.52" Aliases="pbnet" />
+    <PackageReference Include="MQTTnet" Version="5.2.0.1603" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Anwebte.Core\Anwebte.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

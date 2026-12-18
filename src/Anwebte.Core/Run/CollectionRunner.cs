@@ -77,7 +77,9 @@ public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalS
                     var item = items[index];
                     var scopes = ScopesFor(item, options.Environment, changes, local);
                     var sendOptions = new SendOptions(scopes, options.Environment, row, i, iterations);
-                    var outcome = !RequestKinds.IsStreaming(item.Spec.Kind)
+                    var streaming = RequestKinds.IsStreaming(item.Spec.Kind)
+                        || (item.Spec.Kind == RequestKinds.Grpc && streams is not null && await streams.TakesAsync(item, item.Spec, sendOptions, ct).ConfigureAwait(false));
+                    var outcome = !streaming
                         ? await pipeline.RunAsync(item, item.Spec, sendOptions, ct).ConfigureAwait(false)
                         : streams is not null
                             ? await streams.RunAsync(item, item.Spec, sendOptions, ct).ConfigureAwait(false)
@@ -86,9 +88,13 @@ public sealed class CollectionRunner(SendPipeline pipeline, Workspace ws, LocalS
                     foreach (var c in outcome.Changes) { changes.Add((item, c)); onChange?.Invoke(c); }
                     local = new Dictionary<string, string>(scopes.Local, StringComparer.Ordinal);
                     var r = outcome.Response;
+                    var error = r.ErrorMessage;
+                    // A gRPC status other than OK fails the request, with the server's detail (the body of a failed call).
+                    if (error is null && !streaming && item.Spec.Kind == RequestKinds.Grpc && r.Status is int code && code != 0)
+                        error = $"{r.Reason} {code}" + (r.Body?.ReadText(500) is { Length: > 0 } detail ? ": " + detail : "");
                     var step = new RunStep(i, item.RelativePath, item.Name, r.Method, r.ResolvedUrl, r.Status, r.Reason,
                         r.Timings.Total.TotalMilliseconds, r.Body?.Length ?? 0, outcome.Tests, outcome.Console,
-                        outcome.Skipped ? null : r.ErrorMessage, outcome.Skipped);
+                        outcome.Skipped ? null : error, outcome.Skipped);
                     r.Body?.Dispose();
                     result.Steps.Add(step);
                     progress?.Report(step);

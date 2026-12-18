@@ -311,6 +311,34 @@ public sealed class HttpEngine : IDisposable
         };
     }
 
+    /// <summary>
+    /// How a server certificate is judged, for HTTP and for other protocols (MQTT over TLS): the system's trust, plus the
+    /// workspace's CA bundle when set; anything goes when TLS checks are off.
+    /// </summary>
+    public RemoteCertificateValidationCallback CertificatePolicy(bool verifyTls)
+    {
+        if (!verifyTls) return (_, _, _, _) => true;
+        if (string.IsNullOrEmpty(_network.CaBundlePath)) return (_, _, _, errors) => errors == SslPolicyErrors.None;
+        System.Security.Cryptography.X509Certificates.X509Certificate2Collection bundle;
+        lock (_gate) bundle = _caBundle ??= _network.LoadCaBundle();
+        return (_, certificate, serverChain, errors) =>
+        {
+            if (errors == SslPolicyErrors.None) return true;
+            if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0 || certificate is null) return false;
+            using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
+            chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.AddRange(bundle);
+            chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+            // Intermediates the server sent, so a bundle holding only the root works offline.
+            if (serverChain is not null)
+                foreach (var element in serverChain.ChainElements) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
+            return chain.Build(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
+        };
+    }
+
+    /// <summary>The client certificate configured for <paramref name="target"/>, loaded, or null.</summary>
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? ClientCertificateFor(Uri target) => _network.CertificateFor(target)?.Load();
+
     HttpMessageInvoker Invoker(RequestSettings s, Uri target, (System.Net.ICredentials Credentials, string Key)? credential = null)
     {
         lock (_gate)
@@ -336,25 +364,7 @@ public sealed class HttpEngine : IDisposable
             };
             handler.SslOptions = new SslClientAuthenticationOptions();
             if (cert is not null) handler.SslOptions.ClientCertificates = [cert.Load()];
-            RemoteCertificateValidationCallback decide = (_, _, _, errors) => errors == SslPolicyErrors.None;
-            if (!s.VerifyTls) decide = (_, _, _, _) => true;
-            else if (!string.IsNullOrEmpty(_network.CaBundlePath))
-            {
-                var bundle = _caBundle ??= _network.LoadCaBundle();
-                decide = (_, certificate, serverChain, errors) =>
-                {
-                    if (errors == SslPolicyErrors.None) return true;
-                    if ((errors & ~SslPolicyErrors.RemoteCertificateChainErrors) != 0 || certificate is null) return false;
-                    using var chain = new System.Security.Cryptography.X509Certificates.X509Chain();
-                    chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
-                    chain.ChainPolicy.CustomTrustStore.AddRange(bundle);
-                    chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
-                    // Intermediates the server sent, so a bundle holding only the root works offline.
-                    if (serverChain is not null)
-                        foreach (var element in serverChain.ChainElements) chain.ChainPolicy.ExtraStore.Add(element.Certificate);
-                    return chain.Build(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
-                };
-            }
+            var decide = CertificatePolicy(s.VerifyTls);
             var policy = decide;
             // Every handshake records the server's certificate for the waterfall, whatever the decision.
             handler.SslOptions.RemoteCertificateValidationCallback = (sender, certificate, serverChain, errors) =>

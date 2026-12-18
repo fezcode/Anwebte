@@ -1,0 +1,55 @@
+syntax = "proto3";
+package shop;
+option csharp_namespace = "Anwebte.Protocols.Tests.Shop";
+
+import "shop/common/money.proto";
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/wrappers.proto";
+import "google/protobuf/struct.proto";
+import "google/protobuf/empty.proto";
+import "google/protobuf/any.proto";
+
+message Shapes {
+  double d = 1;
+  float f = 2;
+  int32 i32 = 3;
+  int64 i64 = 4;
+  uint32 u32 = 5;
+  uint64 u64 = 6;
+  sint32 s32 = 7;
+  sint64 s64 = 8;
+  fixed32 fx32 = 9;
+  fixed64 fx64 = 10;
+  sfixed32 sfx32 = 11;
+  sfixed64 sfx64 = 12;
+  bool flag = 13;
+  string text = 14;
+  bytes blob = 15;
+  shop.common.Tier tier = 16;
+  shop.common.Money price = 17;
+  repeated int32 numbers = 18;
+  repeated string words = 19;
+  repeated shop.common.Money prices = 20;
+  map<string, int32> counts = 21;
+  map<int64, shop.common.Money> by_id = 22;
+  oneof choice {
+    string name_choice = 23;
+    int32 number_choice = 24;
+  }
+  Inner inner = 25;
+  google.protobuf.Timestamp at = 26;
+  google.protobuf.Duration took = 27;
+  google.protobuf.StringValue maybe_text = 28;
+  google.protobuf.Int64Value maybe_number = 29;
+  google.protobuf.Struct extra = 30;
+  google.protobuf.Value any_value = 31;
+  optional int32 opt = 32;
+  repeated shop.common.Tier tiers = 33;
+  google.protobuf.Any detail = 34;
+
+  message Inner {
+    string note = 1;
+    repeated Inner children = 2;
+  }
+}

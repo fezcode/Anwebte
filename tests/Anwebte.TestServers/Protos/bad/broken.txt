@@ -1,0 +1,7 @@
+syntax = "proto3";
+package bad;
+
+message Broken {
+  string ok = 1;
+  strin missing_type = 2
+}

@@ -213,11 +213,12 @@ public static class Program
         var store = new WorkspaceStore(ws, vault);
         var engine = new HttpEngine(jar, Path.Combine(temp, "bodies"));
         var scripts = new JintScriptEngine();
-        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot);
+        var grpc = new Anwebte.Protocols.Grpc.GrpcResolver(root);
+        var pipeline = new SendPipeline(scripts, engine, vault, jar, root, store.LoadSnapshot, new Anwebte.Protocols.Grpc.GrpcSender(engine, vault, root, grpc));
         // A value a script gives a secret-declared variable during the run is a secret too.
         var runner = new CollectionRunner(pipeline, ws, new LocalState(), vault,
             onChange: c => { if (secretKeys.Contains(c.Key)) mask.Add(c.Value); },
-            streams: new StreamStepRunner(engine, scripts, vault, jar, root));
+            streams: new StreamStepRunner(engine, scripts, vault, jar, root, grpc));
         var iterations = o.Iterations ?? (data is { Count: > 0 } ? data.Count : 1);
         var cli = o.Reporters.Contains("cli");
         var lastIteration = -1;

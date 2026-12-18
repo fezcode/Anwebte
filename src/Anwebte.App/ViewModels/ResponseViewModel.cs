@@ -164,15 +164,19 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
 
     // ---- status line ----
 
+    /// <summary>A gRPC response: its status is a gRPC code (0 is OK), not an HTTP one.</summary>
+    public bool IsGrpc => Result.Method == Core.Model.RequestKinds.Tag(Core.Model.RequestKinds.Grpc, "");
+
     public string StatusText => Result.ErrorKind switch
     {
+        ErrorKind.None when IsGrpc => $"{Result.Reason} {Result.Status}",
         ErrorKind.None => $"{Result.Status} {Result.Reason}".Trim(),
         ErrorKind.Cancelled => "Cancelled",
         ErrorKind.Timeout => "Timed out",
         _ => "Error",
     };
 
-    public string StatusClass => Result.ErrorKind != ErrorKind.None ? "error" : Result.Status switch
+    public string StatusClass => Result.ErrorKind != ErrorKind.None ? "error" : IsGrpc ? (Result.Status == 0 ? "ok" : "client_error") : Result.Status switch
     {
         < 300 => "ok",
         < 400 => "redirect",

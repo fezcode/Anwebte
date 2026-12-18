@@ -14,5 +14,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Anwebte.Cli\Anwebte.Cli.csproj" />
+    <ProjectReference Include="..\Anwebte.TestServers\Anwebte.TestServers.csproj" />
   </ItemGroup>
 </Project>

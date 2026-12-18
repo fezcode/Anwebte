@@ -55,9 +55,9 @@ public partial class MainWindow : Window
         if (Vm is null) return;
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Import a Postman collection, environment, globals, data dump or a WSDL",
+            Title = "Import a Postman collection, environment, globals, data dump, a WSDL or .proto files",
             AllowMultiple = true,
-            FileTypeFilter = [new FilePickerFileType("Postman exports and WSDL") { Patterns = ["*.json", "*.wsdl", "*.xml"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType("Postman exports, WSDL and .proto") { Patterns = ["*.json", "*.wsdl", "*.xml", "*.proto"] }, FilePickerFileTypes.All],
         });
         await Vm.ImportFilesAsync(files.Select(f => f.TryGetLocalPath()).Where(p => p is not null)!);
     }

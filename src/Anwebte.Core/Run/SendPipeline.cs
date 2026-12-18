@@ -23,7 +23,7 @@ public sealed record SendOutcome(
 /// caller to persist (see <see cref="VariablePersistence"/>).
 /// </summary>
 public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, SecretVault vault, CookieJar cookies, string workspaceRoot,
-    Func<RequestItem, Snapshot?>? snapshots = null)
+    Func<RequestItem, Snapshot?>? snapshots = null, IGrpcSender? grpc = null)
 {
     public async Task<SendOutcome> RunAsync(RequestItem item, RequestSpec editing, SendOptions options, CancellationToken ct)
     {
@@ -135,6 +135,9 @@ public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, Secre
 
     async Task<ResponseResult> SendAsync(RequestItem item, RequestSpec spec, VariableScopes scopes, CancellationToken ct)
     {
+        if (spec.Kind == RequestKinds.Grpc)
+            return grpc is not null ? await grpc.SendAsync(item, spec, scopes, ct).ConfigureAwait(false)
+                : new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = "gRPC requests cannot be sent here.", Method = "gRPC", ResolvedUrl = spec.Url };
         var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
         PreparedRequest? prepared = null;
         try

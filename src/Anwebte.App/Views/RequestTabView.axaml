@@ -53,7 +53,23 @@
             <DataTemplate x:DataType="vm:RequestTabViewModel+KindOption"><TextBlock Text="{Binding Label}" FontSize="12"/></DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <ComboBox Name="MethodBox" IsVisible="{Binding IsHttpLike}" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
+        <ComboBox Name="GrpcMethodBox" IsVisible="{Binding IsGrpc}" Width="250" Height="32" BorderThickness="0" Background="Transparent"
+                  ItemsSource="{Binding GrpcMethods}" SelectedItem="{Binding SelectedGrpcMethod}" PlaceholderText="Load methods…"
+                  ToolTip.Tip="The service method (from server reflection or the request's .proto files, see Settings)">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:RequestTabViewModel+GrpcMethodChoice">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding Display}" FontFamily="{StaticResource Mono}" FontSize="12"/>
+                <TextBlock Text="{Binding Kind}" Classes="faint" FontSize="10" VerticalAlignment="Center"/>
+              </StackPanel>
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <Button Classes="icon" Width="30" Height="32" IsVisible="{Binding IsGrpc}" Click="LoadGrpcClick" IsEnabled="{Binding !IsLoadingGrpc}"
+                ToolTip.Tip="Load methods (asks the server by reflection unless .proto files are set)">
+          <TextBlock Classes="icon" Text="&#xE72C;" FontSize="13"/>
+        </Button>
+        <ComboBox Name="MethodBox" IsVisible="{Binding ShowsHttpMethod}" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
                   FontWeight="SemiBold" Foreground="{Binding Method, Converter={x:Static c:MethodBrushConverter.Instance}}">
           <ComboBox.ItemTemplate>
@@ -295,6 +311,48 @@
             <TextBox Grid.Row="2" Grid.Column="1" Width="360" HorizontalAlignment="Left" Text="{Binding SoapAction}" Watermark="http://tempuri.org/Operation"
                      FontFamily="{StaticResource Mono}"/>
           </Grid>
+          <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto,10,Auto,10,Auto,10,Auto,10,Auto,10,Auto" Margin="18,14,18,0" HorizontalAlignment="Left" IsVisible="{Binding IsMqtt}">
+            <TextBlock Classes="fieldLabel" Text="Subscriptions" VerticalAlignment="Top"/>
+            <TextBox Grid.Column="1" Width="420" MinHeight="54" AcceptsReturn="True" HorizontalAlignment="Left" Text="{Binding MqttSubscriptionsText}"
+                     Watermark="home/+/temperature 1 (one per line: topic filter, then QoS)" FontFamily="{StaticResource Mono}"/>
+            <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Publish with"/>
+            <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <TextBlock Text="QoS" VerticalAlignment="Center" Classes="muted"/>
+              <ComboBox Width="64" ItemsSource="{x:Static vm:RequestTabViewModel.QosChoices}" SelectedItem="{Binding MqttQos}"/>
+              <CheckBox Content="Retain" IsChecked="{Binding MqttRetain}"/>
+            </StackPanel>
+            <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Client id"/>
+            <TextBox Grid.Row="4" Grid.Column="1" Width="260" HorizontalAlignment="Left" Text="{Binding MqttClientId}" Watermark="a new id per connection" FontFamily="{StaticResource Mono}"/>
+            <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Protocol"/>
+            <CheckBox Grid.Row="6" Grid.Column="1" Content="MQTT 3.1.1 (unchecked: 5)" IsChecked="{Binding MqttVersion311}"/>
+            <TextBlock Grid.Row="8" Classes="fieldLabel" Text="Session"/>
+            <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <CheckBox Content="Clean start" IsChecked="{Binding MqttCleanStart}"/>
+              <TextBlock Text="Keep-alive (s)" VerticalAlignment="Center" Classes="muted"/>
+              <TextBox Width="70" Text="{Binding MqttKeepAlive}" FontFamily="{StaticResource Numeric}"/>
+            </StackPanel>
+            <TextBlock Grid.Row="10" Classes="fieldLabel" Text="Last will topic"/>
+            <TextBox Grid.Row="10" Grid.Column="1" Width="260" HorizontalAlignment="Left" Text="{Binding MqttWillTopic}" Watermark="none" FontFamily="{StaticResource Mono}"/>
+            <TextBlock Grid.Row="12" Classes="fieldLabel" Text="Last will message"/>
+            <TextBox Grid.Row="12" Grid.Column="1" Width="420" HorizontalAlignment="Left" Text="{Binding MqttWillPayload}" FontFamily="{StaticResource Mono}"/>
+          </Grid>
+          <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto,10,Auto,10,Auto,10,Auto" Margin="18,14,18,0" HorizontalAlignment="Left" IsVisible="{Binding IsGrpc}">
+            <TextBlock Classes="fieldLabel" Text="Types from"/>
+            <CheckBox Grid.Column="1" Content="Server reflection (when no .proto files are listed)" IsChecked="{Binding GrpcUseReflection}"/>
+            <TextBlock Grid.Row="2" Classes="fieldLabel" Text=".proto files" VerticalAlignment="Top"/>
+            <TextBox Grid.Row="2" Grid.Column="1" Width="420" MinHeight="54" AcceptsReturn="True" HorizontalAlignment="Left" Text="{Binding GrpcProtoFilesText}"
+                     Watermark="protos/shop/catalog.proto (one per line, relative to the workspace)" FontFamily="{StaticResource Mono}"/>
+            <TextBlock Grid.Row="4" Classes="fieldLabel" Text="Import folders" VerticalAlignment="Top"/>
+            <TextBox Grid.Row="4" Grid.Column="1" Width="420" MinHeight="34" AcceptsReturn="True" HorizontalAlignment="Left" Text="{Binding GrpcImportDirsText}"
+                     Watermark="protos (one per line)" FontFamily="{StaticResource Mono}"/>
+            <TextBlock Grid.Row="6" Classes="fieldLabel" Text="Deadline (ms)"/>
+            <TextBox Grid.Row="6" Grid.Column="1" Width="120" HorizontalAlignment="Left" Text="{Binding GrpcDeadlineMs}" Watermark="none" FontFamily="{StaticResource Numeric}"/>
+            <StackPanel Grid.Row="8" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="text" Content="Load methods" Click="LoadGrpcClick" IsEnabled="{Binding !IsLoadingGrpc}"/>
+              <Button Classes="text" Content="Body from template" Click="GrpcTemplateClick" ToolTip.Tip="Fill the body with a sample message for the method"/>
+              <TextBlock Text="{Binding GrpcStatus}" Classes="faint" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+            </StackPanel>
+          </Grid>
           <Grid ColumnDefinitions="220,*" RowDefinitions="Auto,10,Auto,10,Auto,10,Auto,10,Auto,10,Auto" Margin="18,14" HorizontalAlignment="Left">
             <TextBlock Classes="fieldLabel" Text="Follow redirects"/>
             <CheckBox Grid.Column="1" IsChecked="{Binding FollowRedirects}"/>
@@ -320,8 +378,8 @@
           <Grid RowDefinitions="30,*,40">
             <Grid ColumnDefinitions="*,Auto,140" Margin="14,0,8,0" ColumnSpacing="8">
               <TextBlock Classes="columnHeader" Text="Message" VerticalAlignment="Center"/>
-              <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="Event" VerticalAlignment="Center"/>
-              <TextBox Grid.Column="2" Classes="cell" Text="{Binding Socket.ComposerEvent}" Watermark="(Socket.IO only)" VerticalAlignment="Center"/>
+              <TextBlock Grid.Column="1" Classes="muted" FontSize="12" Text="{Binding ComposerEventLabel}" VerticalAlignment="Center"/>
+              <TextBox Grid.Column="2" Classes="cell" Text="{Binding Socket.ComposerEvent}" Watermark="{Binding ComposerEventHint}" VerticalAlignment="Center"/>
             </Grid>
             <c:CodeEditor Grid.Row="1" Text="{Binding Socket.Composer}" Language="json" Scopes="{Binding ScopesProvider}"/>
             <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8" Margin="14,0" VerticalAlignment="Center">
