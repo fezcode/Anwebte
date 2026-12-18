@@ -56,6 +56,37 @@ public static class RequestFileCodec
             if (spec.Grpc.DeadlineMs > 0) g.Add("deadline_ms", spec.Grpc.DeadlineMs);
             root.Add("grpc", g);
         }
+        if (spec.Kind == RequestKinds.Mqtt)
+        {
+            var m = spec.Mqtt;
+            var o = new PimlObject();
+            if (m.ClientId.Length > 0) o.Add("client_id", new PimlString(m.ClientId));
+            if (m.Version != "5") o.Add("version", new PimlString(m.Version));
+            if (!m.CleanStart) o.Add("clean_start", false);
+            if (m.KeepAliveSeconds != 60) o.Add("keep_alive", m.KeepAliveSeconds);
+            if (m.Qos != 0) o.Add("qos", m.Qos);
+            if (m.Retain) o.Add("retain", true);
+            if (m.Subscriptions.Count > 0)
+            {
+                var a = new PimlArray();
+                foreach (var sub in m.Subscriptions)
+                {
+                    var so = new PimlObject { { "topic", new PimlString(sub.Topic) } };
+                    if (sub.Qos != 0) so.Add("qos", sub.Qos);
+                    a.Add(so);
+                }
+                o.Add("subscriptions", a);
+            }
+            if (m.WillTopic.Length > 0)
+            {
+                var w = new PimlObject { { "topic", new PimlString(m.WillTopic) } };
+                if (m.WillPayload.Length > 0) w.Add("payload", new PimlString(m.WillPayload));
+                if (m.WillQos != 0) w.Add("qos", m.WillQos);
+                if (m.WillRetain) w.Add("retain", true);
+                o.Add("will", w);
+            }
+            root.Add("mqtt", o);
+        }
         return new RequestFileOutput(Piml.Piml.Write(root), sidecars);
     }
 
@@ -94,6 +125,28 @@ public static class RequestFileCodec
                 UseReflection = Bool(grpcObj, "reflection", true),
                 DeadlineMs = (int)(Long(grpcObj, "deadline_ms") ?? 0),
             };
+        if (Obj(root, "mqtt") is { } mq)
+        {
+            spec.Mqtt = new MqttSpec
+            {
+                ClientId = Str(mq, "client_id") ?? "",
+                Version = Str(mq, "version") is "3.1.1" ? "3.1.1" : "5",
+                CleanStart = Bool(mq, "clean_start", true),
+                KeepAliveSeconds = (int)(Long(mq, "keep_alive") ?? 60),
+                Qos = Math.Clamp((int)(Long(mq, "qos") ?? 0), 0, 2),
+                Retain = Bool(mq, "retain", false),
+            };
+            if (mq.TryGetValue("subscriptions", out var subs) && subs is PimlArray sa)
+                foreach (var item in sa.OfType<PimlObject>())
+                    if (Str(item, "topic") is { Length: > 0 } topic) spec.Mqtt.Subscriptions.Add(new MqttSubscription(topic, Math.Clamp((int)(Long(item, "qos") ?? 0), 0, 2)));
+            if (Obj(mq, "will") is { } will)
+            {
+                spec.Mqtt.WillTopic = Str(will, "topic") ?? "";
+                spec.Mqtt.WillPayload = Str(will, "payload") ?? "";
+                spec.Mqtt.WillQos = Math.Clamp((int)(Long(will, "qos") ?? 0), 0, 2);
+                spec.Mqtt.WillRetain = Bool(will, "retain", false);
+            }
+        }
         spec.Assertions = ChecksCodec.ReadAssertions(root);
         spec.Captures = ChecksCodec.ReadCaptures(root);
         return spec;

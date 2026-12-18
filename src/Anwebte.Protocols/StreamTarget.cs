@@ -17,6 +17,10 @@ public sealed record StreamTarget(Uri Url, IReadOnlyList<KeyValuePair<string, st
 
     public Grpc.GrpcTarget Grpc => new(Url, Headers, Invoker);
 
+    /// <summary>The engine the target was prepared with (MQTT takes its TLS policy and client certificate from it).</summary>
+    public HttpEngine? Engine { get; init; }
+    public RequestSettings Settings { get; init; } = new();
+
     public static StreamTarget Prepare(HttpEngine engine, RequestItem item, RequestSpec spec, VariableScopes scopes, SecretVault vault, string workspaceRoot)
     {
         var http = spec.Clone();
@@ -24,8 +28,9 @@ public sealed record StreamTarget(Uri Url, IReadOnlyList<KeyValuePair<string, st
         http.Body = new RequestBody();
         var raw = VariableResolver.Resolve(http.Url, scopes).Text.Trim();
         var wsScheme = raw.StartsWith("wss://", StringComparison.OrdinalIgnoreCase) ? "wss" : raw.StartsWith("ws://", StringComparison.OrdinalIgnoreCase) ? "ws"
-            : raw.StartsWith("grpcs://", StringComparison.OrdinalIgnoreCase) ? "grpcs" : raw.StartsWith("grpc://", StringComparison.OrdinalIgnoreCase) ? "grpc" : null;
-        if (wsScheme is not null) http.Url = (wsScheme is "wss" or "grpcs" ? "https" : "http") + raw[wsScheme.Length..];
+            : raw.StartsWith("grpcs://", StringComparison.OrdinalIgnoreCase) ? "grpcs" : raw.StartsWith("grpc://", StringComparison.OrdinalIgnoreCase) ? "grpc"
+            : raw.StartsWith("mqtts://", StringComparison.OrdinalIgnoreCase) ? "mqtts" : raw.StartsWith("mqtt://", StringComparison.OrdinalIgnoreCase) ? "mqtt" : null;
+        if (wsScheme is not null) http.Url = (wsScheme is "wss" or "grpcs" or "mqtts" ? "https" : "http") + raw[wsScheme.Length..];
         var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
         using var prepared = RequestPreparer.Prepare(new RequestContext(http, auth, owner, scopes, vault, workspaceRoot)).Message;
         var target = prepared.RequestUri ?? throw new UriFormatException("The URL is not valid.");
@@ -37,16 +42,18 @@ public sealed record StreamTarget(Uri Url, IReadOnlyList<KeyValuePair<string, st
             headers.Add(new("Cookie", mine is { Length: > 0 } ? mine + "; " + jar : jar));
         }
         var url = spec.Kind is RequestKinds.Sse or RequestKinds.Grpc ? target
+            : spec.Kind == RequestKinds.Mqtt && wsScheme is "mqtt" or "mqtts" ? new UriBuilder(target) { Scheme = wsScheme, Port = target.IsDefaultPort ? -1 : target.Port }.Uri
             : new UriBuilder(target) { Scheme = target.Scheme == "https" ? "wss" : "ws", Port = target.IsDefaultPort ? -1 : target.Port }.Uri;
         var subprotocols = spec.Socket.Subprotocols.Select(p => VariableResolver.Resolve(p, scopes).Text).ToList();
         // A gRPC request's body is always its JSON message.
         var body = spec.Body.Mode == BodyMode.Raw || spec.Kind == RequestKinds.Grpc ? VariableResolver.Resolve(spec.Body.Raw, scopes).Text : "";
-        return new StreamTarget(url, headers, engine.InvokerFor(spec.Settings, target), subprotocols) { Body = body };
+        return new StreamTarget(url, headers, engine.InvokerFor(spec.Settings, target), subprotocols) { Body = body, Engine = engine, Settings = spec.Settings };
     }
 
     /// <summary>Opens the connection for the request's kind.</summary>
     public async Task<IStreamSession> OpenAsync(RequestSpec spec, string? lastEventId, CancellationToken ct, Grpc.GrpcResolver? grpc = null, IReadOnlyList<string>? extra = null) => spec.Kind switch
     {
+        RequestKinds.Mqtt => await OpenMqttAsync(spec, ct).ConfigureAwait(false),
         RequestKinds.Grpc => await OpenGrpcAsync(spec, grpc ?? throw new ProtocolException("gRPC calls cannot be opened here."), extra ?? [], ct).ConfigureAwait(false),
         RequestKinds.Sse => await SseSession.ConnectAsync(new SseOptions(Url, Headers, Invoker, lastEventId), ct).ConfigureAwait(false),
         RequestKinds.SocketIo => await SocketIoSession.ConnectAsync(new SocketIoOptions(Url, Headers, Invoker, spec.Socket.Events), ct).ConfigureAwait(false),
@@ -62,5 +69,24 @@ public sealed record StreamTarget(Uri Url, IReadOnlyList<KeyValuePair<string, st
         var deadline = spec.Grpc.DeadlineMs > 0 ? TimeSpan.FromMilliseconds(spec.Grpc.DeadlineMs) : (TimeSpan?)null;
         try { return await Anwebte.Protocols.Grpc.GrpcCall.StartAsync(Grpc, method, initial, deadline, ct).ConfigureAwait(false); }
         catch (Anwebte.Protocols.Grpc.ProtoException e) { throw new ProtocolException(e.Message, e); }
+    }
+
+    /// <summary>MQTT: user name and password from the request's Basic auth (inherited, from the vault), as prepared above.</summary>
+    async Task<IStreamSession> OpenMqttAsync(RequestSpec spec, CancellationToken ct)
+    {
+        string? user = null, password = null;
+        var basic = Headers.FirstOrDefault(h => h.Key.Equals("Authorization", StringComparison.OrdinalIgnoreCase) && h.Value.StartsWith("Basic ", StringComparison.OrdinalIgnoreCase)).Value;
+        if (basic is not null)
+        {
+            try
+            {
+                var pair = System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(basic[6..].Trim()));
+                var colon = pair.IndexOf(':');
+                (user, password) = colon < 0 ? (pair, "") : (pair[..colon], pair[(colon + 1)..]);
+            }
+            catch (FormatException) { }
+        }
+        var engine = Engine ?? throw new ProtocolException("MQTT connections need the engine's network settings.");
+        return await MqttSession.ConnectAsync(MqttConnect.For(engine, Url, spec.Mqtt, user, password, Settings), ct).ConfigureAwait(false);
     }
 }

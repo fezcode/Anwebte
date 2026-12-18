@@ -11,6 +11,7 @@
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
     <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.85.0" />
     <PackageReference Include="Grpc.Tools" Version="2.86.0" PrivateAssets="all" />
+    <PackageReference Include="MQTTnet.Server" Version="5.2.0.1603" />
   </ItemGroup>
   <ItemGroup>
     <!-- Compiled for the test server and as the codec's byte-for-byte reference; also loaded at run time by the parser. -->

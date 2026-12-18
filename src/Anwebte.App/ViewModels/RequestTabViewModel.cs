@@ -241,6 +241,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         SoapVersion12 = spec.Soap.Version == Core.Soap.SoapVersion.Soap12;
         SoapAction = spec.Soap.Action;
         LoadGrpc(spec.Grpc);
+        LoadMqtt(spec.Mqtt);
         if (spec.Kind == RequestKinds.Grpc && Body.Mode != BodyMode.Raw) { Body.Mode = BodyMode.Raw; Body.Language = RawLanguage.Json; }
         Socket.Load(spec.Socket);
         FollowRedirects = spec.Settings.FollowRedirects;
@@ -289,6 +290,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Socket = SocketWithMessages(),
         Soap = new Core.Soap.SoapSpec { Version = SoapVersion12 ? Core.Soap.SoapVersion.Soap12 : Core.Soap.SoapVersion.Soap11, Action = SoapAction },
         Grpc = GrpcToSpec(),
+        Mqtt = MqttToSpec(),
     };
 
     SocketSpec SocketWithMessages()
@@ -303,7 +305,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     public sealed record KindOption(string Value, string Label);
 
     public static IReadOnlyList<KindOption> KindChoices { get; } =
-        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP"), new(RequestKinds.Grpc, "gRPC")];
+        [new(RequestKinds.Http, "HTTP"), new(RequestKinds.WebSocket, "WebSocket"), new(RequestKinds.SocketIo, "Socket.IO"), new(RequestKinds.Sse, "SSE"), new(RequestKinds.Soap, "SOAP"), new(RequestKinds.Grpc, "gRPC"), new(RequestKinds.Mqtt, "MQTT")];
 
     [ObservableProperty] KindOption _kindChoice = KindChoices[0];
     [ObservableProperty] bool _soapVersion12;
@@ -323,6 +325,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     {
         OnPropertyChanged(nameof(IsSoap));
         OnPropertyChanged(nameof(IsGrpc));
+        OnPropertyChanged(nameof(IsMqtt));
+        OnPropertyChanged(nameof(ComposerEventLabel));
+        OnPropertyChanged(nameof(ComposerEventHint));
         OnPropertyChanged(nameof(ShowsHttpMethod));
         // A gRPC request's body is the message, as JSON.
         if (!_loading && value.Value == RequestKinds.Grpc)
@@ -346,6 +351,68 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         OnPropertyChanged(nameof(TabTag));
         Touch();
     }
+
+    // ---- MQTT ----
+
+    public bool IsMqtt => KindChoice.Value == RequestKinds.Mqtt;
+    /// <summary>The composer's second field: an MQTT topic, a Socket.IO event, or (gRPC) a hint that it is not used.</summary>
+    public string ComposerEventLabel => IsMqtt ? "Topic" : "Event";
+    public string ComposerEventHint => IsMqtt ? "home/lamp/set" : KindChoice.Value == RequestKinds.SocketIo ? "event name" : "(Socket.IO and MQTT only)";
+    [ObservableProperty] string _mqttClientId = "";
+    [ObservableProperty] bool _mqttVersion311;
+    [ObservableProperty] bool _mqttCleanStart = true;
+    [ObservableProperty] string _mqttKeepAlive = "60";
+    [ObservableProperty] int _mqttQos;
+    [ObservableProperty] bool _mqttRetain;
+    /// <summary>One subscription per line: a topic filter, then its QoS (0 when left out).</summary>
+    [ObservableProperty] string _mqttSubscriptionsText = "";
+    [ObservableProperty] string _mqttWillTopic = "";
+    [ObservableProperty] string _mqttWillPayload = "";
+    public static IReadOnlyList<int> QosChoices { get; } = [0, 1, 2];
+
+    void LoadMqtt(MqttSpec m)
+    {
+        MqttClientId = m.ClientId;
+        MqttVersion311 = m.Version == "3.1.1";
+        MqttCleanStart = m.CleanStart;
+        MqttKeepAlive = m.KeepAliveSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        MqttQos = m.Qos;
+        MqttRetain = m.Retain;
+        MqttSubscriptionsText = string.Join("\n", m.Subscriptions.Select(s => s.Qos == 0 ? s.Topic : $"{s.Topic} {s.Qos}"));
+        MqttWillTopic = m.WillTopic;
+        MqttWillPayload = m.WillPayload;
+    }
+
+    MqttSpec MqttToSpec() => new()
+    {
+        ClientId = MqttClientId.Trim(),
+        Version = MqttVersion311 ? "3.1.1" : "5",
+        CleanStart = MqttCleanStart,
+        KeepAliveSeconds = int.TryParse(MqttKeepAlive, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var k) ? Math.Min(k, 65535) : 60,
+        Qos = Math.Clamp(MqttQos, 0, 2),
+        Retain = MqttRetain,
+        Subscriptions = Lines(MqttSubscriptionsText).Select(l =>
+        {
+            var parts = l.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var qos = parts.Length > 1 && int.TryParse(parts[^1], out var q) && q is >= 0 and <= 2 ? q : 0;
+            var topic = parts.Length > 1 && qos.ToString(System.Globalization.CultureInfo.InvariantCulture) == parts[^1] ? string.Join(' ', parts[..^1]) : l;
+            return new MqttSubscription(topic, qos);
+        }).ToList(),
+        WillTopic = MqttWillTopic.Trim(),
+        WillPayload = MqttWillPayload,
+        WillQos = 0,
+        WillRetain = false,
+    };
+
+    partial void OnMqttClientIdChanged(string value) => Touch();
+    partial void OnMqttVersion311Changed(bool value) => Touch();
+    partial void OnMqttCleanStartChanged(bool value) => Touch();
+    partial void OnMqttKeepAliveChanged(string value) => Touch();
+    partial void OnMqttQosChanged(int value) => Touch();
+    partial void OnMqttRetainChanged(bool value) => Touch();
+    partial void OnMqttSubscriptionsTextChanged(string value) => Touch();
+    partial void OnMqttWillTopicChanged(string value) => Touch();
+    partial void OnMqttWillPayloadChanged(string value) => Touch();
 
     // ---- gRPC ----
 
