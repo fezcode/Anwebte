@@ -15,6 +15,10 @@ referenced below. Versions and download sources of the bundled JavaScript files 
 | [Bogus](https://github.com/bchavez/Bogus) | Dynamic `{{$random…}}` variables | MIT |
 | [PIML for .NET](https://github.com/fezcode/piml.net) | Workspace file format | MIT |
 | [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | HTML preview | Microsoft WebView2 SDK license |
+| [Grpc.Net.Client and Grpc.Reflection](https://github.com/grpc/grpc-dotnet) | gRPC calls and server reflection | Apache 2.0, Copyright The gRPC Authors |
+| [Google.Protobuf](https://github.com/protocolbuffers/protobuf) | Protobuf descriptors and well-known types | BSD 3-Clause, Copyright Google Inc. |
+| [protobuf-net and protobuf-net.Reflection](https://github.com/protobuf-net/protobuf-net) | Reading `.proto` files without `protoc` | Apache 2.0, Copyright Marc Gravell |
+| [MQTTnet](https://github.com/dotnet/MQTTnet) | MQTT client | MIT, Copyright (c) .NET Foundation and Contributors |
 | [chai](https://github.com/chaijs/chai) 4.5.0 | `pm.expect` assertions (bundled JS) | MIT, Copyright (c) Jake Luer and contributors |
 | [lodash](https://github.com/lodash/lodash) 4.17.21 | `_` and `require('lodash')` (bundled JS) | MIT, Copyright OpenJS Foundation and other contributors |
 | [moment](https://github.com/moment/moment) 2.30.1 | `require('moment')` (bundled JS) | MIT, Copyright (c) JS Foundation and other contributors |
@@ -52,4 +56,29 @@ disclaimer in the documentation and/or other materials provided with the distrib
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
 IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
+
+## Apache License 2.0 (gRPC for .NET, protobuf-net)
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use these files except in
+compliance with the License. You may obtain a copy of the License at
+https://www.apache.org/licenses/LICENSE-2.0. Unless required by applicable law or agreed to in writing,
+software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR
+CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing
+permissions and limitations under the License.
+
+## BSD 3-Clause License (Google.Protobuf)
+
+Copyright 2008 Google Inc. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted
+provided that the following conditions are met: (1) Redistributions of source code must retain the
+above copyright notice, this list of conditions and the following disclaimer. (2) Redistributions in
+binary form must reproduce the above copyright notice, this list of conditions and the following
+disclaimer in the documentation and/or other materials provided with the distribution. (3) Neither the
+name of Google Inc. nor the names of its contributors may be used to endorse or promote products
+derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR
+IMPLIED WARRANTIES ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE
 FOR ANY DAMAGES ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE.
