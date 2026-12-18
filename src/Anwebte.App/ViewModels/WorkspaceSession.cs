@@ -68,6 +68,9 @@ public sealed partial class WorkspaceSession : ObservableObject, IDisposable
 
     public void ReportError(string message) => _dispatch(() => Error?.Invoke(message));
 
+    /// <summary>Runs <paramref name="action"/> on the UI thread (directly in tests).</summary>
+    public void Post(Action action) => _dispatch(action);
+
     /// <summary>Runs a file operation; a failure is reported instead of thrown. Returns whether it succeeded.</summary>
     public bool Try(Action action, string what)
     {

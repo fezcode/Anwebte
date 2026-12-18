@@ -41,6 +41,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             ActiveTab = null;
             Editor = new EnvironmentCompareViewModel(Session);
         };
+        SidebarVm.OpenRunner += folder =>
+        {
+            ActiveTab = null;
+            Editor = new RunnerPageViewModel(Session, folder);
+        };
         SidebarVm.OpenFolder += folder =>
         {
             ActiveTab = null;
