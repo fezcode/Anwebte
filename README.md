@@ -3,7 +3,8 @@
 </p>
 
 <p align="center">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Version 0.1.0" src="https://img.shields.io/badge/version-0.1.0-F2C230?labelColor=23271F&style=flat-square">
+  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Avalonia 11" src="https://img.shields.io/badge/Avalonia-11-A1A694?labelColor=23271F&style=flat-square">
@@ -33,9 +34,8 @@ It is built to be fast and dense: it starts in well under a second, handles 100 
 without freezing, and fits a lot on one screen.
 
 <p align="center">
-  <img src="docs/images/concept-main.svg" width="100%" alt="Design concept of the ANWEBTE main window: a collections sidebar with method tags, a request editor with params, and a JSON response beside a timing waterfall">
+  <img src="docs/images/screenshot-main.png" width="100%" alt="ANWEBTE 0.1: the Users API collection in the sidebar with method tags, a GET request with a {{base}} variable and params, and a pretty-printed JSON response with status, time and size">
 </p>
-<p align="center"><sub>Design concept. ANWEBTE is in development; screenshots replace this once the first build ships.</sub></p>
 
 <p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
 
@@ -167,7 +167,9 @@ you edit it. Any theme can take your own accent color and glass level.
 
 ## Roadmap
 
-ANWEBTE ships in phases. Each one is a complete, usable release.
+ANWEBTE ships in phases. Each one is a complete, usable release. **0.1** (out now) is the first part of
+phase 1: workspaces, every body type, variables and secrets, Basic/Bearer/API-key auth, cookies,
+history, the response pane with JSONPath/XPath filtering and the timing breakdown, cURL paste and themes.
 
 | Phase | Scope |
 |---|---|

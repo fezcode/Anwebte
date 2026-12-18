@@ -1,0 +1,101 @@
+# ANWEBTE installer -- built with Forge (https://github.com/fezcode/Forge)
+#
+#   .\installer.ps1                publish + build dist/installer/Anwebte-Setup-<version>.exe
+#
+# Keep [app] version in step with <Version> in src/Anwebte.App/Anwebte.App.csproj --
+# version.ps1 does that, and installer.ps1 refuses to package a mismatch.
+
+[app]
+name    = "ANWEBTE"
+version = "0.1.0"
+id      = "com.fezcode.anwebte"
+icon    = "src/Anwebte.App/Assets/icon.ico"
+
+[meta]
+publisher   = "Fezcode"
+homepage    = "https://github.com/fezcode/Anwebte"
+support_url = "https://github.com/fezcode/Anwebte/issues"
+comments    = "Offline, account-free API client with collections in PIML"
+
+[ui]
+# available themes: glass, huh, console, mica
+theme        = "mica"
+window_title = "ANWEBTE 0.1.0 Setup"
+
+[install]
+default_dir = "${LOCALAPPDATA}/Programs/ANWEBTE"
+
+[uninstall]
+# Nothing user-owned lives in the install directory. Workspaces are the user's own folders
+# and are never touched.
+keep = []
+
+# Settings, themes, history, cookies and the secret vault. A plain uninstall leaves them;
+# the uninstaller offers "Also remove my settings" (--purge-settings when silent).
+settings_dirs = ["${APPDATA}/fezcode/Anwebte"]
+
+[[steps]]
+type  = "welcome"
+title = "ANWEBTE 0.1.0"
+body  = "This wizard will install ANWEBTE 0.1.0 on your computer.\n\nANWEBTE is an API client that needs no account. Your collections, environments and themes are .piml files in a folder you choose, so they can live in your git repository next to the code they test.\n\nNothing leaves this computer unless you send it: no sign-in, no sync, no telemetry.\n\nClick Next to continue."
+
+[[steps]]
+type  = "folder"
+title = "Select Folder"
+body  = "Choose where to install ANWEBTE 0.1.0."
+
+[[steps]]
+type  = "shortcuts"
+title = "Select Optional Tasks"
+body  = "Check the items you would like the installer to perform."
+
+[[steps]]
+type  = "install"
+title = "Installing..."
+body  = "Copying files to your system."
+
+[[steps]]
+type  = "finish"
+title = "Installation Complete"
+body  = "ANWEBTE has been installed successfully.\n\nStart with New workspace and pick a folder, often your API's repository. Secrets you type stay in this computer's vault and never go into the workspace files.\n\nYour settings live in %APPDATA%\\fezcode\\Anwebte and stay there if you ever uninstall, unless you ask for them to go too.\n\nClick Finish to close the installer."
+
+[[steps.launches]]
+kind    = "app"
+target  = "${INSTALLDIR}/Anwebte.exe"
+label   = "Run ANWEBTE after install"
+checked = true
+
+# Application payload -- the self-contained build.
+[[dirs]]
+src = "dist/win-x64"
+dst = "${INSTALLDIR}"
+
+[[shortcuts]]
+target   = "${INSTALLDIR}/Anwebte.exe"
+location = "${DESKTOP}/ANWEBTE.lnk"
+name     = "ANWEBTE"
+icon     = "${INSTALLDIR}/Anwebte.exe"
+label    = "Create Desktop Shortcut"
+optional = true
+default  = true
+
+[[shortcuts]]
+target   = "${INSTALLDIR}/Anwebte.exe"
+location = "${STARTMENU}/ANWEBTE/ANWEBTE.lnk"
+name     = "ANWEBTE"
+icon     = "${INSTALLDIR}/Anwebte.exe"
+label    = "Create Start Menu Entry"
+optional = true
+default  = true
+
+[[registry]]
+hive  = "HKCU"
+key   = "Software\\Fezcode\\Anwebte"
+value = "InstallDir"
+data  = "${INSTALLDIR}"
+
+[[registry]]
+hive  = "HKCU"
+key   = "Software\\Fezcode\\Anwebte"
+value = "Version"
+data  = "0.1.0"
