@@ -12,6 +12,23 @@ public static class AtomicFile
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, text, Utf8NoBom);
-        File.Move(tmp, path, overwrite: true);
+        // Another process (a virus scanner, a file watcher, an editor) may hold the file for a moment: wait it out briefly.
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                File.Move(tmp, path, overwrite: true);
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && attempt < 8)
+            {
+                Thread.Sleep(25 * attempt);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch (IOException) { }
+                throw;
+            }
+        }
     }
 }
