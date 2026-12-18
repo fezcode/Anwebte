@@ -1,0 +1,144 @@
+using System.Xml.Linq;
+using Anwebte.Cli;
+using Anwebte.Core.Model;
+using Anwebte.Core.State;
+using Anwebte.Core.Storage;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Logging;
+
+namespace Anwebte.Cli.Tests;
+
+public sealed class CliTests : IAsyncLifetime, IDisposable
+{
+    readonly string _dir = Path.Combine(Path.GetTempPath(), "anwebte-cli-tests", Guid.NewGuid().ToString("N"));
+    WebApplication _app = null!;
+    string _url = "";
+    string _root = "";
+
+    sealed class NoProtector : ISecretProtector { public byte[] Protect(byte[] p) => p; public byte[] Unprotect(byte[] c) => c; }
+
+    public async Task InitializeAsync()
+    {
+        var b = WebApplication.CreateSlimBuilder();
+        b.Logging.ClearProviders();
+        b.WebHost.UseUrls("http://127.0.0.1:0");
+        _app = b.Build();
+        _app.Map("/echo", (HttpContext c) => Results.Json(new { auth = c.Request.Headers.Authorization.ToString(), q = c.Request.QueryString.Value }));
+        await _app.StartAsync();
+        _url = _app.Urls.First();
+
+        Directory.CreateDirectory(_dir);
+        _root = Path.Combine(_dir, "ws");
+        var ws = WorkspaceStore.Create(_root, "Demo");
+        var store = new WorkspaceStore(ws, SecretVault.Load(Path.Combine(_dir, "v.bin"), new NoProtector()));
+        var env = store.CreateEnvironment("CI");
+        env.Variables.Add(new VariableDef("base", _url));
+        env.Variables.Add(new VariableDef("token", "", Secret: true));
+        store.SaveEnvironment(env);
+        var c = store.CreateCollection("Users API");
+        var ok = new RequestSpec { Url = "{{base}}/echo?u={{user}}" };
+        ok.Headers.Add(new KeyValueRow("Authorization", "Bearer {{token}}"));
+        ok.Scripts.Test = "pm.test('status 200', () => pm.response.to.have.status(200)); pm.test('auth echoed', () => pm.expect(pm.response.json().auth).to.equal('Bearer ' + pm.environment.get('token')));";
+        store.CreateRequest(c, "Echo", ok);
+        var folder = store.CreateFolder(c, "Broken");
+        var bad = new RequestSpec { Url = "{{base}}/echo" };
+        bad.Scripts.Test = "pm.test('compares the token', () => pm.expect(pm.response.json().auth).to.equal('Bearer x' + pm.environment.get('token')));";
+        store.CreateRequest(folder, "Fails", bad);
+        Directory.CreateDirectory(Path.Combine(_root, "data"));
+        File.WriteAllText(Path.Combine(_root, "data", "users.csv"), "user\nada\ngrace\n");
+    }
+
+    public async Task DisposeAsync() => await _app.DisposeAsync();
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+
+    (int Code, string Out, string Err) Run(Dictionary<string, string>? env, params string[] args)
+    {
+        var o = new StringWriter();
+        var e = new StringWriter();
+        var code = Program.Run(args, o, e, env ?? new Dictionary<string, string>()).GetAwaiter().GetResult();
+        return (code, o.ToString(), e.ToString());
+    }
+
+    static Dictionary<string, string> Secret(string value) => new() { ["ANWEBTE_SECRET_TOKEN"] = value };
+
+    [Fact]
+    public void Cli_RunPasses_Exit0()
+    {
+        var (code, output, err) = Run(Secret("s3cret-token-1"), "run", _root, "--collection", "Users API", "--folder", "", "--environment", "CI", "--exclude-folder", "Broken");
+        Assert.True(code == 0, output + err);
+        Assert.Contains("Echo", output);
+        Assert.Contains("2 of 2 tests passed", output);
+    }
+
+    [Fact]
+    public void Cli_TestFails_Exit1()
+    {
+        var (code, output, _) = Run(Secret("s3cret-token-1"), "run", _root, "--collection", "users-api", "--environment", "CI");
+        Assert.Equal(1, code);
+        Assert.Contains("FAIL", output);
+        Assert.Contains("compares the token", output);
+    }
+
+    [Theory]
+    [InlineData("run")]
+    [InlineData("run", "C:/nowhere/at/all", "--collection", "x")]
+    [InlineData("frobnicate")]
+    [InlineData("run", "WS", "--collection", "No such collection")]
+    [InlineData("run", "WS", "--collection", "Users API", "--iterations", "many")]
+    [InlineData("run", "WS", "--collection", "Users API", "--data", "missing.csv")]
+    public void Cli_BadWorkspace_Exit2(params string[] args)
+    {
+        var (code, _, err) = Run(null, args.Select(a => a == "WS" ? _root : a).ToArray());
+        Assert.Equal(2, code);
+        Assert.False(string.IsNullOrWhiteSpace(err));
+    }
+
+    [Fact]
+    public void Cli_SecretsFromEnvAndFile()
+    {
+        var file = Path.Combine(_dir, "secrets.piml");
+        File.WriteAllText(file, "(secrets)\n  (token) from-file-token\n");
+        var (code, output, err) = Run(null, "run", _root, "--collection", "Users API", "--environment", "CI", "--folder", "", "--exclude-folder", "Broken", "--secrets", file);
+        Assert.True(code == 0, output + err);
+        var (code2, output2, err2) = Run(Secret("from-env-token"), "run", _root, "--collection", "Users API", "--environment", "CI", "--exclude-folder", "Broken", "--data", "users.csv");
+        Assert.True(code2 == 0, output2 + err2);
+        Assert.Contains("iteration 2", output2);
+    }
+
+    [Fact]
+    public void Cli_MasksSecretsInOutput()
+    {
+        var outDir = Path.Combine(_dir, "reports-mask");
+        var (code, output, err) = Run(Secret("s3cret-token-1"), "run", _root, "--collection", "Users API", "--environment", "CI", "--verbose",
+            "--reporters", "cli,json,junit,html", "--out", outDir);
+        Assert.Equal(1, code);
+        Assert.DoesNotContain("s3cret-token-1", output + err);
+        Assert.Contains("••••", output);
+        foreach (var f in Directory.GetFiles(outDir)) Assert.DoesNotContain("s3cret-token-1", File.ReadAllText(f));
+    }
+
+    [Fact]
+    public void Cli_WritesReports()
+    {
+        var outDir = Path.Combine(_dir, "reports");
+        var (code, _, _) = Run(Secret("t"), "run", _root, "--collection", "Users API", "--environment", "CI", "--reporters", "json,junit,html", "--out", outDir);
+        Assert.Equal(1, code);
+        var files = Directory.GetFiles(outDir).Select(Path.GetExtension).OrderBy(x => x).ToList();
+        Assert.Equal([".html", ".json", ".xml"], files);
+        var junit = XDocument.Load(Directory.GetFiles(outDir, "*.xml").Single());
+        Assert.Equal(2, junit.Root!.Elements("testsuite").Count());
+    }
+
+    [Fact]
+    public void Cli_HelpAndVersion()
+    {
+        var (code, output, _) = Run(null, "--help");
+        Assert.Equal(0, code);
+        Assert.Contains("anwebte run <workspace>", output);
+        var (vcode, voutput, _) = Run(null, "--version");
+        Assert.Equal(0, vcode);
+        Assert.Matches(@"^\d+\.\d+\.\d+", voutput.Trim());
+    }
+}

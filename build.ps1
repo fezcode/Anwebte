@@ -60,6 +60,16 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+# The command line (anwebte.exe) goes beside Anwebte.exe; both share the same runtime files.
+Write-Host "`nPublishing the anwebte command line..." -ForegroundColor Cyan
+dotnet publish (Join-Path $PSScriptRoot "src\Anwebte.Cli\Anwebte.Cli.csproj") -c $Config -r $Rid --self-contained `
+    -p:PublishSingleFile=false -p:DebugType=embedded -o $pubDir --nologo | Write-Host
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "PUBLISH FAILED (command line) - the binaries in $pubDir are STALE." -ForegroundColor Red
+    exit $LASTEXITCODE
+}
+if (-not (Test-Path (Join-Path $pubDir 'anwebte.exe'))) { throw "Publish reported success but anwebte.exe is missing." }
+
 $exe = Join-Path $pubDir 'Anwebte.exe'
 if (-not (Test-Path $exe)) { throw "Publish reported success but $exe is missing." }
 $files = Get-ChildItem $pubDir -Recurse -File

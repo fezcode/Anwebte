@@ -79,6 +79,14 @@ function Get-VersionItems([string] $root) {
         $items.Add([pscustomobject]@{ Where = 'csproj <Version>'; Value = (Normalize-Ver $Matches[1]) })
     }
 
+    $cliPath = Join-Path $root 'src\Anwebte.Cli\Anwebte.Cli.csproj'
+    if (Test-Path $cliPath) {
+        $cli = [System.IO.File]::ReadAllText($cliPath)
+        if ($cli -match '<Version>\s*(\d+(?:\.\d+)+)\s*</Version>') {
+            $items.Add([pscustomobject]@{ Where = 'cli csproj <Version>'; Value = (Normalize-Ver $Matches[1]) })
+        }
+    }
+
     $forgePath = Get-ForgePath $root
     if (Test-Path $forgePath) {
         $fg = [System.IO.File]::ReadAllText($forgePath)
@@ -120,6 +128,12 @@ function Set-Versions([string] $root, [string] $target, [switch] $DryRun) {
         # No BOM: the csproj and forge.toml are read by tools that do not expect one.
         $enc = New-Object System.Text.UTF8Encoding($false)
         [System.IO.File]::WriteAllText($csprojPath, $cs, $enc)
+        $cliPath = Join-Path $root 'src\Anwebte.Cli\Anwebte.Cli.csproj'
+        if (Test-Path $cliPath) {
+            $cli = [System.IO.File]::ReadAllText($cliPath)
+            $cli = [regex]::Replace($cli, '(<Version>)\s*\d+(?:\.\d+)+\s*(</Version>)', "`${1}$target`${2}")
+            [System.IO.File]::WriteAllText($cliPath, $cli, $enc)
+        }
         if ($fg -ne $null) { [System.IO.File]::WriteAllText($forgePath, $fg, $enc) }
     }
 }
