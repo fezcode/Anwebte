@@ -172,3 +172,47 @@ public class SidebarRenderTests : IDisposable
         w.Close();
     }
 }
+
+public class EditorRenderTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    [AvaloniaFact]
+    public void Editor_RendersRequest_AndSnapshot()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
+        var root = _dir.File("ws");
+        WorkspaceStore.Create(root, "Demo APIs");
+        var session = WorkspaceSession.Open(root, new AppPaths(_dir.File("home")), new FakeProtector(), a => a());
+        var env = session.Store.CreateEnvironment("Local");
+        env.Variables.Add(new Anwebte.Core.Model.VariableDef("base", "https://api.example.com"));
+        session.Store.SaveEnvironment(env);
+        session.ActiveEnvironment = env;
+        var c = session.Store.CreateCollection("Users API");
+        var spec = new Anwebte.Core.Model.RequestSpec { Url = "{{base}}/users/:id?include=profile" };
+        spec.Params.Add(new Anwebte.Core.Model.KeyValueRow("include", "profile", true, "Expand nested objects"));
+        spec.PathVariables.Add(new Anwebte.Core.Model.KeyValueRow("id", "42"));
+        spec.Headers.Add(new Anwebte.Core.Model.KeyValueRow("Accept", "application/json"));
+        var r = session.Store.CreateRequest(c, "Get user", spec);
+        session.Store.CreateRequest(c, "Create user", new Anwebte.Core.Model.RequestSpec { Method = "POST" });
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        vm.SidebarVm.Collections[0].IsExpanded = true;
+        vm.Open(r);
+        var w = new MainWindow { DataContext = vm, Width = 1180, Height = 720 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        var frame = w.CaptureRenderedFrame()!;
+        frame.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "editor-olive-dark.png"));
+        var px = new Pixel(frame);
+        var signal = Color.Parse("#F2C230");
+        var underline = Enumerable.Range(140, 30).Where(y => Enumerable.Range(222, 50).Any(x => Pixel.Near(px.At(x, y), signal, 10))).ToList();
+        Assert.Equal(2, underline.Count);
+        var url = w.GetVisualDescendants().OfType<CodeEditor>().First(e => e.SingleLine);
+        Assert.Equal("{{base}}/users/:id?include=profile", url.Text);
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBox>(), t => t.Text == "Expand nested objects");
+        w.Close();
+    }
+}

@@ -1,0 +1,144 @@
+using Anwebte.Core.Variables;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Input;
+using Avalonia.Media;
+using AvaloniaEdit;
+using AvaloniaEdit.Highlighting;
+
+namespace Anwebte.App.Controls;
+
+/// <summary>
+/// AvaloniaEdit with a bindable <see cref="Text"/>, theme colors, and syntax by <see cref="Language"/>
+/// (json, xml, html, javascript, graphql, text). <see cref="SingleLine"/> turns it into a field that never takes a newline.
+/// </summary>
+public class CodeEditor : UserControl
+{
+    public static readonly StyledProperty<string?> TextProperty =
+        AvaloniaProperty.Register<CodeEditor, string?>(nameof(Text), defaultBindingMode: BindingMode.TwoWay);
+    public static readonly StyledProperty<string> LanguageProperty = AvaloniaProperty.Register<CodeEditor, string>(nameof(Language), "text");
+    public static readonly StyledProperty<bool> IsReadOnlyProperty = AvaloniaProperty.Register<CodeEditor, bool>(nameof(IsReadOnly));
+    public static readonly StyledProperty<bool> SingleLineProperty = AvaloniaProperty.Register<CodeEditor, bool>(nameof(SingleLine));
+    public static readonly StyledProperty<bool> ShowLineNumbersProperty = AvaloniaProperty.Register<CodeEditor, bool>(nameof(ShowLineNumbers), true);
+    public static readonly StyledProperty<bool> WordWrapProperty = AvaloniaProperty.Register<CodeEditor, bool>(nameof(WordWrap));
+    public static readonly StyledProperty<Func<VariableScopes?>?> ScopesProperty =
+        AvaloniaProperty.Register<CodeEditor, Func<VariableScopes?>?>(nameof(Scopes));
+
+    readonly TextEditor _editor;
+    readonly JsonColorizer _json = new();
+    bool _pushing;
+
+    /// <summary>Raised when Enter is pressed in a single-line editor.</summary>
+    public event EventHandler? Submitted;
+
+    public CodeEditor()
+    {
+        _editor = new TextEditor
+        {
+            FontSize = 13,
+            HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto,
+            Padding = new Thickness(6, 4),
+        };
+        _editor.Options.ConvertTabsToSpaces = true;
+        _editor.Options.IndentationSize = 2;
+        _editor.Options.EnableHyperlinks = false;
+        _editor.Options.EnableEmailHyperlinks = false;
+        _editor.Options.AllowScrollBelowDocument = false;
+        _editor[!TextEditor.FontFamilyProperty] = this.GetResourceObservable("Mono").ToBinding();
+        _editor[!TextEditor.ForegroundProperty] = this.GetResourceObservable("PageInk").ToBinding();
+        _editor[!TextEditor.LineNumbersForegroundProperty] = this.GetResourceObservable("FaintInk").ToBinding();
+        _editor.Background = Brushes.Transparent;
+        _editor.TextArea.TextView.LineTransformers.Add(new VariableColorizer(() => Scopes?.Invoke()));
+        _editor.TextArea.SelectionBrush = new SolidColorBrush(Color.FromArgb(0x55, 0xF2, 0xC2, 0x30));
+        _editor.TextArea.TextEntering += (_, e) =>
+        {
+            if (SingleLine && e.Text is { } t && (t.Contains('\n') || t.Contains('\r'))) e.Handled = true;
+        };
+        _editor.TextArea.KeyDown += (_, e) =>
+        {
+            if (SingleLine && e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+            {
+                e.Handled = true;
+                Submitted?.Invoke(this, EventArgs.Empty);
+            }
+        };
+        _editor.Document.TextChanged += (_, _) =>
+        {
+            if (_pushing) return;
+            _pushing = true;
+            SetCurrentValue(TextProperty, _editor.Document.Text);
+            _pushing = false;
+        };
+        Content = _editor;
+        if (Application.Current is { } app) app.ResourcesChanged += (_, _) => _editor.TextArea.TextView.Redraw();
+        ApplyLanguage();
+        ApplyMode();
+    }
+
+    public TextEditor Editor => _editor;
+
+    public string? Text { get => GetValue(TextProperty); set => SetValue(TextProperty, value); }
+    public string Language { get => GetValue(LanguageProperty); set => SetValue(LanguageProperty, value); }
+    public bool IsReadOnly { get => GetValue(IsReadOnlyProperty); set => SetValue(IsReadOnlyProperty, value); }
+    public bool SingleLine { get => GetValue(SingleLineProperty); set => SetValue(SingleLineProperty, value); }
+    public bool ShowLineNumbers { get => GetValue(ShowLineNumbersProperty); set => SetValue(ShowLineNumbersProperty, value); }
+    public bool WordWrap { get => GetValue(WordWrapProperty); set => SetValue(WordWrapProperty, value); }
+    public Func<VariableScopes?>? Scopes { get => GetValue(ScopesProperty); set => SetValue(ScopesProperty, value); }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == TextProperty && !_pushing)
+        {
+            var text = Text ?? "";
+            if (_editor.Document.Text != text)
+            {
+                _pushing = true;
+                var caret = _editor.CaretOffset;
+                _editor.Document.Text = text;
+                _editor.CaretOffset = Math.Min(caret, text.Length);
+                _pushing = false;
+            }
+        }
+        else if (change.Property == LanguageProperty) ApplyLanguage();
+        else if (change.Property == IsReadOnlyProperty) _editor.IsReadOnly = IsReadOnly;
+        else if (change.Property == SingleLineProperty || change.Property == ShowLineNumbersProperty || change.Property == WordWrapProperty) ApplyMode();
+        else if (change.Property == ScopesProperty) _editor.TextArea.TextView.Redraw();
+    }
+
+    void ApplyMode()
+    {
+        _editor.ShowLineNumbers = ShowLineNumbers && !SingleLine;
+        _editor.WordWrap = WordWrap && !SingleLine;
+        _editor.VerticalScrollBarVisibility = SingleLine ? Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        _editor.HorizontalScrollBarVisibility = SingleLine ? Avalonia.Controls.Primitives.ScrollBarVisibility.Hidden : Avalonia.Controls.Primitives.ScrollBarVisibility.Auto;
+        _editor.Padding = SingleLine ? new Thickness(10, 6, 10, 4) : new Thickness(6, 4);
+    }
+
+    void ApplyLanguage()
+    {
+        var transformers = _editor.TextArea.TextView.LineTransformers;
+        transformers.Remove(_json);
+        _editor.SyntaxHighlighting = null;
+        switch (Language.ToLowerInvariant())
+        {
+            case "json" or "graphql":
+                transformers.Insert(0, _json);
+                break;
+            case "xml":
+                _editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("XML");
+                break;
+            case "html":
+                _editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("HTML");
+                break;
+            case "javascript" or "js":
+                _editor.SyntaxHighlighting = HighlightingManager.Instance.GetDefinition("JavaScript");
+                break;
+        }
+        _editor.TextArea.TextView.Redraw();
+    }
+
+    public new void Focus() => _editor.TextArea.Focus();
+}

@@ -1,0 +1,9 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             x:Class="Anwebte.App.Views.ResponsePaneView"
+             x:DataType="vm:ResponseViewModel">
+  <Border Background="{DynamicResource HeaderFill}" Height="40" VerticalAlignment="Top">
+    <TextBlock Text="{Binding StatusText}" Margin="14,0" VerticalAlignment="Center" FontFamily="{StaticResource Numeric}"/>
+  </Border>
+</UserControl>

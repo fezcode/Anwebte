@@ -278,13 +278,13 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="TabControl.strip > TabItem:pointerover:pointerover">
+  <Style Selector="TabControl.strip > TabItem:pointerover">
     <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
   </Style>
-  <Style Selector="TabControl.strip > TabItem:selected:selected">
+  <Style Selector="TabControl.strip > TabItem:selected">
     <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
   </Style>
-  <Style Selector="TabControl.strip > TabItem:selected /template/ Border#Underline:selected /template/ Border#Underline">
+  <Style Selector="TabControl.strip > TabItem:selected /template/ Border#Underline">
     <Setter Property="IsVisible" Value="True"/>
   </Style>
 

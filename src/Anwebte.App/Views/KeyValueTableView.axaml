@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             x:Class="Anwebte.App.Views.KeyValueTableView"
+             x:DataType="vm:KeyValueTableViewModel"
+             Name="Root">
+  <Grid RowDefinitions="30,*">
+    <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+      <Grid ColumnDefinitions="36,*,Auto,1.4*,*,36" Margin="0,0,6,0">
+        <TextBlock Grid.Column="1" Classes="columnHeader" Text="{Binding #Root.KeyHeader}" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="2" Classes="columnHeader" Text="Type" Width="72" IsVisible="{Binding #Root.ShowKind}" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="3" Classes="columnHeader" Text="{Binding #Root.ValueHeader}" Margin="4,2,0,0"/>
+        <TextBlock Grid.Column="4" Classes="columnHeader" Text="Description" Margin="4,2,0,0"/>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <ItemsControl ItemsSource="{Binding Rows}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="vm:KeyValueRowViewModel">
+            <Border Height="36" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Classes="kvrow">
+              <Grid ColumnDefinitions="36,*,Auto,1.4*,*,36" Margin="0,0,6,0">
+                <CheckBox IsChecked="{Binding Enabled}" HorizontalAlignment="Center" Margin="8,0,0,0">
+                  <CheckBox.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="!IsPlaceholder"/>
+                      <Binding Path="#Root.KeysEditable"/>
+                    </MultiBinding>
+                  </CheckBox.IsVisible>
+                </CheckBox>
+                <TextBox Grid.Column="1" Classes="cell" Text="{Binding Key}" Watermark="{Binding #Root.KeyHeader}" VerticalAlignment="Center"
+                         IsReadOnly="{Binding !#Root.KeysEditable}"/>
+                <ComboBox Grid.Column="2" Width="72" Height="26" Margin="4,0" IsVisible="{Binding #Root.ShowKind}"
+                          SelectedIndex="{Binding IsFile, Converter={x:Static vm:BoolIndexConverter.Instance}}">
+                  <ComboBoxItem>Text</ComboBoxItem>
+                  <ComboBoxItem>File</ComboBoxItem>
+                </ComboBox>
+                <Grid Grid.Column="3" ColumnDefinitions="*,Auto">
+                  <TextBox Classes="cell" Text="{Binding Value}" Watermark="Value" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Classes="icon" Width="28" IsVisible="{Binding IsFile}" Click="PickFile" ToolTip.Tip="Choose file">
+                    <TextBlock Classes="icon" Text="&#xE8E5;" FontSize="14"/>
+                  </Button>
+                </Grid>
+                <TextBox Grid.Column="4" Classes="cell" Text="{Binding Description}" Watermark="Description" VerticalAlignment="Center"/>
+                <Button Grid.Column="5" Classes="icon" Width="28" Click="RemoveRow" ToolTip.Tip="Remove">
+                  <Button.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                      <Binding Path="!IsPlaceholder"/>
+                      <Binding Path="#Root.KeysEditable"/>
+                    </MultiBinding>
+                  </Button.IsVisible>
+                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="11"/>
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

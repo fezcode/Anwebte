@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             x:Class="Anwebte.App.Views.AuthEditorView"
+             x:DataType="vm:AuthEditorViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.vault">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+      <Setter Property="Margin" Value="0,4,0,0"/>
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer>
+    <Grid ColumnDefinitions="140,*" RowDefinitions="Auto,Auto" Margin="18,14,18,14" MaxWidth="760" HorizontalAlignment="Left">
+      <TextBlock Classes="fieldLabel" Text="Type"/>
+      <ComboBox Grid.Column="1" Width="240" ItemsSource="{x:Static vm:AuthEditorViewModel.Options}" SelectedItem="{Binding SelectedOption}"/>
+
+      <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0" Spacing="12">
+        <TextBlock IsVisible="{Binding IsInherit}" Classes="muted" Text="{Binding InheritedFrom}"/>
+        <TextBlock IsVisible="{Binding IsNone}" Classes="muted" Text="No Authorization header is added."/>
+
+        <Grid IsVisible="{Binding IsBasic}" ColumnDefinitions="140,*" RowDefinitions="Auto,8,Auto,Auto">
+          <TextBlock Classes="fieldLabel" Text="Username"/>
+          <TextBox Grid.Column="1" Text="{Binding Username}" Width="360" HorizontalAlignment="Left"/>
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Password"/>
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Password}" PasswordChar="•" RevealPassword="{Binding #RevealBasic.IsChecked}" Width="360" HorizontalAlignment="Left"/>
+          <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <CheckBox Name="RevealBasic" Content="Show" FontSize="12"/>
+            <TextBlock Classes="vault" IsVisible="{Binding PasswordInVault}" Text="Kept in this computer's vault, never in the workspace files."/>
+          </StackPanel>
+        </Grid>
+
+        <Grid IsVisible="{Binding IsBearer}" ColumnDefinitions="140,*" RowDefinitions="Auto,Auto">
+          <TextBlock Classes="fieldLabel" Text="Token"/>
+          <TextBox Grid.Column="1" Text="{Binding Token}" PasswordChar="•" RevealPassword="{Binding #RevealToken.IsChecked}" Width="460" HorizontalAlignment="Left"/>
+          <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <CheckBox Name="RevealToken" Content="Show" FontSize="12"/>
+            <TextBlock Classes="vault" IsVisible="{Binding TokenInVault}" Text="Kept in this computer's vault, never in the workspace files. Use {{variable}} to share it through an environment."/>
+          </StackPanel>
+        </Grid>
+
+        <Grid IsVisible="{Binding IsApiKey}" ColumnDefinitions="140,*" RowDefinitions="Auto,8,Auto,Auto,8,Auto">
+          <TextBlock Classes="fieldLabel" Text="Key"/>
+          <TextBox Grid.Column="1" Text="{Binding Key}" Width="360" HorizontalAlignment="Left" Watermark="X-Api-Key"/>
+          <TextBlock Grid.Row="2" Classes="fieldLabel" Text="Value"/>
+          <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding Value}" PasswordChar="•" RevealPassword="{Binding #RevealKey.IsChecked}" Width="360" HorizontalAlignment="Left"/>
+          <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="12">
+            <CheckBox Name="RevealKey" Content="Show" FontSize="12"/>
+            <TextBlock Classes="vault" IsVisible="{Binding ValueInVault}" Text="Kept in this computer's vault, never in the workspace files."/>
+          </StackPanel>
+          <TextBlock Grid.Row="5" Classes="fieldLabel" Text="Add to"/>
+          <ComboBox Grid.Row="5" Grid.Column="1" Width="160" SelectedIndex="{Binding In, Converter={x:Static vm:InIndexConverter.Instance}}">
+            <ComboBoxItem>Header</ComboBoxItem>
+            <ComboBoxItem>Query params</ComboBoxItem>
+          </ComboBox>
+        </Grid>
+      </StackPanel>
+    </Grid>
+  </ScrollViewer>
+</UserControl>

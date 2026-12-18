@@ -73,7 +73,7 @@
 
     <!-- Main page -->
     <Border Grid.Row="1" Grid.Column="1" Background="{DynamicResource ListFill}">
-      <ContentControl Content="{Binding Editor}" Name="EditorHost"/>
+      <views:WorkspaceEditorView Name="EditorHost"/>
     </Border>
 
     <!-- Status bar -->

@@ -1,0 +1,316 @@
+using System.Text.RegularExpressions;
+using Anwebte.Core.Http;
+using Anwebte.Core.Model;
+using Anwebte.Core.Paste;
+using Anwebte.Core.Storage;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace Anwebte.App.ViewModels;
+
+/// <summary>An open request: the editable copy of its spec, send/cancel, save, and disk-change handling.</summary>
+public sealed partial class RequestTabViewModel : ObservableObject, IConflictTarget, IDisposable
+{
+    static readonly Regex PathVar = new(@"(?<=/):([A-Za-z0-9_\-.]+)", RegexOptions.Compiled);
+
+    readonly WorkspaceSession _session;
+    RequestItem _item;
+    RequestSpec _loaded = new();
+    string _savedFingerprint = "";
+    bool _syncing;
+    bool _loading;
+    RequestSpec? _beforeCurl;
+    CancellationTokenSource? _cts;
+
+    public RequestTabViewModel(WorkspaceSession session, RequestItem item)
+    {
+        _session = session;
+        _item = item;
+        RelativePath = item.RelativePath;
+        Auth = new AuthEditorViewModel(session, () => Item);
+        Params.Changed += ParamsChanged;
+        PathVariables.Changed += Touch;
+        Headers.Changed += Touch;
+        Body.Changed += Touch;
+        Auth.Changed += Touch;
+        LoadSpec(item.Spec);
+    }
+
+    public string RelativePath { get; set; }
+
+    /// <summary>The current item for this tab's path (the model is replaced when the workspace reloads).</summary>
+    public RequestItem Item => _session.Workspace.Find(RelativePath) as RequestItem ?? _item;
+
+    public KeyValueTableViewModel Params { get; } = new();
+    public KeyValueTableViewModel PathVariables { get; } = new(allowAdd: false);
+    public KeyValueTableViewModel Headers { get; } = new();
+    public BodyEditorViewModel Body { get; } = new();
+    public AuthEditorViewModel Auth { get; }
+
+    public static IReadOnlyList<string> Methods { get; } = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+    public static IReadOnlyList<string> HttpVersions { get; } = ["1.1", "2", "3"];
+
+    [ObservableProperty] string _method = "GET";
+    [ObservableProperty] string _url = "";
+    [ObservableProperty] string _preScript = "";
+    [ObservableProperty] string _testScript = "";
+    [ObservableProperty] bool _followRedirects = true;
+    [ObservableProperty] bool _verifyTls = true;
+    [ObservableProperty] string _timeoutMs = "";
+    [ObservableProperty] string _httpVersion = "1.1";
+    [ObservableProperty] bool _useCookies = true;
+    [ObservableProperty] string _maxResponseBytes = "";
+
+    [ObservableProperty] bool _isDirty;
+    [ObservableProperty] bool _isSending;
+    [ObservableProperty] bool _hasConflict;
+    [ObservableProperty] bool _isDraft;
+    [ObservableProperty] bool _showCurlNotice;
+    [ObservableProperty] ResponseViewModel? _response;
+    [ObservableProperty] int _selectedSection;
+
+    public string Title => Item.Name;
+    public string WorkspaceRoot => _session.Workspace.Root;
+
+    /// <summary>For the URL and body editors: scopes as of now, so the active environment is always current.</summary>
+    public Func<Anwebte.Core.Variables.VariableScopes?> ScopesProvider => () => _session.ScopesFor(Item);
+    public int HeaderCount => Headers.EnabledCount;
+    public int ParamCount => Params.EnabledCount;
+
+    partial void OnMethodChanged(string value) => Touch();
+    partial void OnPreScriptChanged(string value) => Touch();
+    partial void OnTestScriptChanged(string value) => Touch();
+    partial void OnFollowRedirectsChanged(bool value) => Touch();
+    partial void OnVerifyTlsChanged(bool value) => Touch();
+    partial void OnTimeoutMsChanged(string value) => Touch();
+    partial void OnHttpVersionChanged(string value) => Touch();
+    partial void OnUseCookiesChanged(bool value) => Touch();
+    partial void OnMaxResponseBytesChanged(string value) => Touch();
+
+    partial void OnUrlChanged(string? oldValue, string newValue)
+    {
+        if (_loading || _syncing) return;
+        if (CurlParser.LooksLikeCurl(newValue) && CurlParser.Parse(newValue) is { } pasted)
+        {
+            _beforeCurl = ToSpec();
+            _beforeCurl.Url = oldValue ?? "";
+            pasted.Name = Item.Name;
+            LoadSpec(pasted, keepSaved: true);
+            ShowCurlNotice = true;
+            Touch();
+            return;
+        }
+        SyncParamsFromUrl();
+        SyncPathVariables();
+        Touch();
+    }
+
+    public void UndoCurlPaste()
+    {
+        if (_beforeCurl is null) return;
+        LoadSpec(_beforeCurl, keepSaved: true);
+        _beforeCurl = null;
+        ShowCurlNotice = false;
+        Touch();
+    }
+
+    void ParamsChanged()
+    {
+        if (_syncing) return;
+        _syncing = true;
+        var q = Url.IndexOf('?');
+        var path = q >= 0 ? Url[..q] : Url;
+        var query = string.Join("&", Params.ToRows().Where(r => r.Enabled && r.Key.Length > 0)
+            .Select(r => Encode(r.Key) + (r.Value.Length > 0 ? "=" + Encode(r.Value) : "")));
+        Url = query.Length > 0 ? path + "?" + query : path;
+        _syncing = false;
+        OnPropertyChanged(nameof(ParamCount));
+        Touch();
+    }
+
+    /// <summary>Keeps the URL readable: only characters that would change the query's structure are escaped.</summary>
+    static string Encode(string s) => s.Replace(" ", "%20").Replace("&", "%26").Replace("#", "%23").Replace("=", "%3D");
+
+    void SyncParamsFromUrl()
+    {
+        _syncing = true;
+        var parsed = CurlParser.QueryRows(Url);
+        var disabled = Params.ToRows().Where(r => !r.Enabled);
+        Params.Load(parsed.Concat(disabled));
+        _syncing = false;
+        OnPropertyChanged(nameof(ParamCount));
+    }
+
+    void SyncPathVariables()
+    {
+        var q = Url.IndexOf('?');
+        var path = q >= 0 ? Url[..q] : Url;
+        var existing = PathVariables.ToRows().ToDictionary(r => r.Key, r => r);
+        var names = PathVar.Matches(path).Select(m => m.Groups[1].Value).Distinct().ToList();
+        if (names.SequenceEqual(existing.Keys)) return;
+        PathVariables.Load(names.Select(n => existing.TryGetValue(n, out var r) ? r : new KeyValueRow(n, "")));
+    }
+
+    void Touch()
+    {
+        if (_loading) return;
+        IsDirty = IsDraft || Fingerprint(ToSpec()) != _savedFingerprint;
+        OnPropertyChanged(nameof(HeaderCount));
+    }
+
+    static string Fingerprint(RequestSpec spec)
+    {
+        var o = RequestFileCodec.Write(spec, "x");
+        return o.Text + "\u0000" + string.Join("\u0000", o.Sidecars.OrderBy(k => k.Key).Select(k => k.Key + "=" + k.Value));
+    }
+
+    void LoadSpec(RequestSpec spec, bool keepSaved = false)
+    {
+        _loading = true;
+        _syncing = true;
+        if (!keepSaved)
+        {
+            _loaded = spec.Clone();
+            _savedFingerprint = Fingerprint(spec);
+        }
+        Method = spec.Method;
+        Url = spec.Url;
+        Params.Load(spec.Params);
+        PathVariables.Load(spec.PathVariables);
+        Headers.Load(spec.Headers);
+        Body.Load(spec.Body);
+        Auth.Load(spec.Auth, RelativePath);
+        PreScript = spec.Scripts.Pre;
+        TestScript = spec.Scripts.Test;
+        FollowRedirects = spec.Settings.FollowRedirects;
+        VerifyTls = spec.Settings.VerifyTls;
+        TimeoutMs = spec.Settings.TimeoutMs?.ToString() ?? "";
+        HttpVersion = spec.Settings.HttpVersion;
+        UseCookies = spec.Settings.UseCookies;
+        MaxResponseBytes = spec.Settings.MaxResponseBytes > 0 ? spec.Settings.MaxResponseBytes.ToString() : "";
+        _syncing = false;
+        _loading = false;
+        if (Params.Rows.Count <= 1 && Url.Contains('?')) SyncParamsFromUrl();
+        SyncPathVariables();
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(HeaderCount));
+        OnPropertyChanged(nameof(ParamCount));
+        if (!keepSaved) IsDirty = IsDraft;
+    }
+
+    public RequestSpec ToSpec() => new()
+    {
+        Name = Item.Name,
+        Description = _loaded.Description,
+        Method = Method.Trim().ToUpperInvariant(),
+        Url = Url,
+        Params = Params.ToRows(),
+        PathVariables = PathVariables.ToRows(),
+        Headers = Headers.ToRows(),
+        Body = Body.ToBody(),
+        Auth = Auth.ToSpec(),
+        Settings = new RequestSettings
+        {
+            FollowRedirects = FollowRedirects,
+            VerifyTls = VerifyTls,
+            TimeoutMs = int.TryParse(TimeoutMs, out var t) && t >= 0 ? t : null,
+            HttpVersion = HttpVersion,
+            UseCookies = UseCookies,
+            MaxResponseBytes = long.TryParse(MaxResponseBytes, out var m) && m > 0 ? m : 0,
+        },
+        Scripts = new ScriptSet { Pre = PreScript, Test = TestScript },
+    };
+
+    public void Save()
+    {
+        var spec = ToSpec();
+        if (IsDraft || _session.Workspace.Find(RelativePath) is not RequestItem)
+        {
+            var parentPath = RelativePath.Contains('/') ? RelativePath[..RelativePath.LastIndexOf('/')] : "";
+            var parent = _session.Workspace.Find(parentPath) as FolderItem
+                         ?? _session.Workspace.Collections.FirstOrDefault()
+                         ?? _session.Store.CreateCollection("My collection");
+            _item = _session.Store.CreateRequest(parent, spec.Name, spec);
+            RelativePath = _item.RelativePath;
+            IsDraft = false;
+        }
+        else
+        {
+            var item = Item;
+            item.Spec = spec;
+            _session.Store.Save(item);
+            _item = item;
+        }
+        _loaded = spec.Clone();
+        _savedFingerprint = Fingerprint(spec);
+        ShowCurlNotice = false;
+        _beforeCurl = null;
+        HasConflict = false;
+        IsDirty = false;
+        OnPropertyChanged(nameof(Title));
+    }
+
+    [RelayCommand]
+    async Task SendAsync()
+    {
+        if (IsSending) return;
+        IsSending = true;
+        _cts = new CancellationTokenSource();
+        try
+        {
+            var result = await _session.SendAsync(Item, ToSpec(), _cts.Token);
+            Response?.Dispose();
+            Response = new ResponseViewModel(result);
+        }
+        finally
+        {
+            IsSending = false;
+            _cts.Dispose();
+            _cts = null;
+        }
+    }
+
+    public void Cancel() => _cts?.Cancel();
+
+    // ---- disk changes ----
+
+    public void OnExternalChange(WorkspaceChangeKind kind)
+    {
+        if (kind == WorkspaceChangeKind.Removed)
+        {
+            IsDraft = true;
+            IsDirty = true;
+            return;
+        }
+        if (_session.Workspace.Find(RelativePath) is not RequestItem fresh) return;
+        _item = fresh;
+        if (IsDirty) HasConflict = true;
+        else LoadSpec(fresh.Spec);
+    }
+
+    public void ReloadFromDisk()
+    {
+        if (_session.Workspace.Find(RelativePath) is RequestItem fresh)
+        {
+            _item = fresh;
+            IsDraft = false;
+            LoadSpec(fresh.Spec);
+        }
+        HasConflict = false;
+    }
+
+    public void KeepMine() => HasConflict = false;
+
+    public void Renamed(string newPath)
+    {
+        RelativePath = newPath;
+        if (_session.Workspace.Find(newPath) is RequestItem fresh) _item = fresh;
+        OnPropertyChanged(nameof(Title));
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        Response?.Dispose();
+    }
+}

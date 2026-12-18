@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:views="using:Anwebte.App.Views"
+             xmlns:m="using:Anwebte.Core.Model"
+             x:Class="Anwebte.App.Views.BodyEditorView"
+             x:DataType="vm:BodyEditorViewModel"
+             Name="Root">
+  <Grid RowDefinitions="40,*">
+    <Grid ColumnDefinitions="*,Auto" Margin="14,0,10,0">
+      <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+        <RadioButton GroupName="mode" Content="none" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=None}"/>
+        <RadioButton GroupName="mode" Content="form-data" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=FormData}"/>
+        <RadioButton GroupName="mode" Content="x-www-form-urlencoded" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=UrlEncoded}"/>
+        <RadioButton GroupName="mode" Content="raw" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Raw}"/>
+        <RadioButton GroupName="mode" Content="binary" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=Binary}"/>
+        <RadioButton GroupName="mode" Content="GraphQL" IsChecked="{Binding Mode, Converter={x:Static c:EqualsConverter.Instance}, ConverterParameter=GraphQL}"/>
+      </StackPanel>
+      <ComboBox Grid.Column="1" Width="120" IsVisible="{Binding IsRaw}" ItemsSource="{x:Static vm:BodyEditorViewModel.Languages}"
+                SelectedItem="{Binding Language}"/>
+    </Grid>
+    <Border Grid.Row="1" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0">
+      <Panel>
+        <TextBlock IsVisible="{Binding IsNone}" Classes="faint" Text="This request has no body." HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        <c:CodeEditor IsVisible="{Binding IsRaw}" Text="{Binding Raw}" Language="{Binding Language}" Scopes="{Binding #Root.Scopes}"/>
+        <Panel IsVisible="{Binding IsUrlEncoded}"><views:KeyValueTableView DataContext="{Binding UrlEncoded}"/></Panel>
+        <Panel IsVisible="{Binding IsFormData}"><views:KeyValueTableView DataContext="{Binding FormData}" ShowKind="True" WorkspaceRoot="{Binding #Root.WorkspaceRoot}"/></Panel>
+        <StackPanel IsVisible="{Binding IsBinary}" Margin="14" Spacing="8">
+          <TextBlock Classes="fieldLabel" Text="File sent as the request body"/>
+          <Grid ColumnDefinitions="*,Auto" MaxWidth="640" HorizontalAlignment="Left">
+            <TextBox Text="{Binding BinaryFile}" Watermark="Path to a file (relative to the workspace folder)" MinWidth="420"/>
+            <Button Grid.Column="1" Classes="text" Content="Choose…" Margin="8,0,0,0" Click="PickBinary"/>
+          </Grid>
+        </StackPanel>
+        <Grid IsVisible="{Binding IsGraphQL}" ColumnDefinitions="2*,6,*">
+          <Grid RowDefinitions="26,*">
+            <TextBlock Classes="columnHeader" Text="Query" Margin="14,0,0,0"/>
+            <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLQuery}" Language="graphql" Scopes="{Binding #Root.Scopes}"/>
+          </Grid>
+          <Border Grid.Column="1" Width="1" Background="{DynamicResource Rule}" HorizontalAlignment="Center"/>
+          <Grid Grid.Column="2" RowDefinitions="26,*">
+            <TextBlock Classes="columnHeader" Text="Variables (JSON)" Margin="8,0,0,0"/>
+            <c:CodeEditor Grid.Row="1" Text="{Binding GraphQLVariables}" Language="json" Scopes="{Binding #Root.Scopes}"/>
+          </Grid>
+        </Grid>
+      </Panel>
+    </Border>
+  </Grid>
+</UserControl>

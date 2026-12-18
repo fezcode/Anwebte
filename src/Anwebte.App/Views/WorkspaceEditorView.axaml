@@ -1,0 +1,93 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:c="using:Anwebte.App.Controls"
+             xmlns:views="using:Anwebte.App.Views"
+             x:Class="Anwebte.App.Views.WorkspaceEditorView"
+             x:DataType="vm:MainWindowViewModel">
+  <UserControl.Styles>
+    <Style Selector="ListBox.tabs">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="ListBox.tabs > ListBoxItem">
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Height" Value="34"/>
+      <Setter Property="MinHeight" Value="34"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Name="Tab" Background="Transparent">
+            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                              VerticalContentAlignment="Center" Background="Transparent"/>
+            <Border Name="Underline" Height="3" VerticalAlignment="Bottom" Background="{DynamicResource SignalFill}" IsVisible="False"/>
+            <Border Width="1" HorizontalAlignment="Right" Background="{DynamicResource Rule}" Margin="0,8"/>
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBox.tabs > ListBoxItem:pointerover /template/ Panel#Tab">
+      <Setter Property="Background" Value="{DynamicResource RowHover}"/>
+    </Style>
+    <Style Selector="ListBox.tabs > ListBoxItem:selected /template/ Panel#Tab">
+      <Setter Property="Background" Value="{DynamicResource ListFill}"/>
+    </Style>
+    <Style Selector="ListBox.tabs > ListBoxItem:selected /template/ Border#Underline">
+      <Setter Property="IsVisible" Value="True"/>
+    </Style>
+    <Style Selector="ListBox.tabs > ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.tabclose">
+      <Setter Property="Opacity" Value="0"/>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover Button.tabclose, ListBoxItem:selected Button.tabclose">
+      <Setter Property="Opacity" Value="1"/>
+    </Style>
+  </UserControl.Styles>
+
+  <Grid RowDefinitions="34,*">
+    <Border Background="{DynamicResource HeaderFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+      <ScrollViewer HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled">
+        <ListBox Classes="tabs" ItemsSource="{Binding Tabs}" SelectedItem="{Binding ActiveTab}">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate DataType="vm:RequestTabViewModel">
+              <Grid ColumnDefinitions="Auto,*,Auto" MinWidth="140" MaxWidth="220" Margin="14,0,4,0" PointerReleased="TabPointerReleased">
+                <TextBlock Text="{Binding Method}" FontFamily="{StaticResource Numeric}" FontSize="10" FontWeight="SemiBold" Margin="0,2,8,0"
+                           VerticalAlignment="Center" Foreground="{Binding Method, Converter={x:Static c:MethodBrushConverter.Instance}}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <Panel Grid.Column="2" Width="24" Margin="4,0,0,0">
+                  <Ellipse Width="7" Height="7" Fill="{DynamicResource MutedInk}" IsVisible="{Binding IsDirty}"/>
+                  <Button Classes="icon tabclose" Width="22" Height="22" Click="CloseTabClick" ToolTip.Tip="Close (Ctrl+W)"
+                          Background="{DynamicResource HeaderFill}" IsVisible="{Binding !IsDirty}">
+                    <TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/>
+                  </Button>
+                </Panel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </ScrollViewer>
+    </Border>
+
+    <ContentControl Grid.Row="1" Content="{Binding Editor}" Name="EditorContent">
+      <ContentControl.DataTemplates>
+        <DataTemplate DataType="vm:RequestTabViewModel"><views:RequestTabView/></DataTemplate>
+      </ContentControl.DataTemplates>
+    </ContentControl>
+
+    <StackPanel Grid.Row="1" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}" VerticalAlignment="Center"
+                HorizontalAlignment="Center" Spacing="6" Margin="0,0,0,40">
+      <c:Mark Width="40" Height="40" HorizontalAlignment="Center" Margin="0,0,0,6"/>
+      <TextBlock Text="No request open" FontFamily="{StaticResource Numeric}" FontSize="17" HorizontalAlignment="Center" Margin="0,2,0,0"/>
+      <TextBlock Text="Pick one in the sidebar, start a new one, or paste a cURL command into a new request." Classes="muted"
+                 HorizontalAlignment="Center" TextAlignment="Center"/>
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0">
+        <Button Classes="signal" Content="New request" Click="NewRequestClick"/>
+      </StackPanel>
+    </StackPanel>
+  </Grid>
+</UserControl>
