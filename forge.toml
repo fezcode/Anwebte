@@ -7,7 +7,7 @@
 
 [app]
 name    = "ANWEBTE"
-version = "0.6.0"
+version = "0.7.0"
 id      = "com.fezcode.anwebte"
 icon    = "src/Anwebte.App/Assets/icon.ico"
 
@@ -20,7 +20,7 @@ comments    = "Offline, account-free API client with collections in PIML"
 [ui]
 # available themes: glass, huh, console, mica
 theme        = "mica"
-window_title = "ANWEBTE 0.6.0 Setup"
+window_title = "ANWEBTE 0.7.0 Setup"
 
 [install]
 default_dir = "${LOCALAPPDATA}/Programs/ANWEBTE"
@@ -36,13 +36,13 @@ settings_dirs = ["${APPDATA}/fezcode/Anwebte"]
 
 [[steps]]
 type  = "welcome"
-title = "ANWEBTE 0.6.0"
-body  = "This wizard will install ANWEBTE 0.6.0 on your computer.\n\nANWEBTE is an API client that needs no account. Your collections, environments and themes are .piml files in a folder you choose, so they can live in your git repository next to the code they test.\n\nNothing leaves this computer unless you send it: no sign-in, no sync, no telemetry.\n\nClick Next to continue."
+title = "ANWEBTE 0.7.0"
+body  = "This wizard will install ANWEBTE 0.7.0 on your computer.\n\nANWEBTE is an API client that needs no account. Your collections, environments and themes are .piml files in a folder you choose, so they can live in your git repository next to the code they test.\n\nNothing leaves this computer unless you send it: no sign-in, no sync, no telemetry.\n\nClick Next to continue."
 
 [[steps]]
 type  = "folder"
 title = "Select Folder"
-body  = "Choose where to install ANWEBTE 0.6.0."
+body  = "Choose where to install ANWEBTE 0.7.0."
 
 [[steps]]
 type  = "shortcuts"
@@ -98,4 +98,4 @@ data  = "${INSTALLDIR}"
 hive  = "HKCU"
 key   = "Software\\Fezcode\\Anwebte"
 value = "Version"
-data  = "0.6.0"
+data  = "0.7.0"
