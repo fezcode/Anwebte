@@ -4,7 +4,7 @@
 
 <p align="center">
   <img alt="Version 0.10.0" src="https://img.shields.io/badge/version-0.10.0-F2C230?labelColor=23271F&style=flat-square">
-  <img alt="Status: in development" src="https://img.shields.io/badge/status-in%20development-A1A694?labelColor=23271F&style=flat-square">
+  <img alt="Status: stable" src="https://img.shields.io/badge/status-stable-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-A1A694?labelColor=23271F&style=flat-square">
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-A1A694?labelColor=23271F&style=flat-square">
   <img alt="Avalonia 11" src="https://img.shields.io/badge/Avalonia-11-A1A694?labelColor=23271F&style=flat-square">
@@ -16,6 +16,8 @@
   <a href="#what-it-does"><b>What it does</b></a>
   &nbsp;&middot;&nbsp;
   <a href="#beyond-postman"><b>Beyond Postman</b></a>
+  &nbsp;&middot;&nbsp;
+  <a href="#flows">Flows</a>
   &nbsp;&middot;&nbsp;
   <a href="#your-collections-are-files">Collections as files</a>
   &nbsp;&middot;&nbsp;
@@ -109,6 +111,33 @@ collection never leaks a credential.
 | **Paste anything** | Paste a cURL command, a HAR entry or a raw HTTP request into the URL bar and it becomes a request. |
 | **Environment compare** | Environments side by side, with missing and differing keys highlighted. |
 | **Split view** | Two requests or two responses side by side in one window. |
+
+<p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
+
+## Flows
+
+<p align="center">
+  <img src="docs/images/screenshot-flows.png" width="100%" alt="The Flows page: a Start node feeding a Log in request, an If node checking the status, then a List orders request, a Set node and an Output, with green run statuses on every node that ran and the run log and outputs below">
+</p>
+
+A flow wires requests and logic together on a canvas, without writing a script. Add a request from the
+toolbar, drag from one of its ports to the next node, and press Run.
+
+| Node | What it does |
+|---|---|
+| **Start** | The value the flow begins with, in JSON or a JavaScript expression. A flow can have more than one. |
+| **Request** | Sends a request from your collections. Its inputs turn the incoming value into `{{variables}}`, such as `token = value.body.token`. The response leaves by **success**, or by **fail** on an error, a status of 400 or more, or a failing test. |
+| **Evaluate** | Reshapes the value with a JavaScript expression over `value` and `vars`. |
+| **If** | Sends the value out of **true** or **false**. |
+| **For each** | Sends each item of a list out of **each**, then the whole list out of **done**. |
+| **Set** | Keeps a value in a flow variable. Every later request sees it as a `{{variable}}`. |
+| **Delay** | Waits, up to a minute. |
+| **Output** | Keeps what reaches it, for the run's results. |
+
+Every node shows how it went: a green or red strip, plus its last value or error in the inspector. Each
+value travels depth first, so everything a value causes runs before the next value is sent. Expressions
+run in the same sandbox as scripts. A flow that loops stops after 10,000 steps, and a whole run stops after
+five minutes. Flows are files too (`flows/<name>.flow.piml`), and `anwebte-cli flow` runs them in CI.
 
 <p align="center"><img src="docs/images/divider.svg" width="100%" alt=""></p>
 
@@ -217,6 +246,12 @@ anwebte-cli run C:\src\my-api\api-tests --collection "Users API" --environment C
   --data users.csv --reporters cli,junit,html --out reports
 ```
 
+Flows run the same way:
+
+```
+anwebte-cli flow C:\src\my-api\api-tests --flow "Checkout smoke test" --environment CI --json flow.json
+```
+
 It starts from the workspace's initial values and never reads the app's vault: a variable marked
 secret, say `token`, comes from `ANWEBTE_SECRET_TOKEN` or a `--secrets` file, and secret values
 never appear in the output or the reports. Exit codes: 0 all passed, 1 a test or request failed,
@@ -239,8 +274,10 @@ files, reports, the `anwebte-cli` command line, snapshot tests and a single-requ
 added GraphQL schemas, WebSocket, Socket.IO, SSE and SOAP with WSDL import. **0.7** completed phase 3
 with gRPC and MQTT. **0.8** started phase 4 with OpenAPI and Swagger import, sync and export, contract
 checking, HAR, Insomnia and Bruno import, and API documentation. **0.9** added mock servers,
-performance runs and scheduled runs. **0.10** (out now) completes phase 4 with the `pm.visualizer`
-Visualize view and a capture proxy that records traffic into history or a collection.
+performance runs and scheduled runs. **0.10** completed phase 4 with the `pm.visualizer` Visualize
+view and a capture proxy that records traffic into history or a collection. **1.0** (out now) completes
+the roadmap with Flows: requests and logic wired together on a canvas, run in the app or with
+`anwebte-cli flow`.
 
 | Phase | Scope |
 |---|---|
@@ -248,7 +285,7 @@ Visualize view and a capture proxy that records traffic into history or a collec
 | **2. Scripts and runs** | The `pm` script API and libraries, console, assertions and captures, snapshots, variable trace, collection runner with data files, the `anwebte-cli run` CLI, single-request benchmark. **Done in 0.5.** |
 | **3. More protocols** | GraphQL, WebSocket and Socket.IO, SSE, SOAP and WSDL, gRPC, MQTT. **Done in 0.7.** |
 | **4. Tooling** | OpenAPI import, sync, export and contract checking, HAR/Insomnia/Bruno import, API docs (**0.8**); mock servers, performance and scheduled runs (**0.9**); visualizer and capture proxy. **Done in 0.10.** |
-| **5. Flows** | Visual, node-based request chaining. |
+| **5. Flows** | Visual, node-based request chaining: requests, conditions, loops, variables and outputs on a canvas, with `anwebte-cli flow`. **Done in 1.0.** |
 
 The full design is in [docs/superpowers/specs](docs/superpowers/specs/2026-12-18-anwebte-design.md).
 
