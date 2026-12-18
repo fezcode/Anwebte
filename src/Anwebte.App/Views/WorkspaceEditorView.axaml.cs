@@ -7,9 +7,43 @@ namespace Anwebte.App.Views;
 
 public partial class WorkspaceEditorView : UserControl
 {
-    public WorkspaceEditorView() => InitializeComponent();
+    MainWindowViewModel? _vm;
+
+    public WorkspaceEditorView()
+    {
+        InitializeComponent();
+        DataContextChanged += (_, _) =>
+        {
+            if (_vm is not null) _vm.PropertyChanged -= VmChanged;
+            _vm = Vm;
+            if (_vm is not null) _vm.PropertyChanged += VmChanged;
+            LayoutSplit();
+        };
+    }
 
     MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    void VmChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainWindowViewModel.SplitTab)) LayoutSplit();
+    }
+
+    /// <summary>Two equal panes while a split is open; the main pane takes the whole width otherwise.</summary>
+    void LayoutSplit()
+    {
+        var split = Vm?.SplitTab is not null;
+        var cols = EditorArea.ColumnDefinitions;
+        cols[0].Width = new Avalonia.Controls.GridLength(1, Avalonia.Controls.GridUnitType.Star);
+        cols[1].Width = split ? Avalonia.Controls.GridLength.Auto : new Avalonia.Controls.GridLength(0);
+        cols[2].Width = split ? new Avalonia.Controls.GridLength(1, Avalonia.Controls.GridUnitType.Star) : new Avalonia.Controls.GridLength(0);
+    }
+
+    void SplitRightClick(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is RequestTabViewModel tab) Vm?.SplitRight(tab);
+    }
+
+    void CloseSplitClick(object? sender, RoutedEventArgs e) => Vm?.CloseSplit();
 
     async void CloseTabClick(object? sender, RoutedEventArgs e)
     {

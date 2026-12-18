@@ -11,9 +11,16 @@
         <TextBlock Grid.Column="2" Classes="columnHeader" Text="Type" Width="72" IsVisible="{Binding #Root.ShowKind}" Margin="4,2,0,0"/>
         <TextBlock Grid.Column="3" Classes="columnHeader" Text="{Binding #Root.ValueHeader}" Margin="4,2,0,0"/>
         <TextBlock Grid.Column="4" Classes="columnHeader" Text="Description" Margin="4,2,0,0"/>
+        <ToggleButton Grid.Column="5" Classes="icon" Width="26" Height="22" IsChecked="{Binding IsBulk}" IsVisible="{Binding #Root.KeysEditable}"
+                      Name="BulkToggle" ToolTip.Tip="Bulk edit: one key: value per line, // turns a row off">
+          <TextBlock Classes="icon" Text="&#xE8FD;" FontSize="11"/>
+        </ToggleButton>
       </Grid>
     </Border>
-    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+    <TextBox Grid.Row="1" IsVisible="{Binding IsBulk}" Text="{Binding BulkText}" AcceptsReturn="True" TextWrapping="NoWrap" Name="BulkBox"
+             FontFamily="{StaticResource Mono}" FontSize="12.5" BorderThickness="0" Padding="14,8" Background="Transparent"
+             VerticalContentAlignment="Top" Watermark="key: value"/>
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsBulk}">
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
           <DataTemplate DataType="vm:KeyValueRowViewModel">

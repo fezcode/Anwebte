@@ -452,3 +452,101 @@ public class DiffAndCompareRenderTests : IDisposable
         w.Close();
     }
 }
+
+public class SplitExamplesBulkTests : IDisposable
+{
+    readonly TempDir _dir = new();
+
+    public void Dispose() => _dir.Dispose();
+
+    WorkspaceSession Open(string name)
+    {
+        var root = _dir.File(name);
+        WorkspaceStore.Create(root, "W");
+        return WorkspaceSession.Open(root, new AppPaths(_dir.File(name + "-home")), new FakeProtector(), a => a());
+    }
+
+    [Fact]
+    public async Task Examples_SaveAndList()
+    {
+        await using var server = await LocalServer.StartAsync();
+        using var session = Open("ws");
+        var r = session.Store.CreateRequest(session.Store.CreateCollection("C"), "R", new RequestSpec { Url = server.Url + "/echo?x=1" });
+        var tab = new RequestTabViewModel(session, r);
+        Assert.False(tab.CanSaveExample);
+        await tab.SendCommand.ExecuteAsync(null);
+        Assert.True(tab.CanSaveExample);
+        var saved = tab.SaveAsExample("Happy path");
+        Assert.Equal("Happy path", Assert.Single(tab.Examples).Name);
+        var stored = Assert.Single(session.Store.Examples(r));
+        Assert.Equal(200, stored.Status);
+        Assert.Equal("json", stored.Language);
+        Assert.Contains("\"method\"", stored.Body);
+        Assert.Contains(stored.Headers, h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(server.Url + "/echo?x=1", stored.Request!.Url);
+        // Showing an example puts it in the response pane without sending.
+        tab.ShowExample(saved);
+        Assert.Equal("200 OK", tab.Response!.StatusText);
+        Assert.True(tab.Response.IsExample);
+        tab.DeleteExample(saved);
+        Assert.Empty(tab.Examples);
+        Assert.Empty(session.Store.Examples(r));
+    }
+
+    [Fact]
+    public void BulkEdit_RoundTrip()
+    {
+        var t = new KeyValueTableViewModel();
+        t.Load([new KeyValueRow("a", "1", true, "first"), new KeyValueRow("b", "x: y", false, null), new KeyValueRow("c", "", true, null)]);
+        var changes = 0;
+        t.Changed += () => changes++;
+        t.IsBulk = true;
+        Assert.Equal("a: 1\n// b: x: y\nc:", t.BulkText);
+        t.BulkText = "a: 2\n// b: x: y\n\nd: 4\n//e:5";
+        t.IsBulk = false;
+        var rows = t.ToRows();
+        Assert.Equal(["a", "b", "d", "e"], rows.Select(r => r.Key));
+        Assert.Equal("2", rows[0].Value);
+        Assert.Equal("first", rows[0].Description);
+        Assert.False(rows[1].Enabled);
+        Assert.Equal("x: y", rows[1].Value);
+        Assert.False(rows[3].Enabled);
+        Assert.Equal("5", rows[3].Value);
+        Assert.True(changes > 0);
+        Assert.True(t.Rows.Last().IsPlaceholder);
+    }
+
+    [AvaloniaFact]
+    public void Split_TwoTabsVisible()
+    {
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Avalonia.Application.Current!);
+        var session = Open("ws3");
+        var c = session.Store.CreateCollection("Users API");
+        var a = session.Store.CreateRequest(c, "List users", new RequestSpec { Url = "https://api.example.com/users" });
+        var b = session.Store.CreateRequest(c, "Create user", new RequestSpec { Method = "POST", Url = "https://api.example.com/users" });
+        var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+        vm.SidebarVm.Rebuild();
+        var ta = vm.Open(a);
+        var tb = vm.Open(b);
+        vm.SplitRight(tb);
+        ta.Params.Load([new KeyValueRow("page", "2"), new KeyValueRow("limit", "50", false)]);
+        ta.Params.IsBulk = true;
+        Assert.Equal(tb, vm.SplitTab);
+        Assert.Equal(ta, vm.ActiveTab);
+        var w = new Views.MainWindow { DataContext = vm, Width = 1400, Height = 760 };
+        w.Show();
+        Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+        w.CaptureRenderedFrame()!.Save(Path.Combine(ShellLayoutTests.ArtifactDir, "split-olive-dark.png"));
+        var views = w.GetVisualDescendants().OfType<Views.RequestTabView>().Where(v => v.IsEffectivelyVisible).ToList();
+        Assert.Equal(2, views.Count);
+        Assert.Equal([ta, tb], views.Select(v => v.DataContext));
+        Assert.Contains(w.GetVisualDescendants().OfType<TextBox>(), t => t.Name == "BulkBox" && t.IsEffectivelyVisible && t.Text == "page: 2\n// limit: 50");
+        // Activating the split tab in the strip swaps it back into the main pane.
+        vm.ActiveTab = tb;
+        Assert.Null(vm.SplitTab);
+        vm.SplitRight(ta);
+        vm.Close(ta);
+        Assert.Null(vm.SplitTab);
+        w.Close();
+    }
+}

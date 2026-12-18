@@ -34,6 +34,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Body.Changed += Touch;
         Auth.Changed += Touch;
         LoadSpec(item.Spec);
+        ReloadExamples();
     }
 
     public string RelativePath { get; set; }
@@ -284,6 +285,7 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         HasConflict = false;
         IsDirty = false;
         OnPropertyChanged(nameof(Title));
+        ReloadExamples();
         return true;
     }
 
@@ -336,6 +338,62 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public void Cancel() => _cts?.Cancel();
+
+    // ---- saved examples ----
+
+    public System.Collections.ObjectModel.ObservableCollection<ExampleSpec> Examples { get; } = new();
+    public bool HasExamples => Examples.Count > 0;
+
+    /// <summary>A live, readable response of a saved request can be kept as an example.</summary>
+    public bool CanSaveExample => !IsDraft && Response is { IsError: false, IsExample: false, IsBinary: false };
+
+    partial void OnResponseChanged(ResponseViewModel? value) => OnPropertyChanged(nameof(CanSaveExample));
+    partial void OnIsDraftChanged(bool value) => OnPropertyChanged(nameof(CanSaveExample));
+
+    public void ReloadExamples()
+    {
+        Examples.Clear();
+        if (IsDraft) return;
+        _session.Try(() => { foreach (var e in _session.Store.Examples(Item)) Examples.Add(e); }, "Could not read the saved examples");
+        OnPropertyChanged(nameof(HasExamples));
+    }
+
+    /// <summary>Writes the current response (status, headers, body) and the request as it is now beside the request.</summary>
+    public ExampleSpec? SaveAsExample(string name)
+    {
+        if (!CanSaveExample || Response is not { } response) return null;
+        var example = new ExampleSpec
+        {
+            Name = name.Trim().Length == 0 ? "Example" : name.Trim(),
+            Status = response.Result.Status ?? 0,
+            Reason = response.Result.Reason,
+            // Cookies set by the server are session state, not documentation: they stay out of workspace files.
+            Headers = response.Headers.Where(h => !h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+                .Select(h => new KeyValueRow(h.Key, h.Value)).ToList(),
+            Body = response.RawText ?? "",
+            Language = response.Language,
+            Request = ToSpec(),
+        };
+        ExampleSpec? saved = null;
+        if (!_session.Try(() => saved = _session.Store.SaveExample(Item, example), $"Could not save the example \"{example.Name}\"")) return null;
+        ReloadExamples();
+        return Examples.FirstOrDefault(e => e.Slug == saved!.Slug) ?? saved;
+    }
+
+    public void ShowExample(ExampleSpec example)
+    {
+        Response?.Dispose();
+        var response = ResponseViewModel.FromExample(example);
+        Response = response;
+        _ = response.LoadAsync();
+    }
+
+    public void DeleteExample(ExampleSpec example)
+    {
+        if (!_session.Try(() => _session.Store.DeleteExample(Item, example), $"Could not delete the example \"{example.Name}\"")) return;
+        ReloadExamples();
+        if (Response is { IsExample: true }) { Response.Dispose(); Response = null; }
+    }
 
     ResponseDiffViewModel BuildDiff(ResponseViewModel response, (string, string)? previous, DateTimeOffset started)
     {

@@ -77,4 +77,30 @@ public partial class RequestTabView : UserControl
             Splitter.VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center;
         }
     }
+
+    async void SaveExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not RequestTabViewModel tab || TopLevel.GetTopLevel(this) is not Window owner) return;
+        ExamplesButton.Flyout?.Hide();
+        var status = tab.Response?.StatusText ?? "";
+        var name = await Dialogs.PromptAsync(owner, "Save example", "Name", status.Length > 0 ? status : "Example", "Save");
+        if (name is not null) tab.SaveAsExample(name);
+    }
+
+    void ShowExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is RequestTabViewModel tab && (sender as Control)?.DataContext is Anwebte.Core.Model.ExampleSpec ex)
+        {
+            ExamplesButton.Flyout?.Hide();
+            tab.ShowExample(ex);
+        }
+    }
+
+    async void DeleteExampleClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (DataContext is not RequestTabViewModel tab || (sender as Control)?.DataContext is not Anwebte.Core.Model.ExampleSpec ex
+            || TopLevel.GetTopLevel(this) is not Window owner) return;
+        ExamplesButton.Flyout?.Hide();
+        if (await Dialogs.ConfirmAsync(owner, "Delete example", $"Delete the example \"{ex.Name}\"?", "Delete")) tab.DeleteExample(ex);
+    }
 }

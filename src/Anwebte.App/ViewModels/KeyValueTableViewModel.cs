@@ -19,9 +19,59 @@ public sealed partial class KeyValueRowViewModel : ObservableObject
 }
 
 /// <summary>An editable key/value table with a trailing empty row that becomes real when typed into.</summary>
-public sealed class KeyValueTableViewModel
+public sealed partial class KeyValueTableViewModel : ObservableObject
 {
     bool _loading;
+    bool _bulkSync;
+
+    /// <summary>Shows the rows as text, one <c>key: value</c> per line; a leading <c>//</c> disables a row.</summary>
+    [ObservableProperty] bool _isBulk;
+    [ObservableProperty] string _bulkText = "";
+
+    partial void OnIsBulkChanged(bool value)
+    {
+        if (!value) return;
+        _bulkSync = true;
+        BulkText = ToBulk(Rows.Where(r => !r.IsPlaceholder).Select(r => r.ToFormRow()));
+        _bulkSync = false;
+    }
+
+    partial void OnBulkTextChanged(string value)
+    {
+        if (_bulkSync || !IsBulk) return;
+        // Descriptions and file flags have no place in the text; keep them for keys that are still there.
+        var previous = Rows.Where(r => !r.IsPlaceholder).ToList();
+        LoadRows(FromBulk(value).Select(r =>
+        {
+            var match = previous.FirstOrDefault(p => p.Key == r.Key);
+            if (match is not null) previous.Remove(match);
+            return new KeyValueRowViewModel { Key = r.Key, Value = r.Value, Enabled = r.Enabled, Description = match?.Description ?? "", IsFile = match?.IsFile ?? false };
+        }));
+        Changed?.Invoke();
+    }
+
+    public static string ToBulk(IEnumerable<FormRow> rows) => string.Join("\n", rows.Select(r =>
+        (r.Enabled ? "" : "// ") + r.Key + ":" + (r.Value.Length > 0 ? " " + r.Value : "")));
+
+    public static IEnumerable<FormRow> FromBulk(string text)
+    {
+        foreach (var raw in text.Replace("\r\n", "\n").Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) continue;
+            var enabled = true;
+            if (line.StartsWith("//", StringComparison.Ordinal))
+            {
+                enabled = false;
+                line = line[2..].TrimStart();
+                if (line.Length == 0) continue;
+            }
+            var colon = line.IndexOf(':');
+            var key = colon < 0 ? line : line[..colon].TrimEnd();
+            var value = colon < 0 ? "" : line[(colon + 1)..].TrimStart();
+            yield return new FormRow(key, value, FormRowKind.Text, enabled, null);
+        }
+    }
 
     public KeyValueTableViewModel(bool allowAdd = true)
     {

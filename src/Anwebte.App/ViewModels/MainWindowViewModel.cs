@@ -91,6 +91,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] object? _sidebar;
     [ObservableProperty] object? _editor;
     [ObservableProperty] RequestTabViewModel? _activeTab;
+    /// <summary>A second request shown to the right of the active one.</summary>
+    [ObservableProperty] RequestTabViewModel? _splitTab;
     [ObservableProperty] string? _errorText;
     [ObservableProperty] string? _infoText;
 
@@ -170,6 +172,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnActiveTabChanged(RequestTabViewModel? value)
     {
+        // A tab is never shown twice: picking the split tab brings it back to the main pane.
+        if (value is not null && value == SplitTab) SplitTab = null;
         if (value is not null || Editor is RequestTabViewModel) Editor = value;
         if (value is not null && SidebarVm.Find(value.RelativePath) is { } node) SidebarVm.Selected = node;
         PersistTabs();
@@ -237,10 +241,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return tab;
     }
 
+    public bool CanSplit => Tabs.Count > 1;
+
+    /// <summary>Shows <paramref name="tab"/> beside the active request; if it was the active one, its neighbor takes the main pane.</summary>
+    public void SplitRight(RequestTabViewModel tab)
+    {
+        if (!Tabs.Contains(tab) || Tabs.Count < 2) return;
+        if (ActiveTab == tab || ActiveTab is null)
+        {
+            var index = Tabs.IndexOf(tab);
+            ActiveTab = Tabs[index > 0 ? index - 1 : 1];
+        }
+        SplitTab = tab;
+    }
+
+    public void CloseSplit() => SplitTab = null;
+
     public void Close(RequestTabViewModel tab)
     {
         var index = Tabs.IndexOf(tab);
         if (index < 0) return;
+        if (SplitTab == tab) SplitTab = null;
         Session.Untrack(tab);
         Tabs.RemoveAt(index);
         tab.Dispose();

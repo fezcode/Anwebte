@@ -50,9 +50,10 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     JsonNode? _jsonRoot;
     XDocument? _xml;
 
-    public ResponseViewModel(ResponseResult result)
+    public ResponseViewModel(ResponseResult result, bool isExample = false)
     {
         Result = result;
+        IsExample = isExample;
         Headers = result.Headers;
         Cookies = result.Headers.Where(h => h.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase)).Select(h => ParseCookie(h.Value)).ToList();
         TimelineBars = BuildTimeline(result.Timings);
@@ -66,6 +67,21 @@ public sealed partial class ResponseViewModel : ObservableObject, IDisposable
     }
 
     public ResponseResult Result { get; }
+    /// <summary>A saved example shown in the pane, not a live response.</summary>
+    public bool IsExample { get; }
+
+    public static ResponseViewModel FromExample(Anwebte.Core.Model.ExampleSpec example)
+    {
+        var headers = example.Headers.Where(h => h.Enabled).Select(h => new KeyValuePair<string, string>(h.Key, h.Value)).ToList();
+        var contentType = headers.FirstOrDefault(h => h.Key.Equals("Content-Type", StringComparison.OrdinalIgnoreCase)).Value
+            ?? example.Language switch { "json" => "application/json", "xml" => "application/xml", "html" => "text/html", "javascript" => "text/javascript", _ => "text/plain" };
+        var result = new ResponseResult
+        {
+            Status = example.Status, Reason = example.Reason, Headers = headers, Method = example.Request?.Method ?? "GET",
+            ResolvedUrl = example.Request?.Url ?? "", Body = ResponseBody.FromText(example.Body, contentType),
+        };
+        return new ResponseViewModel(result, isExample: true);
+    }
     public IReadOnlyList<KeyValuePair<string, string>> Headers { get; }
     public IReadOnlyList<CookieRow> Cookies { get; }
     public IReadOnlyList<TimelineBar> TimelineBars { get; }
