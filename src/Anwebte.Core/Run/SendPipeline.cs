@@ -1,0 +1,131 @@
+using Anwebte.Core.Auth;
+using Anwebte.Core.Http;
+using Anwebte.Core.Model;
+using Anwebte.Core.Scripting;
+using Anwebte.Core.State;
+using Anwebte.Core.Variables;
+
+namespace Anwebte.Core.Run;
+
+/// <summary>The variables a send starts from, and (for the runner) its data row.</summary>
+public sealed record SendOptions(VariableScopes Scopes, EnvironmentDef? Environment = null,
+    IReadOnlyDictionary<string, string>? IterationData = null, int Iteration = 0, int IterationCount = 1);
+
+/// <summary>Everything one send produced.</summary>
+public sealed record SendOutcome(
+    ResponseResult Response, RequestSpec Sent, IReadOnlyList<TestResult> Tests, IReadOnlyList<ConsoleEntry> Console,
+    IReadOnlyList<VariableChange> Changes, IReadOnlyList<VariableUse> Uses, bool Skipped, string? NextRequest, bool NextRequestSet,
+    VariableScopes Scopes);
+
+/// <summary>
+/// One send, Postman's way: pre-request scripts (collection, folders, request), the request, test scripts in the same
+/// order, then assertions and captures. Scripts change a copy of the request; variable changes are returned for the
+/// caller to persist (see <see cref="VariablePersistence"/>).
+/// </summary>
+public sealed class SendPipeline(IScriptEngine scripts, HttpEngine engine, SecretVault vault, CookieJar cookies, string workspaceRoot)
+{
+    public async Task<SendOutcome> RunAsync(RequestItem item, RequestSpec editing, SendOptions options, CancellationToken ct)
+    {
+        var scopes = options.Scopes;
+        if (options.IterationData is { } row)
+            foreach (var (k, v) in row) scopes.Data[k] = v;
+        var console = new List<ConsoleEntry>();
+        var ctx = new ScriptContext
+        {
+            EventName = "prerequest",
+            RequestName = item.Name,
+            RequestId = item.RelativePath,
+            EnvironmentName = options.Environment?.Name,
+            Iteration = options.Iteration,
+            IterationCount = options.IterationCount,
+            IterationData = options.IterationData ?? new Dictionary<string, string>(),
+            Request = editing.Clone(),
+            Scopes = scopes,
+            Cookies = cookies,
+            PackagesDir = Path.Combine(workspaceRoot, "packages"),
+            SendRequest = SendForScriptAsync,
+        };
+
+        // Collection first, then folders down to the request (Postman's order).
+        var owners = item.Ancestors().Reverse().Select(f => (Label: (f is CollectionItem ? "Collection " : "Folder ") + f.Name, f.Scripts))
+            .Append(("Request " + item.Name, editing.Scripts)).ToList();
+
+        foreach (var (label, set) in owners)
+        {
+            if (string.IsNullOrWhiteSpace(set.Pre)) continue;
+            await RunScript(label + " / pre-request", set.Pre).ConfigureAwait(false);
+            if (ctx.SkipRequest) break;
+        }
+
+        if (ctx.SkipRequest)
+        {
+            var skipped = new ResponseResult
+            {
+                ErrorKind = ErrorKind.Other, ErrorMessage = "Not sent: a pre-request script called pm.execution.skipRequest().",
+                Method = ctx.Request.Method, ResolvedUrl = ctx.Request.Url,
+            };
+            return Outcome(skipped, skipped: true);
+        }
+
+        var response = await SendAsync(item, ctx.Request, scopes, ct).ConfigureAwait(false);
+        ctx.Response = response;
+        ctx.EventName = "test";
+        foreach (var (label, set) in owners)
+        {
+            if (string.IsNullOrWhiteSpace(set.Test)) continue;
+            await RunScript(label + " / test", set.Test).ConfigureAwait(false);
+        }
+        return Outcome(response, skipped: false);
+
+        async Task RunScript(string name, string source)
+        {
+            ct.ThrowIfCancellationRequested();
+            var o = await scripts.RunAsync(new ScriptRun(name, source), ctx, ct).ConfigureAwait(false);
+            console.AddRange(o.Console);
+            if (!o.Ok && o.Error is not null && !ct.IsCancellationRequested)
+                ctx.Tests.Add(new TestResult("Script error: " + name, false, o.Error, name));
+            ct.ThrowIfCancellationRequested();
+        }
+
+        SendOutcome Outcome(ResponseResult r, bool skipped) => new(r, ctx.Request, ctx.Tests.ToList(), console, ctx.Changes.ToList(), [],
+            skipped, ctx.NextRequest, ctx.NextRequestSet, scopes);
+    }
+
+    async Task<ResponseResult> SendAsync(RequestItem item, RequestSpec spec, VariableScopes scopes, CancellationToken ct)
+    {
+        var (auth, owner) = AuthResolver.Effective(item, spec.Auth);
+        PreparedRequest? prepared = null;
+        try
+        {
+            prepared = RequestPreparer.Prepare(new RequestContext(spec, auth, owner, scopes, vault, workspaceRoot));
+            return await engine.SendAsync(prepared, spec.Settings, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = spec.Method, ResolvedUrl = spec.Url };
+        }
+        finally
+        {
+            prepared?.Message.Dispose();
+        }
+    }
+
+    /// <summary>pm.sendRequest: the request as the script built it (no variables, no inherited auth), through the same engine.</summary>
+    async Task<ResponseResult> SendForScriptAsync(RequestSpec spec, CancellationToken ct)
+    {
+        PreparedRequest? prepared = null;
+        try
+        {
+            prepared = RequestPreparer.Prepare(new RequestContext(spec, new AuthSpec { Type = "none" }, "", new VariableScopes(), vault, workspaceRoot));
+            return await engine.SendAsync(prepared, spec.Settings, ct).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = spec.Method, ResolvedUrl = spec.Url };
+        }
+        finally
+        {
+            prepared?.Message.Dispose();
+        }
+    }
+}

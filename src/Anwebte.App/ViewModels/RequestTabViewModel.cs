@@ -318,10 +318,21 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         {
             ResponseResult result;
             var started = DateTimeOffset.Now;
-            try { result = await _session.SendAsync(Item, ToSpec(), _cts.Token); }
-            catch (Exception e) when (e is not OperationCanceledException)
+            try
+            {
+                var outcome = await _session.SendAsync(Item, ToSpec(), _cts.Token);
+                LastOutcome = outcome;
+                result = outcome.Response;
+            }
+            catch (OperationCanceledException)
+            {
+                result = new ResponseResult { ErrorKind = ErrorKind.Cancelled, ErrorMessage = "Cancelled.", Method = Method, ResolvedUrl = Url };
+                LastOutcome = null;
+            }
+            catch (Exception e)
             {
                 result = new ResponseResult { ErrorKind = ErrorKind.Other, ErrorMessage = e.Message, Method = Method, ResolvedUrl = Url };
+                LastOutcome = null;
             }
             (string, string)? previous = Response is { IsError: false, IsBinary: false, RawText: { } prevText } prev ? (prevText, prev.Language) : null;
             Response?.Dispose();
@@ -339,6 +350,9 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
     }
 
     public void Cancel() => _cts?.Cancel();
+
+    /// <summary>The last send's scripts, tests and console (null before a send, or when it failed before running).</summary>
+    [ObservableProperty] Core.Run.SendOutcome? _lastOutcome;
 
     // ---- saved examples ----
 

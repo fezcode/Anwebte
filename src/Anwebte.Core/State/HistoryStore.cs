@@ -9,7 +9,10 @@ namespace Anwebte.Core.State;
 
 public sealed record HistoryEntry(
     DateTimeOffset At, string Method, string Url, int? Status, double TotalMs, long Bytes,
-    string? Error, RequestSpec Request, string? BodyHead);
+    string? Error, RequestSpec Request, string? BodyHead, IReadOnlyList<HistoryTest>? Tests = null);
+
+/// <summary>A test result as history keeps it: name and outcome.</summary>
+public sealed record HistoryTest(string Name, bool Passed);
 
 /// <summary>Sent requests, one PIML file per local day.</summary>
 public sealed class HistoryStore(string dir)
@@ -128,6 +131,12 @@ public sealed class HistoryStore(string dir)
             o.Add("files", files);
         }
         if (e.BodyHead is not null) o.Add("body", Encode(e.BodyHead));
+        if (e.Tests is { Count: > 0 } tests)
+        {
+            var list = new PimlArray();
+            foreach (var t in tests) list.Add(new PimlObject { { "name", new PimlString(t.Name) }, { "passed", t.Passed } });
+            o.Add("tests", list);
+        }
         return o;
     }
 
@@ -142,7 +151,8 @@ public sealed class HistoryStore(string dir)
             Long(o, "status") is { } s ? (int)s : null,
             o.TryGetValue("ms", out var ms) ? ms switch { PimlFloat f => f.Value, PimlInteger i => i.Value, _ => 0 } : 0,
             Long(o, "bytes") ?? 0,
-            Str(o, "error"), request, Decode(Str(o, "body")));
+            Str(o, "error"), request, Decode(Str(o, "body")),
+            Items(o, "tests").Select(t => new HistoryTest(Str(t, "name") ?? "", t.TryGetValue("passed", out var p) && p is PimlBoolean { Value: true })).ToList() is { Count: > 0 } ts ? ts : null);
     }
 
     // Base64 keeps arbitrary text (CRLF, trailing spaces) exact inside a single PIML value.

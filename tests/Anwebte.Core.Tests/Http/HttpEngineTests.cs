@@ -174,10 +174,10 @@ public class HttpEngineTests : IClassFixture<TestServer>, IDisposable
         Assert.Equal(ErrorKind.Dns, dns.ErrorKind);
         Assert.Null(dns.Status);
 
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-        listener.Stop();
+        // Bound but not listening: connections are refused, and no other test's server can take the port meanwhile.
+        using var holder = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        holder.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        var port = ((IPEndPoint)holder.LocalEndPoint!).Port;
         var refused = await Send(new RequestSpec { Url = $"http://127.0.0.1:{port}/" });
         Assert.Equal(ErrorKind.Refused, refused.ErrorKind);
 
