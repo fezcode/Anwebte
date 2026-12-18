@@ -14,6 +14,8 @@
         </Border>
       </StackPanel>
       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="text" Content="Use this environment" Click="UseClick" IsVisible="{Binding CanMakeActive}"
+                ToolTip.Tip="Make this the active environment: every send fills {{variables}} from it"/>
         <Button Classes="text" Content="Reset current values" Click="ResetClick" ToolTip.Tip="Forget this computer's current values"/>
         <Button Classes="text" Content="Delete" Click="DeleteClick" IsVisible="{Binding !IsGlobals}"/>
         <Button Classes="signal" Content="Save" Click="SaveClick" IsEnabled="{Binding IsDirty}"/>

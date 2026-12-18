@@ -135,26 +135,6 @@ public partial class MainWindow : Window
 
     void SettingsClick(object? sender, RoutedEventArgs e) => OpenSettings();
 
-    void EnvButtonClick(object? sender, RoutedEventArgs e)
-    {
-        if (Vm is not { } vm) return;
-        var menu = new MenuFlyout { Placement = PlacementMode.TopEdgeAlignedLeft };
-        foreach (var choice in vm.EnvironmentChoices)
-        {
-            var item = new MenuItem { Header = choice.Name };
-            item.Click += (_, _) => vm.SelectEnvironment(choice);
-            menu.Items.Add(item);
-        }
-        menu.Items.Add(new Separator());
-        var globals = new MenuItem { Header = "Edit globals" };
-        globals.Click += (_, _) => vm.OpenEnvironment(null);
-        menu.Items.Add(globals);
-        var add = new MenuItem { Header = "New environment" };
-        add.Click += (_, _) => vm.NewEnvironment();
-        menu.Items.Add(add);
-        menu.ShowAt(EnvButton);
-    }
-
     void TitleBarPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.ClickCount == 1) BeginMoveDrag(e);

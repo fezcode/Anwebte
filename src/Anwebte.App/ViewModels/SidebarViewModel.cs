@@ -175,6 +175,9 @@ public sealed partial class SidebarViewModel : ObservableObject
 
     public void ClearHistory() => _session.ClearHistory();
 
+    public void UseEnvironment(EnvironmentRowViewModel row) =>
+        _session.ActiveEnvironment = _session.Workspace.Environments.FirstOrDefault(e => e.Slug == row.Environment.Slug);
+
     public void ShowFolderSettings(TreeNodeViewModel node)
     {
         if (node.Item is FolderItem f) OpenFolder?.Invoke(f);

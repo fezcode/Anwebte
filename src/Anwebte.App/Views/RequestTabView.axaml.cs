@@ -27,6 +27,7 @@ public partial class RequestTabView : UserControl
 
     void CancelClick(object? sender, RoutedEventArgs e) => Vm?.Cancel();
     void SaveClick(object? sender, RoutedEventArgs e) => Vm?.Save();
+    void UseEnvironmentClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is Anwebte.Core.Model.EnvironmentDef env) Vm?.UseEnvironment(env); }
 
     async void CopyCodeClick(object? sender, RoutedEventArgs e)
     {

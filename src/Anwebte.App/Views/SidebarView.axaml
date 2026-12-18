@@ -95,7 +95,13 @@
       <ListBox Classes="nav" ItemsSource="{Binding Environments}" Name="EnvList" SelectionMode="Single" Tapped="EnvTapped">
         <ListBox.ItemTemplate>
           <DataTemplate DataType="vm:EnvironmentRowViewModel">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8" Background="Transparent">
+              <Grid.ContextMenu>
+                <ContextMenu>
+                  <MenuItem Header="Use this environment" Click="EnvUseClick" IsVisible="{Binding !IsActive}"/>
+                  <MenuItem Header="Edit" Click="EnvEditClick"/>
+                </ContextMenu>
+              </Grid.ContextMenu>
               <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource StatusOk}" IsVisible="{Binding IsActive}"/>
               <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource FaintInk}" IsVisible="{Binding !IsActive}"/>
               <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>

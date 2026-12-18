@@ -145,6 +145,28 @@
       <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,10,0,0">
         <Button Classes="signal" Content="New request" Click="NewRequestClick"/>
       </StackPanel>
+      <!-- The keys worth knowing on day one -->
+      <Grid ColumnDefinitions="Auto,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="18" RowSpacing="6"
+            HorizontalAlignment="Center" Margin="0,26,0,0">
+        <Grid.Styles>
+          <Style Selector="TextBlock.key">
+            <Setter Property="FontFamily" Value="{StaticResource Numeric}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource MutedInk}"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+          </Style>
+          <Style Selector="TextBlock.does">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource FaintInk}"/>
+          </Style>
+        </Grid.Styles>
+        <TextBlock Classes="key" Text="Ctrl+N"/><TextBlock Grid.Column="1" Classes="does" Text="New request"/>
+        <TextBlock Grid.Row="1" Classes="key" Text="Ctrl+Enter"/><TextBlock Grid.Row="1" Grid.Column="1" Classes="does" Text="Send"/>
+        <TextBlock Grid.Row="2" Classes="key" Text="Ctrl+S"/><TextBlock Grid.Row="2" Grid.Column="1" Classes="does" Text="Save"/>
+        <TextBlock Grid.Row="3" Classes="key" Text="Ctrl+K"/><TextBlock Grid.Row="3" Grid.Column="1" Classes="does" Text="Search requests and history"/>
+        <TextBlock Grid.Row="4" Classes="key" Text="Ctrl+O"/><TextBlock Grid.Row="4" Grid.Column="1" Classes="does" Text="Import Postman, OpenAPI, Insomnia, HAR"/>
+        <TextBlock Grid.Row="5" Classes="key" Text="Ctrl+`"/><TextBlock Grid.Row="5" Grid.Column="1" Classes="does" Text="Console"/>
+      </Grid>
     </StackPanel>
     <GridSplitter Grid.Row="3" Name="ConsoleSplitter" Classes="rule" ResizeDirection="Rows" Height="1" Background="{DynamicResource Rule}"
                   IsVisible="{Binding Console.IsOpen}"/>

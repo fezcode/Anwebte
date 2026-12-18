@@ -61,6 +61,16 @@ public sealed partial class EnvironmentEditorViewModel : ObservableObject
     [ObservableProperty] bool _isDirty;
 
     public bool IsActive => _slug is not null && _session.ActiveEnvironment?.Slug == _slug;
+    public bool CanMakeActive => _slug is not null && !IsActive;
+
+    /// <summary>Makes this environment the one every send resolves {{variables}} from.</summary>
+    public void MakeActive()
+    {
+        if (_slug is null) return;
+        _session.ActiveEnvironment = _session.Workspace.Environments.FirstOrDefault(e => e.Slug == _slug);
+        OnPropertyChanged(nameof(IsActive));
+        OnPropertyChanged(nameof(CanMakeActive));
+    }
 
     string StateId => _slug is null ? VariableScopes.GlobalsStateId : VariableScopes.EnvStateId(_slug);
     string VaultKey(string key) => _slug is null ? SecretKeys.Global(key) : SecretKeys.Env(_slug, key);

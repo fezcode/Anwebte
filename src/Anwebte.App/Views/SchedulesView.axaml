@@ -27,6 +27,8 @@
       </WrapPanel>
     </Border>
     <TextBlock Grid.Row="2" Text="{Binding Message}" Classes="muted" FontSize="12" Margin="2,6,0,0" IsVisible="{Binding Message.Length}"/>
+    <TextBlock Grid.Row="3" Classes="muted" FontSize="12" Margin="2,14,0,0" IsVisible="{Binding !Rows.Count}"
+               Text="No schedules yet. Pick a collection and how often, then Add schedule. The first run comes when it is due; Run now runs it at once."/>
     <ScrollViewer Grid.Row="3" Margin="0,12,0,0">
       <ItemsControl ItemsSource="{Binding Rows}">
         <ItemsControl.ItemTemplate>
