@@ -1,0 +1,246 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Anwebte.App.ViewModels"
+             xmlns:core="using:Anwebte.Core.Flows"
+             xmlns:controls="using:Anwebte.App.Controls"
+             x:Class="Anwebte.App.Views.FlowsView"
+             x:DataType="vm:FlowsPageViewModel">
+  <UserControl.Styles>
+    <Style Selector="Border.node">
+      <Setter Property="Background" Value="{DynamicResource HeaderFill}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="6"/>
+    </Style>
+    <Style Selector="Border.node.selected">
+      <Setter Property="BorderBrush" Value="{DynamicResource SignalInk}"/>
+    </Style>
+    <Style Selector="Border.strip">
+      <Setter Property="Background" Value="{DynamicResource Rule}"/>
+    </Style>
+    <Style Selector="Border.strip.ok">
+      <Setter Property="Background" Value="{DynamicResource StatusOk}"/>
+    </Style>
+    <Style Selector="Border.strip.error">
+      <Setter Property="Background" Value="{DynamicResource StatusServerError}"/>
+    </Style>
+    <Style Selector="Ellipse.port">
+      <Setter Property="Fill" Value="{DynamicResource SignalInk}"/>
+      <Setter Property="Width" Value="11"/>
+      <Setter Property="Height" Value="11"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="Ellipse.port.negative">
+      <Setter Property="Fill" Value="{DynamicResource FaintInk}"/>
+    </Style>
+    <Style Selector="TextBlock.log-error">
+      <Setter Property="Foreground" Value="{DynamicResource StatusServerError}"/>
+    </Style>
+    <Style Selector="ListBoxItem.flow">
+      <Setter Property="Padding" Value="8,5"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="210,*">
+    <!-- The workspace's flows -->
+    <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0" Background="{DynamicResource ListFill}">
+      <Grid RowDefinitions="Auto,Auto,Auto,*" Margin="10,12">
+        <TextBlock Text="Flows" FontSize="16" FontWeight="SemiBold"/>
+        <TextBlock Grid.Row="1" Classes="muted" FontSize="11" TextWrapping="Wrap" Margin="0,2,0,8"
+                   Text="Requests and logic wired together. Kept in the workspace's flows folder."/>
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBox Watermark="New flow name" Text="{Binding NewName}"/>
+          <Button Grid.Column="1" Classes="signal" Content="New" Click="NewClick"/>
+        </Grid>
+        <StackPanel Grid.Row="3" Margin="0,10,0,0" Spacing="6">
+          <TextBlock Text="{Binding Message}" Classes="muted" FontSize="11" TextWrapping="Wrap" IsVisible="{Binding Message.Length}"/>
+          <ListBox ItemsSource="{Binding Flows}" SelectedItem="{Binding Current}" SelectionChanged="FlowSelected" Background="Transparent">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="core:FlowListing">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel>
+                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Error}" Classes="faint" FontSize="10" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+                  </StackPanel>
+                  <Button Grid.Column="1" Classes="text" Content="Delete" FontSize="11" Click="DeleteClick" ToolTip.Tip="Click twice to delete this flow"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <TextBlock Grid.Column="1" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center"
+               Text="Create a flow, or choose one on the left." IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}"/>
+
+    <ContentControl Grid.Column="1" Content="{Binding Editor}">
+      <ContentControl.ContentTemplate>
+      <DataTemplate x:DataType="vm:FlowEditorViewModel">
+      <Grid RowDefinitions="Auto,Auto,*,170" ColumnDefinitions="*,290">
+        <!-- Toolbar -->
+        <Border Grid.ColumnSpan="2" Padding="12,8" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="6">
+            <TextBox Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" MaxWidth="420" HorizontalAlignment="Left" MinWidth="260"/>
+            <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <TextBlock Text="Add" Classes="muted" VerticalAlignment="Center" Margin="0,0,4,0"/>
+              <ComboBox Width="200" ItemsSource="{Binding Requests}" PlaceholderText="Request…" SelectionChanged="AddRequestChosen">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FlowRequestChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <ItemsControl ItemsSource="{Binding Palette}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="core:FlowNodeKind">
+                    <Button Classes="text" Content="{Binding Converter={x:Static vm:FlowKindLabel.Instance}}" Click="AddNodeClick"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="unsaved" Classes="faint" VerticalAlignment="Center" IsVisible="{Binding IsDirty}"/>
+              <Button Classes="text" Content="Save" Click="SaveClick"/>
+              <Button Classes="signal" Content="Run" Click="RunClick" IsVisible="{Binding !IsRunning}"/>
+              <Button Classes="signal" Content="Stop" Click="StopClick" IsVisible="{Binding IsRunning}"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Margin="12,4" FontSize="11" Classes="muted" TextWrapping="Wrap"
+                   Text="{Binding Notes}" IsVisible="{Binding Notes.Length}"/>
+
+        <!-- Canvas -->
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{DynamicResource ChromeFill}">
+          <Panel Width="{Binding CanvasWidth}" Height="{Binding CanvasHeight}" Background="Transparent"
+                 PointerPressed="SurfacePressed" PointerMoved="SurfaceMoved" PointerReleased="SurfaceReleased">
+            <controls:FlowEdgeLayer Editor="{Binding}"/>
+            <ItemsControl ItemsSource="{Binding Nodes}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><Canvas/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.Styles>
+                <Style Selector="ItemsControl > ContentPresenter" x:DataType="vm:FlowNodeViewModel">
+                  <Setter Property="Canvas.Left" Value="{Binding X}"/>
+                  <Setter Property="Canvas.Top" Value="{Binding Y}"/>
+                </Style>
+              </ItemsControl.Styles>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FlowNodeViewModel">
+                  <Panel Width="190">
+                    <Border Classes="node" Classes.selected="{Binding IsSelected}" ClipToBounds="True">
+                      <StackPanel>
+                        <Grid Height="26" ColumnDefinitions="4,*,Auto" Background="Transparent" Cursor="SizeAll" Name="NodeHeader">
+                          <Border Classes="strip" Classes.ok="{Binding IsOk}" Classes.error="{Binding IsError}"/>
+                          <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" FontSize="12" Margin="8,0,4,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                          <TextBlock Grid.Column="2" Text="{Binding KindName}" Classes="faint" FontSize="10" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock Height="22" Text="{Binding Subtitle}" FontFamily="{StaticResource Mono}" FontSize="10.5" Classes="muted" Margin="12,0,8,0" TextTrimming="CharacterEllipsis"/>
+                        <ItemsControl ItemsSource="{Binding Ports}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:FlowPortViewModel">
+                              <TextBlock Height="20" Text="{Binding Name}" FontSize="10.5" Classes="faint" HorizontalAlignment="Right" Margin="0,0,14,0"/>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Panel Height="6"/>
+                      </StackPanel>
+                    </Border>
+                    <!-- Input (left) and output ports (right), on the node's edge -->
+                    <Ellipse Classes="port" Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-4,8.5,0,0" IsVisible="{Binding HasInput}" IsHitTestVisible="False"/>
+                    <ItemsControl ItemsSource="{Binding Ports}" Margin="0,48,-5,0" HorizontalAlignment="Right" VerticalAlignment="Top">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FlowPortViewModel">
+                          <Panel Height="20"><Ellipse Classes="port" Classes.negative="{Binding IsNegative}" VerticalAlignment="Center" Name="Port"/></Panel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </Panel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Panel>
+        </ScrollViewer>
+
+        <!-- Inspector -->
+        <Border Grid.Row="2" Grid.RowSpan="2" Grid.Column="1" BorderBrush="{DynamicResource Rule}" BorderThickness="1,0,0,0" Background="{DynamicResource ListFill}">
+          <ScrollViewer>
+            <StackPanel Margin="12" Spacing="6">
+              <TextBlock Text="Select a node to edit it. Drag a node by its title; drag from a port on its right edge to another node to wire them."
+                         Classes="muted" FontSize="11.5" TextWrapping="Wrap" IsVisible="{Binding !HasSelection}"/>
+              <StackPanel Spacing="6" IsVisible="{Binding HasSelection}">
+                <TextBlock Text="{Binding Selected.KindName, FallbackValue=''}" Classes="faint" FontSize="11"/>
+                <TextBox Text="{Binding Selected.Title, FallbackValue=''}" FontWeight="SemiBold"/>
+                <StackPanel Spacing="6" IsVisible="{Binding Selected.HasRequest, FallbackValue=False}">
+                  <TextBlock Text="Request" Classes="muted" FontSize="11"/>
+                  <ComboBox ItemsSource="{Binding Requests}" SelectedItem="{Binding SelectedRequest}" HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:FlowRequestChoice"><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/></DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <TextBlock Text="Inputs: one name = expression per line; each becomes a {{variable}} for the request" Classes="muted" FontSize="11" TextWrapping="Wrap"/>
+                  <TextBox Text="{Binding SelectedInputs}" AcceptsReturn="True" MinHeight="60" FontFamily="{StaticResource Mono}" FontSize="11.5"/>
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding Selected.HasVariable, FallbackValue=False}">
+                  <TextBlock Text="Variable" Classes="muted" FontSize="11"/>
+                  <TextBox Text="{Binding Selected.Variable, FallbackValue=''}" FontFamily="{StaticResource Mono}"/>
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding Selected.HasExpression, FallbackValue=False}">
+                  <TextBlock Text="{Binding Selected.ExpressionLabel, FallbackValue=''}" Classes="muted" FontSize="11"/>
+                  <TextBox Text="{Binding Selected.Expression, FallbackValue=''}" AcceptsReturn="True" MinHeight="60" FontFamily="{StaticResource Mono}" FontSize="11.5" TextWrapping="Wrap"/>
+                  <TextBlock Text="JavaScript over value (what reached the node) and vars (set by Set nodes)." Classes="faint" FontSize="10.5" TextWrapping="Wrap"/>
+                </StackPanel>
+                <StackPanel Spacing="6" IsVisible="{Binding Selected.HasDelay, FallbackValue=False}">
+                  <TextBlock Text="Wait (ms, at most 60000)" Classes="muted" FontSize="11"/>
+                  <TextBox Text="{Binding Selected.DelayText, FallbackValue=''}" FontFamily="{StaticResource Numeric}" Width="120" HorizontalAlignment="Left"/>
+                </StackPanel>
+                <TextBlock Text="Wires" Classes="muted" FontSize="11" Margin="0,6,0,0"/>
+                <ItemsControl ItemsSource="{Binding SelectedEdges}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FlowEdgeViewModel">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                          <Run Text="{Binding From.Title}"/><Run Text=" · "/><Run Text="{Binding Label}"/>
+                        </TextBlock>
+                        <Button Grid.Column="1" Classes="text" Content="Remove" FontSize="11" Click="RemoveWireClick"/>
+                      </Grid>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Text="Last run" Classes="muted" FontSize="11" Margin="0,6,0,0" IsVisible="{Binding Selected.Detail.Length, FallbackValue=False}"/>
+                <SelectableTextBlock Text="{Binding Selected.Detail, FallbackValue=''}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap"/>
+                <Button Classes="text" Content="Delete node" Click="DeleteNodeClick" Margin="0,8,0,0"/>
+              </StackPanel>
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+
+        <!-- Run log and outputs -->
+        <Border Grid.Row="3" BorderBrush="{DynamicResource Rule}" BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="*,300" RowDefinitions="Auto,*">
+            <StackPanel Orientation="Horizontal" Spacing="10" Margin="12,6">
+              <TextBlock Text="Run" FontWeight="SemiBold" FontSize="12"/>
+              <TextBlock Text="{Binding Summary}" Classes="muted" FontSize="12"/>
+              <TextBlock Text="{Binding Message}" Classes="muted" FontSize="12"/>
+            </StackPanel>
+            <ScrollViewer Grid.Row="1" Margin="12,0,6,6">
+              <ItemsControl ItemsSource="{Binding Log}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FlowLogRow">
+                    <Grid ColumnDefinitions="150,*,60" ColumnSpacing="8">
+                      <TextBlock Text="{Binding Node}" FontSize="11.5" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Grid.Column="1" Text="{Binding Text}" FontFamily="{StaticResource Mono}" FontSize="11" TextTrimming="CharacterEllipsis" Classes.log-error="{Binding IsError}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding Time}" FontFamily="{StaticResource Numeric}" FontSize="11" Classes="faint" HorizontalAlignment="Right"/>
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+            <TextBlock Grid.Column="1" Text="Outputs" FontWeight="SemiBold" FontSize="12" Margin="6,6"/>
+            <ScrollViewer Grid.Row="1" Grid.Column="1" Margin="6,0,12,6">
+              <SelectableTextBlock Text="{Binding OutputsText}" FontFamily="{StaticResource Mono}" FontSize="11" TextWrapping="Wrap"/>
+            </ScrollViewer>
+          </Grid>
+        </Border>
+      </Grid>
+      </DataTemplate>
+      </ContentControl.ContentTemplate>
+    </ContentControl>
+  </Grid>
+</UserControl>

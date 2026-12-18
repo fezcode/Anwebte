@@ -76,4 +76,76 @@ public class ReadmeScreenshotTests
             if (Directory.Exists(root)) Directory.Delete(root, true);
         }
     }
+
+    /// <summary>Makes docs/images/screenshot-flows.png: a flow after a run. Runs only with ANWEBTE_SCREENSHOT=1.</summary>
+    [AvaloniaFact]
+    public async Task Readme_FlowsScreenshot()
+    {
+        if (Environment.GetEnvironmentVariable("ANWEBTE_SCREENSHOT") != "1") return;
+        new ThemeManager { Mode = AppearanceMode.Dark }.Apply(Application.Current!);
+        var root = @"C:\Users\Public\Documents\Anwebte-demo-flows";
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        using var home = new TempDir();
+        await using var server = await LocalServer.StartAsync();
+        try
+        {
+            WorkspaceStore.Create(root, "Demo APIs");
+            var session = WorkspaceSession.Open(root, new AppPaths(home.Path), new FakeProtector(), a => a());
+            var shop = session.Store.CreateCollection("Shop API");
+            var login = session.Store.CreateRequest(shop, "Log in", new RequestSpec { Method = "POST", Url = server.Url + "/echo?user={{user}}" });
+            var orders = session.Store.CreateRequest(shop, "List orders", new RequestSpec { Url = server.Url + "/echo?orders=recent" });
+            var vm = new MainWindowViewModel(session, new ThemeManager { Mode = AppearanceMode.Dark });
+            vm.SidebarVm.Rebuild();
+            vm.OpenFlows();
+            var page = (FlowsPageViewModel)vm.Editor!;
+            page.NewName = "Nightly cleanup";
+            page.NewFlow();
+            page.NewName = "Checkout smoke test";
+            page.NewFlow();
+            var e = page.Editor!;
+            var start = e.Nodes.Single();
+            start.Expression = "{ \"user\": \"ada\" }";
+            var a = e.AddRequestNode(e.Requests.Single(r => r.Path == login.RelativePath));
+            e.Selected = a;
+            e.SelectedInputs = "user = value.user";
+            var b = e.AddRequestNode(e.Requests.Single(r => r.Path == orders.RelativePath));
+            var check = e.AddNode(Core.Flows.FlowNodeKind.If);
+            check.Title = "Signed in?";
+            check.Expression = "value.status === 200";
+            var keep = e.AddNode(Core.Flows.FlowNodeKind.Set);
+            keep.Variable = "orders";
+            keep.Expression = "value.body";
+            var done = e.AddNode(Core.Flows.FlowNodeKind.Output);
+            done.Title = "Orders";
+            var none = e.AddNode(Core.Flows.FlowNodeKind.Output);
+            none.Title = "Signed out";
+            e.Connect(start, "out", a);
+            e.Connect(a, "success", check);
+            e.Connect(check, "true", b);
+            e.Connect(check, "false", none);
+            e.Connect(b, "success", keep);
+            e.Connect(keep, "out", done);
+            // Laid out along the wiring, as a person would.
+            foreach (var (n, x, y) in new[] { (start, 30.0, 30.0), (a, 250.0, 30.0), (check, 470.0, 30.0), (b, 30.0, 190.0), (keep, 250.0, 190.0), (done, 470.0, 190.0), (none, 470.0, 330.0) })
+            {
+                n.X = x;
+                n.Y = y;
+            }
+            e.Save();
+            await e.RunAsync();
+            e.Selected = check;
+            var w = new MainWindow { DataContext = vm, Width = 1440, Height = 800 };
+            w.Show();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var path = Path.GetFullPath(Path.Combine(ShellLayoutTests.ArtifactDir, "..", "docs", "images", "screenshot-flows.png"));
+            w.CaptureRenderedFrame()!.Save(path);
+            w.Close();
+            session.Dispose();
+            Assert.True(File.Exists(path));
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, true);
+        }
+    }
 }

@@ -14,8 +14,10 @@ public class SocketUiTests : IDisposable
 
     static async Task Until(Func<bool> c, int ms = 5000)
     {
+        // The socket adds messages from its own thread here (tests dispatch inline): a read that races an add is tried again.
+        static bool Try(Func<bool> c) { try { return c(); } catch (InvalidOperationException) { return false; } }
         var sw = System.Diagnostics.Stopwatch.StartNew();
-        while (!c()) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(Describe?.Invoke()); await Task.Delay(20); }
+        while (!Try(c)) { if (sw.ElapsedMilliseconds > ms) throw new TimeoutException(Describe?.Invoke()); await Task.Delay(20); }
     }
 
     [Fact]
