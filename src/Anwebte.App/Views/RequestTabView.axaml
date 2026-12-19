@@ -21,7 +21,7 @@
     <StackPanel Grid.ColumnSpan="2">
       <Border Classes="notice" IsVisible="{Binding HasConflict}">
         <Grid ColumnDefinitions="Auto,*,Auto">
-          <TextBlock Classes="icon" Text="&#xE7BA;" Foreground="{DynamicResource SignalInk}" FontSize="14" Margin="0,0,10,0"/>
+          <c:Icon Kind="Warning" Size="18" Foreground="{DynamicResource SignalInk}" Margin="0,0,10,0"/>
           <TextBlock Grid.Column="1" Text="This request changed on disk while you were editing it." VerticalAlignment="Center"/>
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
             <Button Classes="text" Content="Reload from disk" Click="ReloadClick"/>
@@ -31,7 +31,7 @@
       </Border>
       <Border Classes="notice" IsVisible="{Binding IsDraft}">
         <Grid ColumnDefinitions="Auto,*">
-          <TextBlock Classes="icon" Text="&#xE7BA;" Foreground="{DynamicResource StatusServerError}" FontSize="14" Margin="0,0,10,0"/>
+          <c:Icon Kind="Warning" Size="18" Foreground="{DynamicResource StatusServerError}" Margin="0,0,10,0"/>
           <TextBlock Grid.Column="1" Text="The file for this request was deleted. Save (Ctrl+S) to write it again." VerticalAlignment="Center"/>
         </Grid>
       </Border>
@@ -55,7 +55,7 @@
           </ComboBox.ItemTemplate>
         </ComboBox>
         <ComboBox Name="GrpcMethodBox" IsVisible="{Binding IsGrpc}" Width="250" Height="32" BorderThickness="0" Background="Transparent"
-                  ItemsSource="{Binding GrpcMethods}" SelectedItem="{Binding SelectedGrpcMethod}" PlaceholderText="Load methods…"
+                  ItemsSource="{Binding GrpcMethods}" SelectedItem="{Binding SelectedGrpcMethod}" PlaceholderText="Choose a method…" DropDownOpened="GrpcMethodsOpened"
                   ToolTip.Tip="The service method (from server reflection or the request's .proto files, see Settings)">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:RequestTabViewModel+GrpcMethodChoice">
@@ -68,7 +68,7 @@
         </ComboBox>
         <Button Classes="icon" Width="30" Height="32" IsVisible="{Binding IsGrpc}" Click="LoadGrpcClick" IsEnabled="{Binding !IsLoadingGrpc}"
                 ToolTip.Tip="Load methods (asks the server by reflection unless .proto files are set)">
-          <TextBlock Classes="icon" Text="&#xE72C;" FontSize="13"/>
+          <c:Icon Kind="ArrowClockwise" Size="16"/>
         </Button>
         <ComboBox Name="MethodBox" IsVisible="{Binding ShowsHttpMethod}" Width="104" Height="32" BorderThickness="0" Background="Transparent" CornerRadius="5,0,0,5"
                   ItemsSource="{Binding MethodOptions}" SelectedItem="{Binding MethodChoice}" FontFamily="{StaticResource Numeric}"
@@ -102,14 +102,14 @@
       <Button Grid.Column="3" Classes="text" Height="34" Content="Save" Margin="6,0,0,0" Click="SaveClick" ToolTip.Tip="Save (Ctrl+S)"
               IsEnabled="{Binding IsDirty}"/>
       <ToggleButton Grid.Column="4" Classes="icon" Width="34" Height="34" Margin="6,0,0,0" IsChecked="{Binding ShowCode}" ToolTip.Tip="Code for this request">
-        <TextBlock Classes="icon" Text="&#xE943;" FontSize="15"/>
+        <c:Icon Kind="Code" Size="19"/>
       </ToggleButton>
       <Button Grid.Column="6" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Click="BenchmarkClick" ToolTip.Tip="Benchmark this request">
-        <TextBlock Classes="icon" Text="&#xEC4A;" FontSize="15"/>
+        <c:Icon Kind="TopSpeed" Size="19"/>
       </Button>
       <Button Grid.Column="5" Classes="icon" Width="34" Height="34" Margin="2,0,0,0" Name="ExamplesButton" ToolTip.Tip="Saved examples and snapshot">
         <Panel>
-          <TextBlock Classes="icon" Text="&#xE7C3;" FontSize="15"/>
+          <c:Icon Kind="Document" Size="19"/>
           <Border IsVisible="{Binding HasExamples}" Width="6" Height="6" CornerRadius="3" Background="{DynamicResource SignalFill}"
                   HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-3,-5,0"/>
         </Panel>
@@ -128,7 +128,7 @@
                       <Button Grid.Column="1" Classes="text" Content="{Binding Name}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                               Click="ShowExampleClick" ToolTip.Tip="Show in the response pane"/>
                       <Button Grid.Column="2" Classes="icon" Width="22" Height="22" Click="DeleteExampleClick" ToolTip.Tip="Delete example">
-                        <TextBlock Classes="icon" Text="&#xE74D;" FontSize="10"/>
+                        <c:Icon Kind="Delete" Size="12"/>
                       </Button>
                     </Grid>
                   </DataTemplate>
@@ -154,7 +154,7 @@
     <Border Name="MissingBar" IsVisible="{Binding HasMissingVariables}" Margin="14,0,14,8" Padding="10,0" Height="30" CornerRadius="5"
             Background="{DynamicResource RowHover}">
       <StackPanel Orientation="Horizontal" Spacing="8">
-        <TextBlock Classes="icon" Text="&#xE7BA;" FontSize="12" Foreground="{DynamicResource StatusClientError}" VerticalAlignment="Center"/>
+        <c:Icon Kind="Warning" Size="15" Foreground="{DynamicResource StatusClientError}" VerticalAlignment="Center"/>
         <TextBlock Text="{Binding MissingHint}" FontSize="12" VerticalAlignment="Center"/>
         <TextBlock Text="Use" FontSize="12" Classes="muted" VerticalAlignment="Center" IsVisible="{Binding HintEnvironments.Count}"/>
         <ItemsControl ItemsSource="{Binding HintEnvironments}" VerticalAlignment="Center">
@@ -167,6 +167,35 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </StackPanel>
+    </Border>
+    <!-- gRPC: where the methods come from, with a file picker for .proto files -->
+    <Border Name="GrpcBar" IsVisible="{Binding IsGrpc}" Margin="14,0,14,8" Padding="10,5" MinHeight="34" CornerRadius="5"
+            Background="{DynamicResource RowHover}">
+      <WrapPanel ItemSpacing="8" LineSpacing="6" VerticalAlignment="Center">
+        <TextBlock Text="{Binding GrpcSource}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+        <ItemsControl ItemsSource="{Binding ProtoFiles}" VerticalAlignment="Center">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel ItemSpacing="4" LineSpacing="4"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Border Background="{DynamicResource FieldFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="1" CornerRadius="4" Padding="8,0,2,0" Height="24">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                  <TextBlock Text="{Binding}" FontFamily="{StaticResource Mono}" FontSize="11" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding}"/>
+                  <Button Classes="icon" Width="20" Height="20" Click="RemoveProtoClick" ToolTip.Tip="Remove this file">
+                    <c:Icon Kind="Dismiss" Size="10"/>
+                  </Button>
+                </StackPanel>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <Button Classes="text" Height="24" FontSize="12" Content="Add .proto files…" Click="AddProtoClick"
+                ToolTip.Tip="Pick the service's .proto files; files in the workspace are saved as paths relative to it"/>
+        <Button Classes="text" Height="24" FontSize="12" Content="Use server reflection" Click="UseReflectionClick" IsVisible="{Binding HasProtoFiles}"
+                ToolTip.Tip="Forget the .proto files and ask the server for its services"/>
+        <Button Classes="text" Height="24" FontSize="12" Content="Load methods" Click="LoadGrpcClick" IsEnabled="{Binding !IsLoadingGrpc}"/>
+        <TextBlock Text="{Binding GrpcStatus}" Classes="muted" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"/>
+      </WrapPanel>
     </Border>
     </StackPanel>
 
@@ -276,7 +305,7 @@
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
                       </ComboBox>
                       <TextBox Grid.Column="4" Classes="cell" Text="{Binding Expected}" Watermark="{Binding ExpectedHint}" IsVisible="{Binding NeedsExpected}" AcceptsReturn="True" MaxHeight="160" FontFamily="{StaticResource Mono}" VerticalAlignment="Center"/>
-                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><c:Icon Kind="Dismiss" Size="11"/></Button>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -302,7 +331,7 @@
                       <ComboBox Grid.Column="4" ItemsSource="{x:Static vm:ChecksEditorViewModel.CaptureScopes}" SelectedItem="{Binding Scope}" HorizontalAlignment="Stretch" VerticalAlignment="Center">
                         <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Converter={x:Static c:EnumLabelConverter.Instance}}"/></DataTemplate></ComboBox.ItemTemplate>
                       </ComboBox>
-                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                      <Button Grid.Column="5" Classes="icon" Click="RemoveCheckClick" ToolTip.Tip="Remove"><c:Icon Kind="Dismiss" Size="11"/></Button>
                     </Grid>
                   </Border>
                 </DataTemplate>
@@ -418,7 +447,7 @@
                       <Button Classes="text" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Click="UseSavedClick" ToolTip.Tip="{Binding Data}">
                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
                       </Button>
-                      <Button Grid.Column="1" Classes="icon" Click="RemoveSavedClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+                      <Button Grid.Column="1" Classes="icon" Click="RemoveSavedClick" ToolTip.Tip="Remove"><c:Icon Kind="Dismiss" Size="11"/></Button>
                     </Grid>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -465,7 +494,7 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
           <CheckBox Grid.Column="1" Content="Resolve variables" IsChecked="{Binding CodeResolveVariables}" FontSize="12" Margin="10,0"/>
-          <Button Grid.Column="2" Classes="icon" Click="CopyCodeClick" ToolTip.Tip="Copy"><TextBlock Classes="icon" Text="&#xE8C8;"/></Button>
+          <Button Grid.Column="2" Classes="icon" Click="CopyCodeClick" ToolTip.Tip="Copy"><c:Icon Kind="Copy" Size="20"/></Button>
         </Grid>
         <c:CodeEditor Grid.Row="1" IsReadOnly="True" Text="{Binding CodeText}" Language="{Binding CodeGenerator.Language}" WordWrap="True"
                       Background="{DynamicResource FieldFill}"/>

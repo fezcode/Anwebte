@@ -17,10 +17,31 @@ public partial class RequestTabView : UserControl
 
     void ReloadClick(object? sender, RoutedEventArgs e) => Vm?.ReloadFromDisk();
     void KeepMineClick(object? sender, RoutedEventArgs e) => Vm?.KeepMine();
-    void UndoCurlClick(object? sender, RoutedEventArgs e) => Vm?.UndoCurlPaste();
+    void UndoCurlClick(object? sender, RoutedEventArgs e) => Vm?.UndoCurlPaste();
     async void LoadGrpcClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (DataContext is RequestTabViewModel vm) await vm.LoadGrpcMethodsAsync();
+    }
+
+    async void AddProtoClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm is not { } vm || TopLevel.GetTopLevel(this) is not { } top) return;
+        var files = await top.StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Add the service's .proto files", AllowMultiple = true,
+            FileTypeFilter = [new Avalonia.Platform.Storage.FilePickerFileType("Protocol Buffers") { Patterns = ["*.proto"] }],
+        });
+        var paths = files.Select(f => Avalonia.Platform.Storage.StorageProviderExtensions.TryGetLocalPath(f)).OfType<string>().ToList();
+        if (paths.Count > 0) await vm.AddProtoFilesAsync(paths);
+    }
+
+    void RemoveProtoClick(object? sender, RoutedEventArgs e) { if ((sender as Control)?.DataContext is string file) Vm?.RemoveProtoFile(file); }
+    async void UseReflectionClick(object? sender, RoutedEventArgs e) { if (Vm is { } vm) await vm.UseServerReflectionAsync(); }
+
+    /// <summary>Opening an empty method list loads the methods (from the .proto files, or by asking the server).</summary>
+    async void GrpcMethodsOpened(object? sender, EventArgs e)
+    {
+        if (Vm is { GrpcMethods.Count: 0, IsLoadingGrpc: false } vm) await vm.LoadGrpcMethodsAsync();
     }
 
     void GrpcTemplateClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e) => (DataContext as RequestTabViewModel)?.FillGrpcTemplate();

@@ -15,7 +15,7 @@
           <ToggleButton Classes="text" Height="22" Padding="8,0" Content="Errors" IsChecked="{Binding ShowError}"/>
         </StackPanel>
         <Button Grid.Column="3" Classes="text" Height="22" Padding="8,0" Content="Clear" Click="ClearClick" Margin="8,0,0,0"/>
-        <Button Grid.Column="4" Classes="icon" Click="CloseClick" ToolTip.Tip="Close the console (Ctrl+`)"><TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/></Button>
+        <Button Grid.Column="4" Classes="icon" Click="CloseClick" ToolTip.Tip="Close the console (Ctrl+`)"><c:Icon Kind="Dismiss" Size="11"/></Button>
       </Grid>
     </Border>
     <TextBlock Grid.Row="1" Classes="faint" Margin="14,10" IsVisible="{Binding !Groups.Count}"

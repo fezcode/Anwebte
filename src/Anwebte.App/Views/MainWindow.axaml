@@ -29,15 +29,35 @@
     <!-- Title bar + toolbar. Lives in the root grid so its first column follows the sidebar width. -->
     <Border Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
             Name="TitleBar" PointerPressed="TitleBarPressed" DoubleTapped="TitleBarDoubleTapped"/>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <!-- macOS and Linux: traffic lights at the top left (see WindowChrome) -->
+      <StackPanel Name="TrafficLights" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0" IsVisible="False">
+        <Button Classes="light close" Click="CloseClick" ToolTip.Tip="Close"><c:Icon Kind="Dismiss" Size="8"/></Button>
+        <Button Classes="light minimize" Click="MinimizeClick" ToolTip.Tip="Minimize"><c:Icon Kind="Subtract" Size="8"/></Button>
+        <Button Classes="light zoom" Click="MaximizeClick" ToolTip.Tip="Zoom"><c:Icon Kind="Add" Size="8"/></Button>
+      </StackPanel>
     <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
       <c:Mark Width="18" Height="18" VerticalAlignment="Center"/>
       <TextBlock Text="ANWEBTE" FontFamily="{StaticResource Numeric}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0" VerticalAlignment="Center"/>
     </StackPanel>
-    <Grid Grid.Column="1" ColumnDefinitions="Auto,*,Auto,Auto" Margin="16,0,0,0">
-      <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Name="Toolbar">
+    </StackPanel>
+    <!-- The window buttons dock first, so they always keep their room; the middle gives way when the window is narrow. -->
+    <DockPanel Grid.Column="1" Margin="16,0,0,0" Name="TitleDock" SizeChanged="TitleDockSized">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Name="CaptionButtons">
+        <Button Classes="caption" Width="40" Name="SettingsButton" ToolTip.Tip="Settings (Ctrl+,)" Click="SettingsClick">
+          <c:Icon Kind="Settings" Size="19"/>
+        </Button>
+        <!-- Windows: caption buttons on the right -->
+        <StackPanel Orientation="Horizontal" Name="WindowButtons">
+          <Button Classes="caption" Click="MinimizeClick" ToolTip.Tip="Minimize"><c:Icon Kind="Subtract" Size="16"/></Button>
+          <Button Classes="caption" Click="MaximizeClick" ToolTip.Tip="Maximize"><c:Icon Kind="Maximize" Size="16" Name="MaximizeGlyph"/></Button>
+          <Button Classes="caption close" Click="CloseClick" ToolTip.Tip="Close"><c:Icon Kind="Dismiss" Size="16"/></Button>
+        </StackPanel>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Name="Toolbar">
         <Button Classes="signal" Name="NewButton" ToolTip.Tip="New request (Ctrl+N)">
           <StackPanel Orientation="Horizontal" Spacing="7">
-            <TextBlock Classes="icon" Text="&#xE710;" FontSize="11" Margin="0,2,0,0"/>
+            <c:Icon Kind="Add" Size="14" Margin="0,2,0,0"/>
             <TextBlock Text="New" VerticalAlignment="Center"/>
           </StackPanel>
           <Button.Flyout>
@@ -62,23 +82,25 @@
             </MenuFlyout>
           </Button.Flyout>
         </Button>
-        <!-- WHDM's icon row: act on the request in front without reaching for its pane. -->
+        <!-- WHDM's icon row: act on the request in front without reaching for its pane. It steps aside in a narrow window. -->
+        <StackPanel Orientation="Horizontal" Spacing="2" Name="ToolbarIcons">
         <Border Width="10"/>
         <Button Classes="icon" Name="SendButton" Click="SendClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Send the request (Ctrl+Enter)">
-          <TextBlock Classes="icon" Text="&#xE768;" FontSize="16"/>
+          <c:Icon Kind="Play" Size="20"/>
         </Button>
         <Button Classes="icon" Name="StopButton" Click="StopClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Stop sending">
-          <TextBlock Classes="icon" Text="&#xE71A;" FontSize="16"/>
+          <c:Icon Kind="Stop" Size="20"/>
         </Button>
         <Button Classes="icon" Name="RunButton" Click="RunClick" IsEnabled="{Binding HasActiveTab}" ToolTip.Tip="Run this request's collection">
-          <TextBlock Classes="icon" Text="&#xE8EE;" FontSize="16" Margin="0,2,0,0"/>
+          <c:Icon Kind="ArrowRepeatAll" Size="20" Margin="0,2,0,0"/>
         </Button>
         <Rectangle Width="1" Height="16" Fill="{DynamicResource Rule}" Margin="6,0" VerticalAlignment="Center"/>
         <Button Classes="icon" Name="FolderButton" Click="FolderClick" ToolTip.Tip="Show the workspace folder">
-          <TextBlock Classes="icon" Text="&#xE8B7;" FontSize="16"/>
+          <c:Icon Kind="Folder" Size="20"/>
         </Button>
+        </StackPanel>
         <Button Classes="icon" Name="MoreButton" ToolTip.Tip="More">
-          <TextBlock Classes="icon" Text="&#xE712;" FontSize="16"/>
+          <c:Icon Kind="MoreHorizontal" Size="20"/>
           <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedLeft">
               <MenuItem Header="Flows" Click="FlowsClick"/>
@@ -96,15 +118,15 @@
         </Button>
         <ContentControl Name="ToolbarExtras" Margin="10,0,0,0"/>
       </StackPanel>
-      <Border Grid.Column="1" Background="Transparent" IsHitTestVisible="False"/>
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="0,0,8,0">
+      <Panel Name="TitleCenter" ClipToBounds="True">
+      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,8,0">
         <!-- The active environment, where Postman has it: every send resolves {{variables}} from it. -->
         <ComboBox Name="EnvPicker" Width="190" Height="26" MinHeight="0" ItemsSource="{Binding EnvironmentChoices}"
                   SelectionChanged="EnvPickerChanged" ToolTip.Tip="Active environment: its variables fill {{variables}} in every request">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="vm:MainWindowViewModel+EnvironmentChoice">
               <StackPanel Orientation="Horizontal" Spacing="7">
-                <TextBlock Classes="icon" Text="&#xE774;" FontSize="11" VerticalAlignment="Center" Foreground="{DynamicResource MutedInk}"/>
+                <c:Icon Kind="Globe" Size="14" VerticalAlignment="Center" Foreground="{DynamicResource MutedInk}"/>
                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
               </StackPanel>
             </DataTemplate>
@@ -113,15 +135,8 @@
         <TextBox Name="SearchBox" Width="220" Height="26" MinHeight="0" Padding="10,0" VerticalAlignment="Center"
                  Watermark="Search  Ctrl+K" FontSize="13" VerticalContentAlignment="Center"/>
       </StackPanel>
-      <StackPanel Grid.Column="3" Orientation="Horizontal">
-        <Button Classes="caption" Width="40" Name="SettingsButton" ToolTip.Tip="Settings (Ctrl+,)" Click="SettingsClick">
-          <TextBlock Classes="icon" Text="&#xE713;" FontSize="15"/>
-        </Button>
-        <Button Classes="caption" Click="MinimizeClick" ToolTip.Tip="Minimize"><TextBlock Classes="icon" Text="&#xE921;" FontSize="10"/></Button>
-        <Button Classes="caption" Click="MaximizeClick" ToolTip.Tip="Maximize"><TextBlock Classes="icon" Name="MaximizeGlyph" Text="&#xE922;" FontSize="10"/></Button>
-        <Button Classes="caption close" Click="CloseClick" ToolTip.Tip="Close"><TextBlock Classes="icon" Text="&#xE8BB;" FontSize="10"/></Button>
-      </StackPanel>
-    </Grid>
+      </Panel>
+    </DockPanel>
 
     <!-- Sidebar -->
     <Border Grid.Row="1" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
@@ -146,7 +161,7 @@
         <Button Grid.Column="3" Classes="icon" Width="NaN" Height="22" Padding="8,0" HorizontalAlignment="Right" Margin="0,0,14,0"
                 Click="ConsoleClick" ToolTip.Tip="Console (Ctrl+`)">
           <StackPanel Orientation="Horizontal" Spacing="6">
-            <TextBlock Classes="icon" Text="&#xE756;" FontSize="11" VerticalAlignment="Center"/>
+            <c:Icon Kind="WindowConsole" Size="14" VerticalAlignment="Center"/>
             <TextBlock Text="Console" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource PageInk}"/>
             <Border CornerRadius="7" MinWidth="14" Height="14" Padding="4,0" VerticalAlignment="Center" IsVisible="{Binding Console.ErrorCount}"
                     Background="{DynamicResource StatusServerError}">

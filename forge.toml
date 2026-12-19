@@ -19,7 +19,8 @@ comments    = "Offline, account-free API client with collections in PIML"
 
 [ui]
 # available themes: glass, huh, console, mica
-theme        = "mica"
+# glass = frosted acrylic, matching the app's own glass theme.
+theme        = "glass"
 window_title = "ANWEBTE 1.0.1 Setup"
 
 [install]

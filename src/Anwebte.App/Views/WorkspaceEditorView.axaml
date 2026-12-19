@@ -72,7 +72,7 @@
                   <Ellipse Width="7" Height="7" Fill="{DynamicResource MutedInk}" IsVisible="{Binding IsDirty}"/>
                   <Button Classes="icon tabclose" Width="22" Height="22" Click="CloseTabClick" ToolTip.Tip="Close (Ctrl+W)"
                           Background="{DynamicResource HeaderFill}" IsVisible="{Binding !IsDirty}">
-                    <TextBlock Classes="icon" Text="&#xE711;" FontSize="9" Margin="0,1,0,0"/>
+                    <c:Icon Kind="Dismiss" Size="11" Margin="0,1,0,0"/>
                   </Button>
                 </Panel>
               </Grid>
@@ -85,17 +85,17 @@
     <Border Grid.Row="1" IsVisible="{Binding InfoText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
             BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6" VerticalAlignment="Top">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <TextBlock Classes="icon" Text="&#xE930;" FontSize="14" Foreground="{DynamicResource StatusOk}" Margin="0,0,10,0"/>
+        <c:Icon Kind="CheckmarkCircle" Size="18" Foreground="{DynamicResource StatusOk}" Margin="0,0,10,0"/>
         <TextBlock Grid.Column="1" Text="{Binding InfoText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><c:Icon Kind="Dismiss" Size="12"/></Button>
       </Grid>
     </Border>
     <Border Grid.Row="1" IsVisible="{Binding ErrorText, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource HeaderFill}"
             BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="14,6,8,6">
       <Grid ColumnDefinitions="Auto,*,Auto">
-        <TextBlock Classes="icon" Text="&#xE783;" FontSize="14" Foreground="{DynamicResource StatusServerError}" Margin="0,0,10,0"/>
+        <c:Icon Kind="ErrorCircle" Size="18" Foreground="{DynamicResource StatusServerError}" Margin="0,0,10,0"/>
         <TextBlock Grid.Column="1" Text="{Binding ErrorText}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+        <Button Grid.Column="2" Classes="icon" Click="DismissErrorClick" ToolTip.Tip="Dismiss"><c:Icon Kind="Dismiss" Size="12"/></Button>
       </Grid>
     </Border>
 
@@ -124,7 +124,7 @@
         <Grid ColumnDefinitions="*,Auto" Margin="12,0,4,0">
           <TextBlock Classes="muted" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SplitTab.Title, FallbackValue=''}"/>
           <Button Grid.Column="1" Classes="icon" Width="22" Height="22" Click="CloseSplitClick" ToolTip.Tip="Close the split">
-            <TextBlock Classes="icon" Text="&#xE711;" FontSize="9" Margin="0,1,0,0"/>
+            <c:Icon Kind="Dismiss" Size="11" Margin="0,1,0,0"/>
           </Button>
         </Grid>
       </Border>

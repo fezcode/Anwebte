@@ -36,7 +36,7 @@
       <Grid ColumnDefinitions="*,Auto">
         <TextBlock Classes="groupLabel" Text="Collections"/>
         <Button Grid.Column="1" Classes="icon add" Click="NewCollectionClick" ToolTip.Tip="New collection">
-          <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
+          <c:Icon Kind="Add" Size="12"/>
         </Button>
       </Grid>
       <TreeView Name="Tree" Classes="nav" ItemsSource="{Binding Collections}" SelectedItem="{Binding Selected, Mode=TwoWay}"
@@ -79,16 +79,16 @@
         <TextBlock Classes="groupLabel" Text="Environments"/>
         <StackPanel Grid.Column="1" Orientation="Horizontal">
         <Button Classes="icon add" Click="CompareEnvironmentsClick" ToolTip.Tip="Compare environments side by side">
-          <TextBlock Classes="icon" Text="&#xE8F4;" FontSize="10" Margin="0,4,0,0"/>
+          <c:Icon Kind="ArrowSwap" Size="12" Margin="0,4,0,0"/>
         </Button>
         <Button Classes="icon add" Click="NewEnvironmentClick" ToolTip.Tip="New environment">
-          <TextBlock Classes="icon" Text="&#xE710;" FontSize="10"/>
+          <c:Icon Kind="Add" Size="12"/>
         </Button>
         </StackPanel>
       </Grid>
       <Button Classes="navrow" Click="GlobalsClick" ToolTip.Tip="Variables shared by every environment">
         <Grid ColumnDefinitions="Auto,*">
-          <TextBlock Classes="icon" Text="&#xE774;" FontSize="11" Foreground="{DynamicResource FaintInk}" Margin="0,0,8,0"/>
+          <c:Icon Kind="Globe" Size="16" Foreground="{DynamicResource MutedInk}" Margin="0,0,8,0"/>
           <TextBlock Grid.Column="1" Text="Globals" VerticalAlignment="Center"/>
         </Grid>
       </Button>
@@ -113,7 +113,7 @@
 
       <Button Classes="navrow" Click="CookiesClick" ToolTip.Tip="Cookies kept for this workspace" Margin="0,6,0,0">
         <Grid ColumnDefinitions="Auto,*">
-          <TextBlock Classes="icon" Text="&#xE8D7;" FontSize="11" Foreground="{DynamicResource FaintInk}" Margin="0,0,8,0"/>
+          <c:Icon Kind="Cookies" Size="16" Foreground="{DynamicResource MutedInk}" Margin="0,0,8,0"/>
           <TextBlock Grid.Column="1" Text="Cookies" VerticalAlignment="Center"/>
         </Grid>
       </Button>
@@ -121,7 +121,7 @@
       <Grid ColumnDefinitions="*,Auto" Margin="0,14,0,0">
         <TextBlock Classes="groupLabel" Text="History"/>
         <Button Grid.Column="1" Classes="icon add" Click="ClearHistoryClick" ToolTip.Tip="Clear history (click twice)" IsVisible="{Binding History.Count}">
-          <TextBlock Classes="icon" Text="&#xE74D;" FontSize="10"/>
+          <c:Icon Kind="Delete" Size="12"/>
         </Button>
       </Grid>
       <ListBox Classes="nav" ItemsSource="{Binding History}" Name="HistoryList" SelectionMode="Single" Tapped="HistoryTapped">

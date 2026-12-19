@@ -23,8 +23,8 @@
                 <TextBlock Grid.Column="2" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                   <Run Text="{Binding Path}" Foreground="{DynamicResource MutedInk}"/><Run Text="{Binding Name}"/>
                 </TextBlock>
-                <Button Grid.Column="3" Classes="icon" Click="UpClick" ToolTip.Tip="Move up"><TextBlock Classes="icon" Text="&#xE70E;" FontSize="9"/></Button>
-                <Button Grid.Column="4" Classes="icon" Click="DownClick" ToolTip.Tip="Move down"><TextBlock Classes="icon" Text="&#xE70D;" FontSize="9" Margin="0,0,0,1"/></Button>
+                <Button Grid.Column="3" Classes="icon" Click="UpClick" ToolTip.Tip="Move up"><c:Icon Kind="ChevronUp" Size="11"/></Button>
+                <Button Grid.Column="4" Classes="icon" Click="DownClick" ToolTip.Tip="Move down"><c:Icon Kind="ChevronDown" Size="11" Margin="0,0,0,1"/></Button>
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -72,7 +72,7 @@
                   </Grid>
                 </Button>
                 <Button Grid.Column="1" Classes="icon" Width="26" Click="DeleteRunClick" ToolTip.Tip="Forget this run">
-                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="9"/>
+                  <c:Icon Kind="Dismiss" Size="11"/>
                 </Button>
               </Grid>
             </DataTemplate>

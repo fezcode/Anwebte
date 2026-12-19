@@ -15,11 +15,16 @@
   <Grid RowDefinitions="40,*" ColumnDefinitions="260,*">
     <Border Grid.ColumnSpan="2" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1"
             PointerPressed="TitlePressed"/>
-    <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
-      <c:Mark Width="18" Height="18"/>
-      <TextBlock Text="ANWEBTE" FontFamily="{StaticResource Numeric}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <StackPanel Name="TrafficLights" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="14,0,0,0" IsVisible="False">
+        <Button Classes="light close" Click="CloseClick" ToolTip.Tip="Close"><c:Icon Kind="Dismiss" Size="8"/></Button>
+      </StackPanel>
+      <StackPanel Orientation="Horizontal" Spacing="9" Margin="14,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+        <c:Mark Width="18" Height="18"/>
+        <TextBlock Text="ANWEBTE" FontFamily="{StaticResource Numeric}" FontSize="15" FontWeight="SemiBold" Margin="0,2,0,0"/>
+      </StackPanel>
     </StackPanel>
-    <Button Grid.Column="1" Classes="caption close" HorizontalAlignment="Right" Click="CloseClick"><TextBlock Classes="icon" Text="&#xE8BB;" FontSize="10"/></Button>
+    <Button Grid.Column="1" Classes="caption close" HorizontalAlignment="Right" Click="CloseClick" Name="CloseButton" ToolTip.Tip="Close"><c:Icon Kind="Dismiss" Size="16"/></Button>
 
     <Border Grid.Row="1" Background="{DynamicResource ChromeFill}" BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,1,0">
       <StackPanel Margin="20,26,20,20" Spacing="10">
@@ -44,7 +49,7 @@
               </StackPanel>
               <TextBlock Grid.Column="1" Text="{Binding WhenText}" Classes="numeric faint" FontSize="12" VerticalAlignment="Center" Margin="8,0"/>
               <Button Grid.Column="2" Classes="icon" Width="28" Click="ForgetClick" ToolTip.Tip="Remove from the list">
-                <TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/>
+                <c:Icon Kind="Dismiss" Size="12"/>
               </Button>
             </Grid>
           </DataTemplate>

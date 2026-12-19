@@ -37,10 +37,10 @@
                       <TextBox Grid.Column="2" Classes="cell" Text="{Binding Initial}" PasswordChar="{Binding MaskChar}" Watermark="Value" VerticalAlignment="Center"/>
                       <ToggleButton Grid.Column="3" Classes="icon" Width="32" Height="28" IsChecked="{Binding Secret}" IsVisible="{Binding !IsPlaceholder}"
                                     ToolTip.Tip="Secret: the value stays in this computer's vault">
-                        <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13"/>
+                        <c:Icon Kind="LockClosed" Size="16"/>
                       </ToggleButton>
                       <Button Grid.Column="4" Classes="icon" Width="28" IsVisible="{Binding !IsPlaceholder}" Click="RemoveVariable" ToolTip.Tip="Remove">
-                        <TextBlock Classes="icon" Text="&#xE711;" FontSize="11"/>
+                        <c:Icon Kind="Dismiss" Size="14"/>
                       </Button>
                     </Grid>
                   </Border>

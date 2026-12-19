@@ -8,7 +8,12 @@ namespace Anwebte.App.Views;
 
 public partial class StartWindow : Window
 {
-    public StartWindow() => InitializeComponent();
+    public StartWindow()
+    {
+        InitializeComponent();
+        TrafficLights.IsVisible = Services.WindowChrome.UseTrafficLights;
+        CloseButton.IsVisible = !Services.WindowChrome.UseTrafficLights;
+    }
 
     StartViewModel? Vm => DataContext as StartViewModel;
 
