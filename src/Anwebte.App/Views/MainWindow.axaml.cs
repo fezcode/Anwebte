@@ -1,5 +1,6 @@
 using Avalonia.Platform.Storage;
 using Anwebte.App.ViewModels;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -23,7 +24,7 @@ public partial class MainWindow : Window
         PropertyChanged += (_, e) =>
         {
             if (e.Property == WindowStateProperty)
-                MaximizeGlyph.Text = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+                MaximizeGlyph.Kind = WindowState == WindowState.Maximized ? Controls.IconKind.SquareMultiple : Controls.IconKind.Maximize;
         };
         DataContextChanged += (_, _) =>
         {
@@ -33,6 +34,10 @@ public partial class MainWindow : Window
             SyncEnvPicker();
         };
         Opened += (_, _) => SyncEnvPicker();
+        TrafficLights.IsVisible = Services.WindowChrome.UseTrafficLights;
+        WindowButtons.IsVisible = !Services.WindowChrome.UseTrafficLights;
+        // The sidebar may not grow past the point where the title bar loses its middle (toolbar, picker, search, buttons).
+        SizeChanged += (_, e) => Root.ColumnDefinitions[0].MaxWidth = Math.Clamp(e.NewSize.Width - 500, Root.ColumnDefinitions[0].MinWidth, 480);
     }
 
     // The environment picker is kept in step by hand: a two-way binding lost its selection while the window was being
@@ -63,6 +68,39 @@ public partial class MainWindow : Window
     }
 
     MainWindowViewModel? Vm => DataContext as MainWindowViewModel;
+
+    /// <summary>
+    /// Fits the title bar to its width. The window buttons dock first and always keep their room. The middle holds the
+    /// environment picker (190) and the search box (220); when it is short they narrow, the picker down to its icon (52),
+    /// the search box down to 90; when even that does not fit, the send/stop/run/folder icons step aside (More and
+    /// New stay, and so do the shortcuts).
+    /// </summary>
+    void TitleDockSized(object? sender, SizeChangedEventArgs e) => FitTitleBar(e.NewSize.Width);
+
+    void FitTitleBar(double width)
+    {
+        const double gaps = 24, picker = 190, search = 220, pickerMin = 52, searchMin = 90;
+        CaptionButtons.Measure(Size.Infinity);
+        ToolbarIcons.IsVisible = true;
+        Toolbar.Measure(Size.Infinity);
+        var room = width - CaptionButtons.DesiredSize.Width - Toolbar.DesiredSize.Width - gaps;
+        if (room < pickerMin + searchMin)
+        {
+            ToolbarIcons.IsVisible = false;
+            Toolbar.Measure(Size.Infinity);
+            room = width - CaptionButtons.DesiredSize.Width - Toolbar.DesiredSize.Width - gaps;
+        }
+        room = Math.Max(0, room);
+        double p = picker, q = search;
+        if (room < picker + search)
+        {
+            // Share the room, letting the picker give up its text before the search box gives up width.
+            q = Math.Max(searchMin, Math.Min(search, room * 0.54));
+            p = Math.Max(pickerMin, Math.Min(picker, room - q));
+        }
+        EnvPicker.Width = p;
+        SearchBox.Width = q;
+    }
 
     /// <summary>Set by the window manager; opens and creates other workspaces.</summary>
     public WindowManager? WorkspaceManager { get; set; }

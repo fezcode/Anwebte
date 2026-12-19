@@ -85,6 +85,44 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
+  <Style Selector="Button.caption">
+    <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
+  </Style>
+  <Style Selector="Button.caption:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource RowSelected}"/>
+  </Style>
+  <Style Selector="Button.caption.close:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="#C42B1CCC"/>
+    <Setter Property="Foreground" Value="White"/>
+  </Style>
+
+  <!-- macOS / Linux traffic lights: 12 px dots, their marks shown while the pointer is over the group. -->
+  <Style Selector="Button.light">
+    <Setter Property="Width" Value="12"/>
+    <Setter Property="Height" Value="12"/>
+    <Setter Property="MinWidth" Value="0"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="IsTabStop" Value="False"/>
+    <Setter Property="Foreground" Value="#80000000"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel>
+          <Ellipse Name="Dot" Fill="{TemplateBinding Background}" Stroke="#1A000000" StrokeThickness="0.5"/>
+          <ContentPresenter Name="Mark" Content="{TemplateBinding Content}" HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="Button.light.close"><Setter Property="Background" Value="#FF5F57"/></Style>
+  <Style Selector="Button.light.minimize"><Setter Property="Background" Value="#FEBC2E"/></Style>
+  <Style Selector="Button.light.zoom"><Setter Property="Background" Value="#28C840"/></Style>
+  <Style Selector="StackPanel#TrafficLights:pointerover Button.light /template/ ContentPresenter#Mark">
+    <Setter Property="Opacity" Value="1"/>
+  </Style>
+  <Style Selector="Button.light:pressed /template/ Ellipse#Dot">
+    <Setter Property="Opacity" Value="0.75"/>
+  </Style>
   <Style Selector="Button.caption:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource RowHover}"/>
     <Setter Property="Foreground" Value="{DynamicResource PageInk}"/>
@@ -411,8 +449,7 @@
     <Setter Property="Template">
       <ControlTemplate>
         <Border Background="Transparent">
-          <TextBlock Name="Glyph" Classes="icon" Text="&#xE76C;" FontSize="9" Foreground="{TemplateBinding Foreground}"
-                     RenderTransformOrigin="50%,50%"/>
+          <c:Icon Kind="ChevronRight" Size="14" Name="Glyph" Foreground="{TemplateBinding Foreground}" RenderTransformOrigin="50%,50%"/>
         </Border>
       </ControlTemplate>
     </Setter>

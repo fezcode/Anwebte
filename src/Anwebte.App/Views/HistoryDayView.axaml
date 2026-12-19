@@ -31,7 +31,7 @@
             <TextBlock Grid.Column="4" Text="{Binding DurationText}" Classes="numeric muted" HorizontalAlignment="Right" VerticalAlignment="Center"/>
             <Button Grid.Column="5" Classes="text" Height="26" Content="Save as request" HorizontalAlignment="Right" Click="SaveAsClick"/>
             <Button Grid.Column="6" Classes="icon" Width="26" Height="26" HorizontalAlignment="Right" Click="DeleteEntryClick" ToolTip.Tip="Delete from history">
-              <TextBlock Classes="icon" Text="&#xE74D;" FontSize="12"/>
+              <c:Icon Kind="Delete" Size="15"/>
             </Button>
           </Grid>
         </DataTemplate>

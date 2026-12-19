@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Anwebte.App.Controls"
              xmlns:vm="using:Anwebte.App.ViewModels"
              xmlns:t="using:Anwebte.App.Theming"
              x:Class="Anwebte.App.Views.SettingsOverlay"
@@ -86,7 +87,7 @@
                   <Border BorderBrush="{DynamicResource Rule}" BorderThickness="0,0,0,1" Padding="0,6">
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto">
                       <TextBox Text="{Binding Host}" Watermark="Host: api.example.com, *.example.com, host:port"/>
-                      <Button Grid.Column="1" Classes="icon" Click="RemoveCertificateClick" ToolTip.Tip="Remove"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+                      <Button Grid.Column="1" Classes="icon" Click="RemoveCertificateClick" ToolTip.Tip="Remove"><c:Icon Kind="Dismiss" Size="12"/></Button>
                       <TextBox Grid.Row="1" Text="{Binding Pfx}" Watermark="PFX file (or the PEM pair below)" Margin="0,4,0,0"/>
                       <Grid Grid.Row="2" ColumnDefinitions="*,6,*,6,*" Margin="0,4,0,0">
                         <TextBox Text="{Binding Crt}" Watermark="CRT (PEM)"/>

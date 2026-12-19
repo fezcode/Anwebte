@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Anwebte.App.Controls"
              xmlns:vm="using:Anwebte.App.ViewModels"
              x:Class="Anwebte.App.Views.CookieManagerView"
              x:DataType="vm:CookieManagerViewModel">
@@ -42,7 +43,7 @@
                     <TextBlock Text="Secure" Classes="faint" FontSize="12" IsVisible="{Binding Secure}"/>
                     <TextBlock Text="HttpOnly" Classes="faint" FontSize="12" IsVisible="{Binding HttpOnly}"/>
                   </StackPanel>
-                  <Button Grid.Column="5" Classes="icon" Width="28" Click="DeleteClick" ToolTip.Tip="Delete"><TextBlock Classes="icon" Text="&#xE711;" FontSize="10"/></Button>
+                  <Button Grid.Column="5" Classes="icon" Width="28" Click="DeleteClick" ToolTip.Tip="Delete"><c:Icon Kind="Dismiss" Size="12"/></Button>
                 </Grid>
               </Border>
             </DataTemplate>

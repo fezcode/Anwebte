@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:Anwebte.App.Controls"
              xmlns:vm="using:Anwebte.App.ViewModels"
              x:Class="Anwebte.App.Views.EnvironmentEditorView"
              x:DataType="vm:EnvironmentEditorViewModel">
@@ -26,7 +27,7 @@
         <TextBlock Grid.Column="1" Classes="columnHeader" Text="Variable" Margin="4,2,0,0"/>
         <TextBlock Grid.Column="2" Classes="columnHeader" Text="Initial value (saved in the workspace)" Margin="4,2,0,0"/>
         <TextBlock Grid.Column="3" Classes="columnHeader" Text="Current value (this computer only)" Margin="4,2,0,0"/>
-        <TextBlock Grid.Column="4" Classes="icon" Text="&#xE72E;" FontSize="12" Foreground="{DynamicResource FaintInk}" ToolTip.Tip="Secret: kept in the vault"/>
+        <c:Icon Kind="LockClosed" Size="15" Grid.Column="4" Foreground="{DynamicResource MutedInk}" ToolTip.Tip="Secret: kept in the vault"/>
       </Grid>
     </Border>
     <ScrollViewer Grid.Row="2">
@@ -41,10 +42,10 @@
                 <TextBox Grid.Column="3" Classes="cell" Text="{Binding Current}" PasswordChar="{Binding MaskChar}" Watermark="Same as initial" VerticalAlignment="Center"/>
                 <ToggleButton Grid.Column="4" Classes="icon" Width="32" Height="28" IsChecked="{Binding Secret}" IsVisible="{Binding !IsPlaceholder}"
                               ToolTip.Tip="Secret: the value stays in this computer's vault and is masked">
-                  <TextBlock Classes="icon" Text="&#xE72E;" FontSize="13"/>
+                  <c:Icon Kind="LockClosed" Size="16"/>
                 </ToggleButton>
                 <Button Grid.Column="5" Classes="icon" Width="28" IsVisible="{Binding !IsPlaceholder}" Click="RemoveClick" ToolTip.Tip="Remove">
-                  <TextBlock Classes="icon" Text="&#xE711;" FontSize="11" Margin="0,1,0,0"/>
+                  <c:Icon Kind="Dismiss" Size="14" Margin="0,1,0,0"/>
                 </Button>
               </Grid>
             </Border>

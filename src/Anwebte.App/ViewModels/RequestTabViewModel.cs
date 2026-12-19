@@ -528,8 +528,64 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         Touch();
     }
 
-    partial void OnGrpcUseReflectionChanged(bool value) => Touch();
-    partial void OnGrpcProtoFilesTextChanged(string value) { if (!_loading) _grpcPathsTyped = true; Touch(); }
+    partial void OnGrpcUseReflectionChanged(bool value) { Touch(); OnPropertyChanged(nameof(GrpcSource)); }
+    partial void OnGrpcProtoFilesTextChanged(string value)
+    {
+        if (!_loading) _grpcPathsTyped = true;
+        Touch();
+        OnPropertyChanged(nameof(ProtoFiles));
+        OnPropertyChanged(nameof(HasProtoFiles));
+        OnPropertyChanged(nameof(GrpcSource));
+    }
+
+    // ---- where the methods come from: the strip under the URL bar ----
+
+    public IReadOnlyList<string> ProtoFiles => Lines(GrpcProtoFilesText);
+    public bool HasProtoFiles => ProtoFiles.Count > 0;
+
+    /// <summary>"Methods from server reflection" or "Methods from 2 .proto files".</summary>
+    public string GrpcSource => HasProtoFiles
+        ? $"Methods from {ProtoFiles.Count} .proto file{(ProtoFiles.Count == 1 ? "" : "s")}"
+        : GrpcUseReflection ? "Methods from server reflection" : "No .proto files yet";
+
+    /// <summary>
+    /// Adds .proto files the user picked: a workspace-relative path when the file is in the workspace (shared with the
+    /// team), else its full path, allowed for this session. Each file's folder becomes an import folder; methods reload.
+    /// </summary>
+    public async Task AddProtoFilesAsync(IEnumerable<string> paths)
+    {
+        var files = ProtoFiles.ToList();
+        var dirs = Lines(GrpcImportDirsText);
+        var root = Path.GetFullPath(_session.Workspace.Root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        string Shown(string full) => full.StartsWith(root, StringComparison.OrdinalIgnoreCase) ? full[root.Length..].Replace('\\', '/') : full;
+        foreach (var path in paths)
+        {
+            var full = Path.GetFullPath(path);
+            var dir = Path.GetDirectoryName(full)!;
+            var (file, folder) = (Shown(full), Shown(dir));
+            if (!files.Contains(file, StringComparer.OrdinalIgnoreCase)) files.Add(file);
+            if (folder.Length > 0 && !dirs.Contains(folder, StringComparer.OrdinalIgnoreCase)) dirs.Add(folder);
+            if (Path.IsPathRooted(file)) { _session.Grpc.Allow(full); _session.Grpc.Allow(dir); }
+        }
+        GrpcImportDirsText = string.Join("\n", dirs);
+        GrpcProtoFilesText = string.Join("\n", files);
+        GrpcUseReflection = false;
+        await LoadGrpcMethodsAsync();
+    }
+
+    public void RemoveProtoFile(string file)
+    {
+        GrpcProtoFilesText = string.Join("\n", ProtoFiles.Where(f => !f.Equals(file, StringComparison.OrdinalIgnoreCase)));
+        if (!HasProtoFiles) GrpcUseReflection = true;
+    }
+
+    /// <summary>Forgets the .proto files and asks the server instead.</summary>
+    public async Task UseServerReflectionAsync()
+    {
+        GrpcProtoFilesText = "";
+        GrpcUseReflection = true;
+        await LoadGrpcMethodsAsync();
+    }
     partial void OnGrpcImportDirsTextChanged(string value) { if (!_loading) _grpcPathsTyped = true; Touch(); }
 
     bool _grpcPathsTyped;
@@ -560,8 +616,10 @@ public sealed partial class RequestTabViewModel : ObservableObject, IConflictTar
         {
             var set = await Task.Run(async () =>
             {
-                var target = Protocols.StreamTarget.Prepare(_session.Engine, Item, spec, scopes, _session.Vault, _session.Workspace.Root);
-                return await _session.Grpc.LoadAsync(spec, target.Grpc, CancellationToken.None, refresh: true);
+                // .proto files are read from disk: no server address needed. Only reflection asks the server.
+                var target = spec.Grpc.ProtoFiles.Count > 0 ? null
+                    : Protocols.StreamTarget.Prepare(_session.Engine, Item, spec, scopes, _session.Vault, _session.Workspace.Root).Grpc;
+                return await _session.Grpc.LoadAsync(spec, target!, CancellationToken.None, refresh: true);
             });
             var keep = SelectedGrpcMethod?.Display;
             GrpcMethods.Clear();

@@ -28,6 +28,7 @@ referenced below. Versions and download sources of the bundled JavaScript files 
 | [tv4](https://github.com/geraintluff/tv4) 1.3.0 | `tv4` schema checks (bundled JS) | Public domain, or MIT |
 | [Handlebars](https://github.com/handlebars-lang/handlebars.js) 4.7.8 | `pm.visualizer` templates (bundled JS) | MIT, Copyright (C) 2011-2019 by Yehuda Katz |
 | [uuid](https://github.com/uuidjs/uuid) 8.3.2 | `require('uuid')` (bundled JS) | MIT, Copyright (c) 2010-2020 Robert Kieffer and other contributors |
+| [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) | The app's icons (20 px regular, drawn as paths) | MIT, Copyright (c) 2020 Microsoft Corporation |
 
 ## MIT License
 
